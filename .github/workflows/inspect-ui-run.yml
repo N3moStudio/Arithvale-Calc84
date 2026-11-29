@@ -1,0 +1,25 @@
+name: Read Arithen simulator evidence
+on:
+  push:
+    branches: [codex/arithen-ui-simulator-checks]
+    paths: ['.github/workflows/inspect-ui-run.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46229371346
+          name: Arithen-Simulator-952b4007219399a4f3a4dd4ccb97f7a5f44c3dbb
+          path: evidence
+      - name: Read recorded test outcomes and final activity
+        run: |
+          ls -1 evidence
+          grep -E 'Test Case .* (started|passed|failed)|error:|Executed [0-9]+ tests|timed out|Restarting after unexpected' evidence/xcodebuild.log | tail -95 | cut -c1-480 || true
+          tail -35 evidence/xcodebuild.log | cut -c1-480
+          if test -f evidence/test-summary.json; then cat evidence/test-summary.json; fi
