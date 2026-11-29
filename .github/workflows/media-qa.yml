@@ -80,6 +80,7 @@ jobs:
           # The integration tests require the permission granted in the setup journey.
           if [ "$ui_status" -ne 0 ]; then
             grep -E 'Test Case .* failed|error:' .build/simulator/xcodebuild.log | tail -25 || true
+            xcrun simctl spawn "$device" log show --last 35m --style compact --predicate 'subsystem == "studio.n3mo.calc84" AND category == "ViewerNavigation"' || true
             exit "$ui_status"
           fi
           # Generate a real coded stream over 4 GiB without encoding 108,000 distinct frames.

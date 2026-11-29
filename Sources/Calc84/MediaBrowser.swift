@@ -60,17 +60,19 @@ struct MediaBrowser: View {
                     .padding(.bottom, 12).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 ArithenGlassGroup { HStack {
-                    Button("Close", systemImage: "chevron.down", action: close).labelStyle(.iconOnly)
+                    Button(action: close) { viewerIcon("chevron.down") }
+                        .accessibilityLabel("Close")
                         .accessibilityIdentifier("media.viewer.close")
                     Spacer()
-                    Button("Lock & Return to Calculator", systemImage: "lock.fill") { previews.clear(); vault.lock(); close() }.labelStyle(.iconOnly)
+                    Button { previews.clear(); vault.lock(); close() } label: { viewerIcon("lock.fill") }
+                        .accessibilityLabel("Lock & Return to Calculator")
                     Menu {
                         Button("Share", systemImage: "square.and.arrow.up") { sheet = .export(current) }
                         Button(current.favorite == true ? "Remove from Favs" : "Add to Favs", systemImage: "heart") {
                             vault.update(current, favorite: current.favorite != true)
                         }.disabled(vault.busy)
                         Button("Details", systemImage: "info.circle") { sheet = .details(current) }
-                    } label: { Image(systemName: "ellipsis").rotationEffect(.degrees(90)) }
+                    } label: { viewerIcon("ellipsis", rotation: .degrees(90)) }
                         .accessibilityLabel("Snap Options")
                 }.buttonStyle(MediaOverlayButtonStyle()) }.padding(.horizontal, 14).padding(.top, 6)
             }
@@ -92,6 +94,11 @@ struct MediaBrowser: View {
             }
         }
     }
+    private func viewerIcon(_ symbol: String, rotation: Angle = .zero) -> some View {
+        Image(systemName: symbol).rotationEffect(rotation)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
     private func focus(_ index: Int) {
         guard vault.unlocked, items.indices.contains(index) else { return }
         didShow(items[index].id)

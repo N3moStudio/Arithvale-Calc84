@@ -2,6 +2,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import OSLog
 import CalcCore
 
 /// UIKit owns presentation, interruption and cancellation. SwiftUI owns content.
@@ -45,7 +46,7 @@ final class MediaViewerController: UIHostingController<AnyView>, UIAdaptivePrese
                     // Horizontal intent belongs to the pager; upward intent belongs
                     // to media/Details. Leave eligible downward interaction to UIKit.
                     let velocity = context.velocity
-                    return velocity.dy >= 0 && abs(velocity.dy) >= abs(velocity.dx) * 1.2
+                    return velocity.dy > 0 && abs(velocity.dy) >= abs(velocity.dx) * 1.2
                 }
                 preferredTransition = .zoom(options: options) { [weak self] _ in
                     guard let self, !self.finished else { return nil }
@@ -67,8 +68,11 @@ final class MediaViewerController: UIHostingController<AnyView>, UIAdaptivePrese
         if presentingViewController == nil { finish() }
     }
     func close() {
-        guard !isBeingDismissed, let presenter = presentingViewController,
-              presenter.presentedViewController === self else { return }
+        #if DEBUG
+        let log = Logger(subsystem: "studio.n3mo.calc84", category: "ViewerNavigation")
+        log.notice("Close activated. Dismissing: \(self.isBeingDismissed), attached: \(self.presentingViewController != nil), presenting child: \(self.presentedViewController != nil)")
+        #endif
+        guard !isBeingDismissed, let presenter = presentingViewController else { return }
         // Target the viewer itself even when its Details sheet is finishing a dismissal.
         presenter.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] in self?.finish() }
     }

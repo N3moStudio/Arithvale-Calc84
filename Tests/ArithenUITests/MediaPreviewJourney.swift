@@ -31,6 +31,8 @@ extension ArithenUITests {
         XCTAssertTrue(details.waitForNonExistence(timeout: 5))
         let close = app.buttons["media.viewer.close"]
         XCTAssertTrue(close.isHittable)
+        XCTAssertGreaterThanOrEqual(close.frame.width, 43.9)
+        XCTAssertGreaterThanOrEqual(close.frame.height, 43.9)
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The viewer stayed open after Close")
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
