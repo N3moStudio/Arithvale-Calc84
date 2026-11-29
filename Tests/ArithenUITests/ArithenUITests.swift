@@ -101,6 +101,40 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
     }
 
+    func testCalculatorCorrectsTheMiddleOfAnEntryAndRecallsTheLongResultAtLargeText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        enter("123")
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertEqual(display.value as? String, "123")
+        XCTAssertGreaterThan(display.frame.height, 75)
+
+        let baseFont = UIFont.monospacedDigitSystemFont(ofSize: 52, weight: .regular)
+        let font = UIFont(descriptor: baseFont.fontDescriptor.withDesign(.rounded) ?? baseFont.fontDescriptor, size: 52)
+        let digitWidth = ("3" as NSString).size(withAttributes: [.font: font]).width
+        let digitAdvance = digitWidth * (display.frame.height - 2) / ceil(font.lineHeight)
+        let rightEdge = display.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        rightEdge.withOffset(CGVector(dx: -digitAdvance, dy: 0)).tap()
+        tap("Delete at caret")
+        XCTAssertEqual(display.value as? String, "13")
+        tap("9")
+        XCTAssertEqual(display.value as? String, "193")
+        rightEdge.withOffset(CGVector(dx: -digitAdvance / 4, dy: 0)).tap()
+
+        for digit in "456789012" { tap(String(digit)) }
+        tap("Add"); tap("3"); tap("Equals")
+        XCTAssertEqual(display.value as? String, "193456789015")
+        if !app.buttons["History"].isHittable { app.swipeDown() }
+        tap("History")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "193456789012+3")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("193456789015"))
+        row.tap()
+        XCTAssertEqual(display.value as? String, "193456789015")
+        tap("Add"); tap("1"); tap("Equals")
+        XCTAssertEqual(display.value as? String, "193456789016")
+    }
+
     func testCalculatorAcceptsOffCenterAndRapidKeypadTaps() {
         app.launch()
         let one = app.buttons["1"]
@@ -208,11 +242,27 @@ final class ArithenUITests: XCTestCase {
         capture("02-library")
 
         tap("Albums")
+        XCTAssertTrue(app.buttons["Albums"].isSelected)
+        XCTAssertFalse(app.buttons["Library"].isSelected)
         let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
         reveal(deleted); deleted.tap()
         XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
         tap("Library"); tap("Albums")
         XCTAssertTrue(app.staticTexts["Nothing Deleted"].exists)
+        let searchTab = app.buttons["Search"]
+        let searchTabFrame = searchTab.frame
+        tap("Search")
+        let searchField = app.textFields.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@", "Search names, albums", "Search names, albums"
+        )).firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        XCTAssertTrue(searchTab.isSelected)
+        XCTAssertFalse(app.buttons["Albums"].isSelected)
+        XCTAssertEqual(searchTab.frame, searchTabFrame, "The dock stays anchored when the pane changes")
+        tap("Albums")
+        XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Albums"].isSelected)
+        XCTAssertFalse(searchTab.isSelected)
         capture("03-recently-deleted")
         tap("Albums")
         XCTAssertFalse(app.staticTexts["Nothing Deleted"].exists)
@@ -268,6 +318,7 @@ final class ArithenUITests: XCTestCase {
         capture("populated-library")
         let importedPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
         XCTAssertTrue(importedPhoto.waitForExistence(timeout: 10))
+        try verifyPreviewReturnsToPhoto(importedPhoto)
         importedPhoto.press(forDuration: 0.85)
         tap("Share")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "1 selected")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)

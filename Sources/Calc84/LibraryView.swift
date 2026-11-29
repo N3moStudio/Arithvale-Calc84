@@ -10,17 +10,136 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     let close: () -> Void
+    @EnvironmentObject private var vault: VaultModel
     @State private var navigation = LibraryTabNavigation()
+    @State private var selectingTabs = Set<LibraryTab>()
+
     var body: some View {
         TabView(selection: Binding(get: { navigation.selected }, set: { navigation.select($0) })) {
             ForEach(LibraryTab.allCases, id: \.self) { tab in
-                LibraryPane(pageTab: tab, navigation: $navigation, close: close)
+                LibraryPane(pageTab: tab, navigation: $navigation, selecting: selectionBinding(for: tab), close: close)
                     // Visibility preferences must originate inside each tab, not
                     // above TabView, or iOS can show an empty second glass bar.
                     .toolbar(.hidden, for: .tabBar)
                     .tag(tab)
             }
-        }.toolbar(.hidden, for: .tabBar)
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !selectingTabs.contains(navigation.selected) {
+                LibraryDock(selected: navigation.selected) { navigation.select($0) }
+                    .padding(5)
+                    .modifier(AdaptiveLibraryBar())
+            }
+        }
+        .accessibilityHidden(vault.photoImportReview != nil)
+        .allowsHitTesting(vault.photoImportReview == nil)
+        .overlay {
+            if let review = vault.photoImportReview {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
+                    ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
+                        .frame(maxWidth: .infinity).padding(24) }
+                        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
+                }
+            }
+        }
+    }
+
+    private func selectionBinding(for tab: LibraryTab) -> Binding<Bool> {
+        Binding(get: { selectingTabs.contains(tab) }, set: { selecting in
+            if selecting { selectingTabs.insert(tab) } else { selectingTabs.remove(tab) }
+        })
+    }
+}
+
+private struct LibraryDock: View {
+    let selected: LibraryTab
+    let select: (LibraryTab) -> Void
+    @Environment(\.arithenTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var capsuleDestination: LibraryTab
+    @State private var transitionID: UUID?
+    private let spacing: CGFloat = 4
+
+    init(selected: LibraryTab, select: @escaping (LibraryTab) -> Void) {
+        self.selected = selected
+        self.select = select
+        _capsuleDestination = State(initialValue: selected)
+    }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(LibraryTab.allCases, id: \.self) { tab in
+                tabButton(tab)
+            }
+        }
+        .background {
+            GeometryReader { geometry in
+                let count = LibraryTab.allCases.count
+                let index = LibraryTab.allCases.firstIndex(of: capsuleDestination) ?? 0
+                let slot = layoutDirection == .rightToLeft ? count - 1 - index : index
+                let width = max(0, (geometry.size.width - CGFloat(count - 1) * spacing) / CGFloat(count))
+                Color.clear
+                    .modifier(ArithenGlass(tint: .clear, shape: Capsule(), interactive: false))
+                    .overlay {
+                        Capsule().strokeBorder(ArithenPalette.color(.accent, theme: theme).opacity(0.24), lineWidth: 1)
+                    }
+                    .frame(width: width, height: geometry.size.height)
+                    .position(x: width / 2 + CGFloat(slot) * (width + spacing), y: geometry.size.height / 2)
+                    .opacity(transitionID != nil && !reduceMotion ? 1 : 0)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .onChange(of: selected) { _, tab in
+            guard capsuleDestination != tab else { return }
+            transitionID = nil
+            capsuleDestination = tab
+        }
+    }
+
+    private func moveCapsule(to tab: LibraryTab) {
+        guard !reduceMotion else {
+            transitionID = nil
+            capsuleDestination = tab
+            return
+        }
+        let id = UUID()
+        transitionID = id
+        // Retarget the same position animation from its current presentation value.
+        withAnimation(.smooth(duration: 0.28), completionCriteria: .removed) {
+            capsuleDestination = tab
+        } completion: {
+            guard transitionID == id else { return }
+            withAnimation(.easeOut(duration: 0.12)) { transitionID = nil }
+        }
+    }
+
+    private func tabButton(_ tab: LibraryTab) -> some View {
+        let symbol: String = switch tab {
+        case .library: "photo.on.rectangle"
+        case .albums: "rectangle.stack"
+        case .search: "magnifyingglass"
+        }
+        let active = tab == selected
+        return Button {
+            select(tab)
+            if capsuleDestination != tab { moveCapsule(to: tab) }
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 21, weight: active ? .semibold : .regular))
+                Text(tab.rawValue).font(.caption2.weight(active ? .semibold : .regular))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+            .foregroundStyle(ArithenPalette.color(active ? .accent : .muted, theme: theme))
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityShowsLargeContentViewer { Label(tab.rawValue, systemImage: symbol) }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -32,13 +151,12 @@ private struct LibraryExportSelection: Identifiable {
 private struct LibraryPane: View {
     let pageTab: LibraryTab
     @Binding var navigation: LibraryTabNavigation
+    @Binding var selecting: Bool
     @EnvironmentObject private var vault: VaultModel
     @EnvironmentObject private var cloud: CloudBackupModel
     @EnvironmentObject private var shared: SharedBackupModel
     @EnvironmentObject private var sharedFiles: SharedFilesModel
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var navigationMotion
     @StateObject private var content = LibraryContentStore()
     @Environment(\.arithenTheme) private var theme
     @AppStorage("libraryDateSource") private var dateSource = LibraryDateSource.captured.rawValue
@@ -67,7 +185,6 @@ private struct LibraryPane: View {
     @State private var photoPicker = false
     @State private var addingBackup = false
     @State private var removeReceived = false
-    @State private var selecting = false
     @State private var selection = Set<UUID>()
     @State private var deletion = false
     @State private var albumSheet = false
@@ -80,7 +197,6 @@ private struct LibraryPane: View {
     private var query: LibraryQuery {
         LibraryQuery(filter: filter, search: search, dateSource: LibraryDateSource(rawValue: dateSource) ?? .captured, newestFirst: newestFirst)
     }
-    private var navigationSelection: String { showingAlbums ? "Albums" : searching ? "Search" : "Library" }
     private var selectedItems: [VaultItem] { visible.filter { selection.contains($0.id) } }
     var body: some View {
         NavigationStack(path: showingAlbums ? $navigation.albumPath : .constant([])) {
@@ -106,10 +222,7 @@ private struct LibraryPane: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Group {
-                if selecting { actionBar }
-                else { navigationBar.padding(5) }
-            }.modifier(AdaptiveLibraryBar()).padding(.horizontal, textSize.isAccessibilitySize ? 14 : 30).padding(.vertical, 8)
+            if selecting { actionBar.modifier(AdaptiveLibraryBar()) }
         }
         .background(ArithenPalette.color(.canvas, theme: theme).ignoresSafeArea())
         .sheet(isPresented: $settings) { NavigationStack { VaultSettingsView().environmentObject(vault) } }
@@ -132,18 +245,6 @@ private struct LibraryPane: View {
         .sheet(isPresented: $files) { NavigationStack { SharedFilesImportView() } }
         .sheet(item: Binding(get: { isActive ? vault.fileImportReview : nil }, set: { if isActive { vault.fileImportReview = $0 } })) {
             FileImportReviewView(review: $0).environmentObject(vault)
-        }
-        .accessibilityHidden(vault.photoImportReview != nil)
-        .allowsHitTesting(vault.photoImportReview == nil)
-        .overlay {
-            if isActive, let review = vault.photoImportReview {
-                ZStack {
-                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
-                    ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
-                        .frame(maxWidth: .infinity).padding(24) }
-                        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
-                }
-            }
         }
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 250, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
         .onChange(of: photos) { _, value in if !value.isEmpty { vault.importPhotos(value); photos = [] } }
@@ -407,36 +508,6 @@ private struct LibraryPane: View {
             }
         }
     }
-    private var navigationBar: some View {
-        HStack(spacing: 4) {
-            navButton("Library", symbol: "photo.on.rectangle", active: pageTab == .library) { navigation.select(.library) }
-            navButton("Albums", symbol: "rectangle.stack", active: showingAlbums) { navigation.select(.albums) }
-            navButton("Search", symbol: "magnifyingglass", active: searching) { navigation.select(.search) }
-            if style == .contactSheet {
-                navButton("Add", symbol: "plus", active: false) { adding = true }
-            }
-        }.animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.08), value: navigationSelection)
-    }
-    private func navButton(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 21, weight: active ? .semibold : .regular))
-                Text(title).font(.caption2.weight(active ? .semibold : .regular))
-                    .lineLimit(1)
-            }.frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(ArithenPalette.color(active ? .accent : .muted, theme: theme))
-                .background {
-                    if active && style == .clearGlass {
-                        Capsule().fill(ArithenPalette.color(.accent, theme: theme).opacity(0.1))
-                            .matchedGeometryEffect(id: "library-navigation-selection", in: navigationMotion)
-                    }
-                }
-        // Tab chrome stays compact so the library retains usable space. The
-        // native large-content viewer exposes the full label at accessibility sizes.
-        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
-            .accessibilityAddTraits(active ? .isSelected : [])
-    }
     private var addSheet: some View {
         NavigationStack {
             ThemedList {
@@ -514,9 +585,15 @@ private struct LibraryPane: View {
 private struct AdaptiveLibraryBar: ViewModifier {
     @Environment(\.dynamicTypeSize) private var textSize
     func body(content: Content) -> some View {
-        if textSize.isAccessibilitySize {
-            content.modifier(ArithenGlass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
-        } else { content.modifier(FloatingLibraryBar()) }
+        Group {
+            if textSize.isAccessibilitySize {
+                content.modifier(ArithenGlass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
+            } else {
+                content.modifier(FloatingLibraryBar())
+            }
+        }
+        .padding(.horizontal, textSize.isAccessibilitySize ? 14 : 30)
+        .padding(.vertical, 8)
     }
 }
 #endif

@@ -90,6 +90,11 @@ extension ArithenUITests {
         app.launchArguments = []
         app.launch()
         enter("963852"); holdEquals()
+        let seededPhoto = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
+        XCTAssertTrue(seededPhoto.waitForExistence(timeout: 10), app.debugDescription)
+        let originalPhoto = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", seededPhoto.label)).firstMatch
         tap("Add to Library"); tap("From a Backup")
         tap("Import")
         let cancel = app.buttons["Cancel"].firstMatch
@@ -98,6 +103,13 @@ extension ArithenUITests {
         XCTAssertTrue(app.staticTexts["No file selected."].waitForExistence(timeout: 10))
         tap("Import")
         let invalid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Couldn’t prepare this backup")).firstMatch
+        selectSample("Invalid-sample.arithenbackup", until: invalid)
+        XCTAssertFalse(app.buttons["Review Backup"].isEnabled)
+        tap("Close")
+        XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(originalPhoto.waitForExistence(timeout: 10) && originalPhoto.isHittable, app.debugDescription)
+
+        tap("Add to Library"); tap("From a Backup"); tap("Import")
         selectSample("Invalid-sample.arithenbackup", until: invalid)
         XCTAssertFalse(app.buttons["Review Backup"].isEnabled)
         tap("Import")
@@ -112,6 +124,7 @@ extension ArithenUITests {
         capture("files-authenticated-review")
         tap("Cancel Review"); tap("Close")
         XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(originalPhoto.waitForExistence(timeout: 10) && originalPhoto.isHittable, app.debugDescription)
 
         // The ordinary Files entrance must also recognize an archive that a
         // provider presents as generic binary data.

@@ -17,6 +17,20 @@ struct MediaExport: Identifiable {
     let share: Bool
     let folder: URL
 }
+
+@MainActor
+enum PhotosExportBatch {
+    static func saveRemaining(total: Int, saved: Int, save: @MainActor (Int) async throws -> Void,
+                              didSave: @MainActor (Int) -> Void) async throws {
+        for index in saved..<total {
+            try Task.checkCancellation()
+            try await save(index)
+            // Once Photos returns success, count the copy even if Cancel arrived while it was saving.
+            didSave(index + 1)
+        }
+    }
+}
+
 struct ExportMediaView: View {
     private enum Mode { case photos, files, share, privatePhotos }
     let items: [VaultItem]
@@ -32,6 +46,7 @@ struct ExportMediaView: View {
     @State private var operation: Task<Void, Never>?
     private var allMedia: Bool { items.allSatisfy { UTType($0.contentType)?.conforms(to: .image) == true || UTType($0.contentType)?.conforms(to: .movie) == true } }
     private var allImages: Bool { items.allSatisfy { UTType($0.contentType)?.conforms(to: .image) == true } }
+    private var hasRemainingPhotos: Bool { savedPhotos > 0 && savedPhotos < items.count }
     var body: some View {
         NavigationStack {
             ThemedForm {
@@ -42,7 +57,7 @@ struct ExportMediaView: View {
                         .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                 }
                 Section {
-                    Button(savedPhotos > 0 && savedPhotos < items.count ? "Save Remaining to Photos" : "Save to Photos", systemImage: "photo.badge.arrow.down") { start(mode: .photos) }
+                    Button(hasRemainingPhotos ? "Save Remaining to Photos" : "Save to Photos", systemImage: "photo.badge.arrow.down") { start(mode: .photos) }
                         .disabled(!allMedia || savedPhotos == items.count)
                     Button("Save Originals to Files", systemImage: "folder") { start(mode: .files) }
                     Button("Share / AirDrop Originals", systemImage: "square.and.arrow.up") { start(mode: .share) }
@@ -60,6 +75,12 @@ struct ExportMediaView: View {
                     }
                 }
                 if !result.isEmpty { Section { Label(result, systemImage: "checkmark.circle") } }
+                if hasRemainingPhotos && activeMode != .photos {
+                    Section {
+                        Label("Saved \(savedPhotos) of \(items.count) to Photos.", systemImage: "photo")
+                        Text("Saved copies stay in Photos. To save the rest, use Save Remaining to Photos before closing this sheet.")
+                    }
+                }
                 if items.contains(where: { $0.companionID != nil }) {
                     Section {
                         Text("Save to Photos recreates a Live Photo. Files and Share export both its image and video; the receiving app decides whether to pair them.")
@@ -107,9 +128,7 @@ struct ExportMediaView: View {
                 directory = folder
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                     attributes: [.protectionKey: FileProtectionType.complete])
-                var urls: [URL] = []
-                let first = mode == .photos ? savedPhotos : 0
-                for index in first..<items.count {
+                @MainActor func prepare(_ index: Int) async throws -> (main: URL, companion: URL?) {
                     let item = items[index]
                     try Task.checkCancellation()
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
@@ -122,9 +141,7 @@ struct ExportMediaView: View {
                         let copy = folder.appendingPathComponent("Photo-\(index + 1).jpg")
                         try await Task.detached(priority: .utility) { try PrivatePhotoCopy.make(from: main, to: copy) }.value
                         try? FileManager.default.removeItem(at: main)
-                        urls.append(copy)
-                        prepared += 1
-                        continue
+                        return (copy, nil)
                     }
                     var companion: URL?
                     if let id = item.companionID {
@@ -133,25 +150,37 @@ struct ExportMediaView: View {
                     }
                     try Task.checkCancellation()
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
-                    if mode == .photos {
-                        try await MediaBridge.saveToPhotos(item: item, main: main, companion: companion)
-                        savedPhotos += 1
+                    return (main, companion)
+                }
+                if mode == .photos {
+                    try await PhotosExportBatch.saveRemaining(total: items.count, saved: savedPhotos) { index in
+                        let (main, companion) = try await prepare(index)
+                        try await MediaBridge.saveToPhotos(item: items[index], main: main, companion: companion)
                         try? FileManager.default.removeItem(at: main)
                         if let companion { try? FileManager.default.removeItem(at: companion) }
-                    } else {
+                    } didSave: { count in
+                        savedPhotos = count
+                    }
+                    guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
+                    result = "Saved \(savedPhotos) to Photos with their stored dates."
+                } else {
+                    var urls: [URL] = []
+                    for index in items.indices {
+                        let (main, companion) = try await prepare(index)
                         urls.append(main)
                         if let companion { urls.append(companion) }
                         prepared += 1
                     }
+                    try Task.checkCancellation()
+                    guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
+                    export = MediaExport(urls: urls, share: mode == .share || mode == .privatePhotos, folder: folder)
+                    handedOff = true
                 }
-                try Task.checkCancellation()
-                guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
-                if mode == .photos { result = "Saved \(savedPhotos) to Photos with their stored dates." }
-                else { export = MediaExport(urls: urls, share: mode == .share || mode == .privatePhotos, folder: folder); handedOff = true }
             } catch {
                 guard ticket == vault.generation, vault.unlocked else { return }
                 if Task.isCancelled {
-                    result = mode == .photos ? "Saved \(savedPhotos) of \(items.count) to Photos." : "Export canceled."
+                    if mode != .photos { result = "Export canceled." }
+                    else if savedPhotos == 0 { result = "Save to Photos canceled. No copies were saved." }
                 } else {
                     self.error = (mode == .photos ? "Saved \(savedPhotos) of \(items.count) to Photos. " : "") + error.localizedDescription
                 }
