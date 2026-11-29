@@ -19,4 +19,5 @@ jobs:
           path: evidence
       - name: Read recorded test outcomes and final activity
         run: |
-          grep -E -A14 -B22 'Multiple matching elements found|Missing button: Delete at caret' evidence/xcodebuild.log | cut -c1-550
+          sed -n '/testCalculatorCorrectsTheMiddleOfAnEntryAndRecallsTheLongResultAtLargeText.* started/,/Missing button: Delete at caret/p' evidence/xcodebuild.log | grep -Ei 'Tap |scroll|coordinate|Calculator display|withOffset|swipe|hit point' | tail -45
+          find evidence/UI.xcresult -iname '*.png' | head -5 || true
