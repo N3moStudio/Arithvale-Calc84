@@ -61,6 +61,7 @@ struct MediaBrowser: View {
                 }
                 ArithenGlassGroup { HStack {
                     Button("Close", systemImage: "chevron.down", action: close).labelStyle(.iconOnly)
+                        .accessibilityIdentifier("media.viewer.close")
                     Spacer()
                     Button("Lock & Return to Calculator", systemImage: "lock.fill") { previews.clear(); vault.lock(); close() }.labelStyle(.iconOnly)
                     Menu {

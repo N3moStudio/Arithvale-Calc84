@@ -64,20 +64,23 @@ final class MediaViewerController: UIHostingController<AnyView>, UIAdaptivePrese
     }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        // Covering the viewer with another sheet is not a completed dismissal.
-        if isBeingDismissed || presentingViewController == nil { finish() }
+        if presentingViewController == nil { finish() }
     }
     func close() {
-        guard !finished, !isBeingDismissed else { return }
-        dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] in self?.finish() }
+        guard !isBeingDismissed, let presenter = presentingViewController,
+              presenter.presentedViewController === self else { return }
+        // Target the viewer itself even when its Details sheet is finishing a dismissal.
+        presenter.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] in self?.finish() }
     }
     func closeForPrivacy() {
-        guard !finished else { return }
         viewIfLoaded?.isHidden = true
         previews.clear()
-        dismiss(animated: false) { [weak self] in self?.finish() }
+        guard let presenter = presentingViewController, presenter.presentedViewController === self else { return }
+        presenter.dismiss(animated: false) { [weak self] in self?.finish() }
     }
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish() }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        if presentationController.presentedViewController === self { finish() }
+    }
     private func finish() {
         guard !finished else { return }
         finished = true; unlocked = nil; previews.clear(); closed(currentID)
