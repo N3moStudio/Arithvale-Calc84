@@ -232,7 +232,7 @@ final class ArithenUITests: XCTestCase {
         tap("Create Library")
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
         XCTAssertEqual(app.tabBars.count, 0, "The hidden native dock must not duplicate the custom dock")
-        XCTAssertEqual(app.buttons.matching(identifier: "Library").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "library.tab.Library").count, 1)
         tap("Photos")
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         tap("Show All Snaps")
@@ -241,15 +241,15 @@ final class ArithenUITests: XCTestCase {
         app.buttons["Date Imported"].tap()
         capture("02-library")
 
-        tap("Albums")
-        XCTAssertTrue(app.buttons["Albums"].isSelected)
-        XCTAssertFalse(app.buttons["Library"].isSelected)
+        app.buttons["library.tab.Albums"].tap()
+        XCTAssertTrue(app.buttons["library.tab.Albums"].isSelected)
+        XCTAssertFalse(app.buttons["library.tab.Library"].isSelected)
         let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
         reveal(deleted); deleted.tap()
         XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
-        tap("Library"); tap("Albums")
+        tap("Library"); app.buttons["library.tab.Albums"].tap()
         XCTAssertTrue(app.staticTexts["Nothing Deleted"].exists)
-        let searchTab = app.buttons["Search"]
+        let searchTab = app.buttons["library.tab.Search"]
         let searchTabFrame = searchTab.frame
         tap("Search")
         let searchField = app.textFields.matching(NSPredicate(
@@ -257,14 +257,14 @@ final class ArithenUITests: XCTestCase {
         )).firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         XCTAssertTrue(searchTab.isSelected)
-        XCTAssertFalse(app.buttons["Albums"].isSelected)
+        XCTAssertFalse(app.buttons["library.tab.Albums"].isSelected)
         XCTAssertEqual(searchTab.frame, searchTabFrame, "The dock stays anchored when the pane changes")
-        tap("Albums")
+        app.buttons["library.tab.Albums"].tap()
         XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Albums"].isSelected)
+        XCTAssertTrue(app.buttons["library.tab.Albums"].isSelected)
         XCTAssertFalse(searchTab.isSelected)
         capture("03-recently-deleted")
-        tap("Albums")
+        app.buttons["library.tab.Albums"].tap()
         XCTAssertFalse(app.staticTexts["Nothing Deleted"].exists)
         tap("Library"); tap("Settings")
         capture("04-settings")

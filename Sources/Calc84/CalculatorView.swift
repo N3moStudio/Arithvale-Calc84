@@ -362,6 +362,10 @@ private struct CalculatorEntryView: UIViewRepresentable {
     func makeUIView(context: Context) -> EntryTextView {
         let view = EntryTextView(usingTextLayoutManager: false)
         view.delegate = context.coordinator
+        let caretTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.placeCaret(_:)))
+        caretTap.cancelsTouchesInView = false
+        caretTap.delegate = context.coordinator
+        view.addGestureRecognizer(caretTap)
         view.inputView = UIView(frame: .zero)
         if let drop = view.textDropInteraction { view.removeInteraction(drop) }
         view.textDragInteraction?.isEnabled = false
@@ -414,11 +418,30 @@ private struct CalculatorEntryView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var selection: Binding<NSRange?>
         var isUpdating = false
 
         init(selection: Binding<NSRange?>) { self.selection = selection }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+
+        @objc func placeCaret(_ tap: UITapGestureRecognizer) {
+            guard let view = tap.view as? UITextView,
+                  let position = view.closestPosition(to: tap.location(in: view)) else { return }
+            let range = NSRange(location: view.offset(from: view.beginningOfDocument, to: position), length: 0)
+            let original = view.text
+            // Apply after UIKit's word-level first-tap placement. Double-tap and long-press
+            // selection still use the native text interactions.
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, view.window != nil, view.text == original else { return }
+                view.becomeFirstResponder()
+                view.selectedRange = range
+                self.selection.wrappedValue = range
+                view.scrollRangeToVisible(range)
+            }
+        }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard !isUpdating, textView.isFirstResponder else { return }

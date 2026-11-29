@@ -77,6 +77,11 @@ jobs:
             -only-testing:ArithenUITests -resultBundlePath .build/simulator/UI.xcresult \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
+          # The integration tests require the permission granted in the setup journey.
+          if [ "$ui_status" -ne 0 ]; then
+            grep -E 'Test Case .* failed|error:' .build/simulator/xcodebuild.log | tail -25 || true
+            exit "$ui_status"
+          fi
           # Generate a real coded stream over 4 GiB without encoding 108,000 distinct frames.
           free_kib=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
           if [ "$free_kib" -gt 29360128 ]; then
@@ -117,9 +122,11 @@ jobs:
       - name: Export simulator evidence
         if: always()
         run: |
-          if [ -d .build/simulator/Journeys.xcresult ]; then
-            xcrun xcresulttool export attachments --path .build/simulator/Journeys.xcresult --output-path .build/simulator/screenshots
-            xcrun xcresulttool get test-results summary --path .build/simulator/Journeys.xcresult > .build/simulator/test-summary.json
+          result=.build/simulator/Journeys.xcresult
+          if [ ! -d "$result" ]; then result=.build/simulator/UI.xcresult; fi
+          if [ -d "$result" ]; then
+            xcrun xcresulttool export attachments --path "$result" --output-path .build/simulator/screenshots
+            xcrun xcresulttool get test-results summary --path "$result" | tee .build/simulator/test-summary.json
           fi
       - name: Upload simulator evidence
         if: always()

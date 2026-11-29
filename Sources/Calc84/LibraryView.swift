@@ -139,6 +139,7 @@ private struct LibraryDock: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer { Label(tab.rawValue, systemImage: symbol) }
+        .accessibilityIdentifier("library.tab." + tab.rawValue)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
