@@ -14,18 +14,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 46234077153
-          name: Arithen-Simulator-ab11e73066e2a2474d485dfa9cd61eb559758b42
+          run-id: 46236003036
+          name: Arithen-Simulator-eab14f7542de189934e7b3d64d4d08844a28e656
           path: evidence
-      - name: Identify visible app controls in the failure hierarchy
+      - name: Inspect viewer control identifiers and hit frames
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          markers = ['Snap Options','library.tab.library','1 Snap','Calculator Display','Details','Albums','Library','Settings','Keep Originals','Delete at caret','chevron.down']
-          root = Path('evidence/screenshots')
-          texts = [p for p in root.rglob('*') if p.is_file() and p.suffix.lower() == '.txt']
-          print('Text attachments:', len(texts))
-          for i, path in enumerate(texts):
-              data = path.read_text(errors='replace')
-              print(i, {key: key in data for key in markers})
+          import re
+          for p in Path('evidence/screenshots').rglob('*.txt'):
+              data = p.read_text(errors='replace')
+              if 'media.viewer.close' not in data or 'Window' not in data:
+                  continue
+              for line in data.splitlines():
+                  marks = [s for s in ['media.viewer.close','Snap Options','Lock & Return to Calculator','Window (','StatusBar','Popover','Sheet','Alert','Settings','Done'] if s in line]
+                  if not marks: continue
+                  print(marks, re.findall(r'\{\{[\d., -]+\}, \{[\d., -]+\}\}', line)[:1])
+              break
           PY
