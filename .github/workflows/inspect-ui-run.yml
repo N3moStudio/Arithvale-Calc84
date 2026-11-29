@@ -19,7 +19,4 @@ jobs:
           path: evidence
       - name: Read recorded test outcomes and final activity
         run: |
-          ls -1 evidence
-          grep -E 'Test Case .* (started|passed|failed)|error:|Executed [0-9]+ tests|timed out|Restarting after unexpected' evidence/xcodebuild.log | tail -95 | cut -c1-480 || true
-          tail -35 evidence/xcodebuild.log | cut -c1-480
-          if test -f evidence/test-summary.json; then cat evidence/test-summary.json; fi
+          grep -E -A14 -B22 'Multiple matching elements found|Missing button: Delete at caret' evidence/xcodebuild.log | cut -c1-550
