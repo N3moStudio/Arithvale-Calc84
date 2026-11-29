@@ -14,10 +14,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 46229371346
-          name: Arithen-Simulator-952b4007219399a4f3a4dd4ccb97f7a5f44c3dbb
+          run-id: 46234077153
+          name: Arithen-Simulator-ab11e73066e2a2474d485dfa9cd61eb559758b42
           path: evidence
       - name: Read recorded test outcomes and final activity
         run: |
-          sed -n '/testCalculatorCorrectsTheMiddleOfAnEntryAndRecallsTheLongResultAtLargeText.* started/,/Missing button: Delete at caret/p' evidence/xcodebuild.log | grep -Ei 'Tap |scroll|coordinate|Calculator display|withOffset|swipe|hit point' | tail -45
-          find evidence/UI.xcresult -iname '*.png' | head -5 || true
+          grep -B65 -A3 'MediaPreviewJourney.swift:32: error' evidence/xcodebuild.log | cut -c1-400
