@@ -17,6 +17,15 @@ jobs:
           run-id: 46234077153
           name: Arithen-Simulator-ab11e73066e2a2474d485dfa9cd61eb559758b42
           path: evidence
-      - name: Read recorded test outcomes and final activity
+      - name: Identify visible app controls in the failure hierarchy
         run: |
-          grep -B65 -A3 'MediaPreviewJourney.swift:32: error' evidence/xcodebuild.log | cut -c1-400
+          python3 - <<'PY'
+          from pathlib import Path
+          markers = ['Snap Options','library.tab.library','1 Snap','Calculator Display','Details','Albums','Library','Settings','Keep Originals','Delete at caret','chevron.down']
+          root = Path('evidence/screenshots')
+          texts = [p for p in root.rglob('*') if p.is_file() and p.suffix.lower() == '.txt']
+          print('Text attachments:', len(texts))
+          for i, path in enumerate(texts):
+              data = path.read_text(errors='replace')
+              print(i, {key: key in data for key in markers})
+          PY
