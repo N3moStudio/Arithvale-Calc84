@@ -1,8 +1,15 @@
 import XCTest
 import UIKit
+import UniformTypeIdentifiers
 @testable import Arithen
 
 final class MediaDetailsPullTests: XCTestCase {
+    func testUpwardDragCanRevealPhotoDetailsButStaysWithPDFScrolling() {
+        let upward = CGPoint(x: 4, y: -200)
+        XCTAssertTrue(MediaDetailsPull.shouldBegin(velocity: upward, contentType: UTType.jpeg.identifier))
+        XCTAssertFalse(MediaDetailsPull.shouldBegin(velocity: upward, contentType: UTType.pdf.identifier))
+    }
+
     func testReversingBeforeReleaseRetractsDetails() {
         let positions: [CGFloat] = [0, -32, -80, -32, -5, 0]
         let pull = positions.map { MediaDetailsPull(translation: CGPoint(x: 0, y: $0)) }

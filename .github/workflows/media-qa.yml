@@ -80,11 +80,10 @@ jobs:
             -skip-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
-          # The integration tests require the permission granted in the setup journey.
+          # Report the first failure and still collect the independent integration and motion results.
           if [ "$ui_status" -ne 0 ]; then
             grep -E 'Test Case .* failed|error:' .build/simulator/xcodebuild.log | tail -25 || true
             xcrun simctl spawn "$device" log show --last 35m --style compact --predicate 'subsystem == "studio.n3mo.calc84" AND category == "ViewerNavigation"' || true
-            exit "$ui_status"
           fi
           # Generate a real coded stream over 4 GiB without encoding 108,000 distinct frames.
           free_kib=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
@@ -129,7 +128,7 @@ jobs:
           xcrun xcresulttool get test-results summary --path .build/simulator/ReduceMotion.xcresult | jq -e '.passedTests == 2 and .skippedTests == 0' || motion_status=1
           xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult .build/simulator/ReduceMotion.xcresult \
             --output-path .build/simulator/Journeys.xcresult
-          if [ "$integration_status" -ne 0 ] || [ "$motion_status" -ne 0 ]; then
+          if [ "$ui_status" -ne 0 ] || [ "$integration_status" -ne 0 ] || [ "$motion_status" -ne 0 ]; then
             tail -n 100 .build/simulator/xcodebuild.log
             exit 1
           fi

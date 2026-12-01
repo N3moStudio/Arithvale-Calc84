@@ -9,10 +9,15 @@ import UniformTypeIdentifiers
 private enum InboxAccessError: Error { case missingKey }
 
 private actor SharedFilesStorage {
-    private let inbox = SharedFileInbox(root: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ArithenIncomingFiles"))
+    private let inbox: SharedFileInbox
+    private let keychainService: String
+    init(root: URL, keychainService: String) {
+        inbox = SharedFileInbox(root: root)
+        self.keychainService = keychainService
+    }
     private func key() throws -> Data {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".incoming-files.v1",
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: "inbox", kSecAttrSynchronizable as String: false]
         var read = query; read[kSecReturnData as String] = true; read[kSecMatchLimit as String] = kSecMatchLimitOne
         var value: CFTypeRef?
@@ -100,12 +105,17 @@ final class SharedFilesModel: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var importedCount: Int?
     var hasPending: Bool { !entries.isEmpty || !unreadableIDs.isEmpty || working || error != nil }
-    private let storage = SharedFilesStorage()
+    private let storage: SharedFilesStorage
     private var payloadUnreadableIDs = Set<UUID>()
     private var receipt: Task<Void, Never>?
     private var preparation: Task<Void, Never>?
     private var privacy: AnyCancellable?
-    init() { receipt = Task { await reload() } }
+    init(inboxRoot: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ArithenIncomingFiles"),
+         keychainService: String = (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".incoming-files.v1") {
+        storage = SharedFilesStorage(root: inboxRoot, keychainService: keychainService)
+        receipt = Task { await reload() }
+    }
     private func reload() async {
         do {
             let result = try await storage.scan()
@@ -117,9 +127,10 @@ final class SharedFilesModel: ObservableObject {
     }
     func receive(_ url: URL) {
         guard url.isFileURL else { error = "Share the downloaded file itself, not a link."; return }
-        receive(BackupSelection(url))
+        receive([BackupSelection(url)])
     }
-    func receive(_ access: BackupSelection) {
+    func receive(_ selections: [BackupSelection]) {
+        guard !selections.isEmpty else { return }
         let previous = receipt
         importedCount = nil
         receiving += 1
@@ -127,8 +138,22 @@ final class SharedFilesModel: ObservableObject {
             await previous?.value
             error = nil
             defer { receiving -= 1 }
-            do { try await storage.receive(access) } catch { self.error = error.localizedDescription }
+            var failureCount = 0
+            var firstFailure: (name: String, detail: String)?
+            for selection in selections {
+                do {
+                    try await storage.receive(selection)
+                } catch {
+                    failureCount += 1
+                    if firstFailure == nil { firstFailure = (selection.displayName, error.localizedDescription) }
+                }
+            }
             await reload()
+            if let firstFailure {
+                let detail = selections.count == 1 ? firstFailure.detail : "Couldn’t receive “\(firstFailure.name)”. \(firstFailure.detail)"
+                let message = failureCount > 1 ? "\(failureCount.formatted()) selections couldn’t be received.\n\(detail)" : detail
+                error = [message, error].compactMap { $0 }.joined(separator: "\n")
+            }
         }
     }
     func importPending(vault: VaultModel) {
@@ -309,7 +334,7 @@ struct SharedFilesImportView: View {
                     guard vault.unlocked, vault.generation == generation else { return }
                     backup = staged; showingBackup = true
                 } else {
-                    for selection in selections { shared.receive(selection) }
+                    shared.receive(selections)
                 }
             } catch { if !Task.isCancelled { pickerError = error.localizedDescription } }
         }

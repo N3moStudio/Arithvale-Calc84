@@ -101,9 +101,13 @@ private struct LibraryPane: View {
         nonmutating set { regularFilter = newValue }
     }
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
     @State private var photoIndexingEnabled = false
     @State private var showingPhotoIndexing = false
     private var searching: Bool { pageTab == .search }
+    private var searchScope: String {
+        photoIndexingEnabled ? "Search names, albums, tags or text" : "Search names, albums or tags"
+    }
     private var isActive: Bool { navigation.selected == pageTab }
     @State private var adding = false
     @State private var pendingAdd: String?
@@ -175,6 +179,7 @@ private struct LibraryPane: View {
         .onChange(of: photos) { _, value in if !value.isEmpty { vault.importPhotos(value); photos = [] } }
         .onChange(of: selection) { _, value in if value.isEmpty { selecting = false } }
         .onChange(of: search) { _, _ in selection = [] }
+        .onChange(of: isActive) { _, active in if !active { searchFocused = false } }
         .onChange(of: navigation.albumPath) { _, _ in if showingAlbums { selection = []; selecting = false } }
         .onReceive(vault.$items) { items in
             guard isActive else { return }
@@ -225,15 +230,7 @@ private struct LibraryPane: View {
             BackupReminderView { backupCenter = true }
             if shared.entry != nil || shared.working || shared.error != nil { receivedBackup }
             if sharedFiles.hasPending { receivedFiles }
-            if searching {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(ArithenPalette.color(.muted, theme: theme))
-                    TextField(photoIndexingEnabled ? "Search names, albums, tags or text" : "Search names, albums or tags", text: $search)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44)
-                }.padding(.leading, 14).background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-            }
+            if searching { searchField }
             if !showingAlbums || albumDetail { filters }
             if vault.busy {
                 let progressLayout = textSize.isAccessibilitySize
@@ -273,6 +270,48 @@ private struct LibraryPane: View {
         }
         .background(ArithenPalette.color(.canvas, theme: theme))
     }
+    private var searchField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .accessibilityHidden(true)
+                TextField(searchScope, text: $search, prompt: textSize.isAccessibilitySize ? Text("Search") : nil)
+                    .accessibilityLabel(searchScope)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                if !search.isEmpty {
+                    Button(action: clearSearch) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 22))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Clear Search Query")
+                }
+            }
+            .frame(minHeight: 44)
+            .padding(.leading, 14)
+            .padding(.trailing, search.isEmpty ? 14 : 0)
+            .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
+            if textSize.isAccessibilitySize {
+                Text(searchScope)
+                    .font(.caption)
+                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+    private func clearSearch() {
+        search = ""
+        searchFocused = true
+    }
     private var emptyLibrary: some View {
         ContentUnavailableView {
             Label(emptyTitle, systemImage: filter == "Recently Deleted" ? "trash" : "photo.on.rectangle")
@@ -285,7 +324,7 @@ private struct LibraryPane: View {
         } actions: {
             if !search.isEmpty {
                 if !photoIndexingEnabled { Button("Photo Indexing") { showingPhotoIndexing = true } }
-                Button("Clear Search") { search = "" }
+                Button("Clear Search", action: clearSearch)
             }
             else if !showingAlbums && filter != "All" { Button("Show All Snaps") { filter = "All"; selection = [] } }
         }

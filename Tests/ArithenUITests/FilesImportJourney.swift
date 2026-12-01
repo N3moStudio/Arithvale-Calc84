@@ -93,7 +93,7 @@ extension ArithenUITests {
             open.tap()
             XCTAssertTrue(picker.waitForNonExistence(timeout: 15), app.debugDescription)
         }
-        XCTAssertTrue(destination.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(destination.waitForExistence(timeout: 20), "Expected Arithen to handle fixture \(name) after Files closed.\n\(app.debugDescription)")
     }
 
     func verifyNativeFilesImport() throws {

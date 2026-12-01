@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import CalcCore
 
 enum CalcTheme {
@@ -144,6 +145,10 @@ struct CalculatorView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                             }
+                            .contextMenu {
+                                Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
+                            }
+                            .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
                         }
                     }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -166,6 +171,12 @@ struct CalculatorView: View {
                 }
             }
     }
+
+    private func copyHistoryResult(_ value: String) {
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]], options: [.localOnly: true])
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Result copied"))
+    }
+
     private func calculatorDisplay(width: CGFloat) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
             Text((didEvaluate || calculationError != nil) && expression != displayValue ? expression : " ")
@@ -308,7 +319,10 @@ struct CalculatorView: View {
                 replaceEntry(previous, with: "")
             }
             didEvaluate = false
-            if expression.isEmpty { directCodeEntry = true }
+            if expression.isEmpty {
+                result = "0"
+                directCodeEntry = true
+            }
         case "2nd": scientific.toggle()
         case "=":
             directCodeEntry = false

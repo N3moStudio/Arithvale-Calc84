@@ -136,6 +136,8 @@ struct ExportMediaView: View {
                     let safe = base.isEmpty || base == "." || base == ".." ? "Original.bin" : base
                     let main = folder.appendingPathComponent("\(index + 1)-\(safe)")
                     try await vault.engine.materialize(id: item.id, to: main)
+                    try Task.checkCancellation()
+                    guard vault.unlocked, vault.generation == ticket else { throw VaultError.locked }
                     if let captured = item.captured { try? FileManager.default.setAttributes([.creationDate: captured, .modificationDate: captured], ofItemAtPath: main.path) }
                     if mode == .privatePhotos {
                         let copy = folder.appendingPathComponent("Photo-\(index + 1).jpg")

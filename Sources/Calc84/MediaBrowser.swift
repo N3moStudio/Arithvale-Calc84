@@ -126,6 +126,12 @@ struct MediaDetailsPull {
     private static let openingDistance: CGFloat = 68
     var progress: CGFloat { min(1, upwardDistance / Self.openingDistance) }
 
+    static func shouldBegin(velocity: CGPoint, contentType: String) -> Bool {
+        // PDFKit uses vertical drags to scroll through the document.
+        guard UTType(contentType)?.conforms(to: .pdf) != true else { return false }
+        return -velocity.y > abs(velocity.x) * 1.2
+    }
+
     func shouldOpen(onRelease velocity: CGPoint) -> Bool {
         guard upwardDistance > abs(translation.x) else { return false }
         return (upwardDistance >= Self.openingDistance && velocity.y < 100)
@@ -186,10 +192,12 @@ private struct MediaPager: UIViewControllerRepresentable {
             }
         }
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            let position = parent.navigation.visible
             guard alive, !transitioning, parent.previews.zoomedID == nil,
+                  parent.items.indices.contains(position),
                   let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let velocity = pan.velocity(in: pan.view)
-            return -velocity.y > abs(velocity.x) * 1.2
+            return MediaDetailsPull.shouldBegin(velocity: pan.velocity(in: pan.view),
+                                                contentType: parent.items[position].contentType)
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
         func reconcile(_ page: UIPageViewController) {

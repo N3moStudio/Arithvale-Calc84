@@ -1,0 +1,28 @@
+import XCTest
+
+extension ArithenUITests {
+    func testCalculatorCopiesAHistoryResultWithoutInterruptingTheCurrentEntry() {
+        app.launch()
+        tap("7"); tap("Add"); tap("6"); tap("Equals")
+        enter("42")
+
+        tap("History")
+        let history = app.navigationBars["History"]
+        let record = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "7+6")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        record.press(forDuration: 0.7)
+        tap("Copy Result")
+        XCTAssertTrue(history.isHittable)
+        tap("Done")
+
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertEqual(display.value as? String, "42")
+
+        tap("History")
+        record.tap()
+        XCTAssertEqual(display.value as? String, "13")
+        tap("Delete last character")
+        tap("Delete last character")
+        XCTAssertEqual(display.value as? String, "0")
+    }
+}
