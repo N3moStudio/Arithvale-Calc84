@@ -323,21 +323,16 @@ struct FilesImportPicker: UIViewControllerRepresentable {
         if context.coordinator.onFinish != nil { context.coordinator.onFinish = finish }
     }
 
-    static func dismantleUIViewController(_ picker: UIDocumentPickerViewController, coordinator: Coordinator) {
-        picker.delegate = nil
-        coordinator.onFinish = nil
-    }
-
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         var onFinish: (([BackupSelection]) -> Void)?
         init(finish: @escaping ([BackupSelection]) -> Void) { onFinish = finish }
 
         private func complete(_ urls: [URL]) {
-            let callback = onFinish
+            guard let callback = onFinish else { return }
             onFinish = nil
             // Copy mode gives the app temporary copies. Release them after the last reader finishes.
             let copies = urls.map { BackupSelection($0, owned: true) }
-            callback?(copies)
+            callback(copies)
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
