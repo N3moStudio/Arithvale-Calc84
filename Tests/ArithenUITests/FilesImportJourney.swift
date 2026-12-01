@@ -66,11 +66,9 @@ extension ArithenUITests {
 
         let exporter = XCUIApplication(bundleIdentifier: "studio.n3mo.files-sample-exporter")
         exporter.launch()
-        exporter.buttons["Export samples to folder"].tap()
-        openSampleDownloads(exporter)
-        let open = filesNavigation(exporter).buttons["Open"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 10) && open.isEnabled, exporter.debugDescription)
-        open.tap()
+        let seed = exporter.buttons["Prepare sample files"]
+        XCTAssertTrue(seed.waitForExistence(timeout: 15))
+        seed.tap()
         XCTAssertTrue(exporter.staticTexts["Saved four samples to Downloads"].waitForExistence(timeout: 30), exporter.debugDescription)
         exporter.terminate()
     }
