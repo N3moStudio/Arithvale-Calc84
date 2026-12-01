@@ -1,0 +1,41 @@
+name: Package the tested Arithen build
+on:
+  push:
+    branches: [codex/arithen-ipa-42d52fdb]
+    paths: [.github/workflows/package-tested.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42d52fdb12c57814b9f0f1ff4acfaa13bfc9ed77
+          persist-credentials: false
+      - name: Verify checkout and prepare the device toolchain
+        run: |
+          test "$(git rev-parse HEAD)" = "42d52fdb12c57814b9f0f1ff4acfaa13bfc9ed77"
+          brew install xtool-org/tap/xtool
+          python3 -m venv .build/ci-python
+          .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
+          python3 Scripts/prepare_mega.py
+      - name: Test and verify the unsigned device IPA
+        run: python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
+      - name: Upload verified IPA and build report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arithen-device-42d52fdb
+          path: |
+            Releases/*/*.ipa
+            Releases/*/BUILD-RESULT.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Show the build failure
+        if: failure()
+        run: |
+          for log in .build/verification/*/*.log; do
+            if test -f "$log"; then echo "$log"; tail -n 25 "$log"; fi
+          done
