@@ -25,4 +25,29 @@ extension ArithenUITests {
         tap("Delete last character")
         XCTAssertEqual(display.value as? String, "0")
     }
+
+    func testCalculatorEditsHistoryInItsOriginalMode() {
+        app.launch()
+        tap("Calculator mode"); tap("Scientific Calculator")
+        tap("sin"); tap("3"); tap("0"); tap(")")
+        tap("Add"); tap("1"); tap("Equals")
+        tap("DEG")
+        tap("Calculator mode"); tap("Basic Calculator")
+
+        tap("History")
+        let originalExpression = "sin(30)+1"
+        let record = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", originalExpression)).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        record.press(forDuration: 0.7)
+        tap("Edit Expression")
+
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertEqual(display.value as? String, originalExpression)
+        XCTAssertTrue(app.buttons["DEG"].exists)
+        tap("Delete at caret"); tap("2"); tap("Equals")
+        XCTAssertEqual(display.value as? String, "2.5")
+
+        tap("History")
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+    }
 }

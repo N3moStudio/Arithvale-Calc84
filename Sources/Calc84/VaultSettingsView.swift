@@ -35,6 +35,7 @@ struct PrivacyAccessView: View {
         ThemedList {
             Section {
                 NavigationLink { ChangeCodeView() } label: { SettingsRow("Change Calculator Code", symbol: "lock.rotation") }
+                NavigationLink { RecoveryKeyHelpView() } label: { SettingsRow("Forgot Your Calculator Code?", symbol: "key") }
                 NavigationLink { PrivateSearchSettings(search: vault.textSearch) } label: { SettingsRow("Photo Indexing", symbol: "text.viewfinder") }
             }
             Section("Private storage") {
@@ -48,6 +49,13 @@ struct PrivacyAccessView: View {
 struct RecoveryKeyHelpView: View {
     var body: some View {
         ThemedList {
+            Section("Recover access on this installation") {
+                Text("Return to the calculator and clear the entry. Type \(VaultCode.starter), then hold Equals for half a second. With VoiceOver, use the Equals button’s Hold Equals action.")
+                Text("Enter this library’s recovery key or its original password. Choose and confirm a new calculator code, then tap Recover Access.")
+            }
+            Section("Restore after reinstalling") {
+                Text("To restore your library after reinstalling, you need an encrypted backup and the recovery key or original password for that backup.")
+            }
             Section("Keep your key") {
                 Text("Use the recovery key saved during this library’s setup. Starting a new library from a backup in version 0.7.0 or later gives it a new key. Earlier restored libraries keep their original key. Updates do not change existing keys.")
                 Text("The app does not keep a viewable copy of your recovery key. The old key for a source backup cannot open a newer library created with a different key.")

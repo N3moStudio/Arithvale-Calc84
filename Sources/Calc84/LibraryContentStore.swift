@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 import CalcCore
 
 struct LibraryQuery: Equatable {
+    static let notInAnAlbum = "Not in an Album"
+
     var filter: String
     var search: String
     var dateSource: LibraryDateSource
@@ -55,6 +57,7 @@ final class LibraryContentStore: ObservableObject {
             case "Videos": return UTType(item.contentType)?.conforms(to: .movie) == true
             case "Files": return UTType(item.contentType)?.conforms(to: .image) != true && UTType(item.contentType)?.conforms(to: .movie) != true
             case "Favorites": return item.favorite == true
+            case LibraryQuery.notInAnAlbum: return item.albumNames.isEmpty
             case "All", "All Items", "Recently Deleted": return true
             default: return query.filter.hasPrefix("album:") && item.albumNames.contains(String(query.filter.dropFirst(6)))
             }

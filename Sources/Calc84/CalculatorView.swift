@@ -13,6 +13,8 @@ private struct CalculationRecord: Identifiable {
     let id = UUID()
     let expression: String
     let result: String
+    let degrees: Bool
+    let scientific: Bool
 }
 
 struct CalculatorView: View {
@@ -146,8 +148,10 @@ struct CalculatorView: View {
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                             }
                             .contextMenu {
+                                Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
                                 Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
                             }
+                            .accessibilityAction(named: Text("Edit Expression")) { editHistoryExpression(item) }
                             .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
                         }
                     }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
@@ -170,6 +174,18 @@ struct CalculatorView: View {
                     entrySelection = nil
                 }
             }
+    }
+
+    private func editHistoryExpression(_ item: CalculationRecord) {
+        expression = item.expression
+        result = item.result
+        degrees = item.degrees
+        scientific = item.scientific
+        didEvaluate = false
+        directCodeEntry = false
+        calculationError = nil
+        entrySelection = NSRange(location: expression.utf16.count, length: 0)
+        showingHistory = false
     }
 
     private func copyHistoryResult(_ value: String) {
@@ -329,7 +345,8 @@ struct CalculatorView: View {
             do {
                 result = Calculator.display(try Calculator.evaluate(expression, degrees: degrees))
                 if !VaultCode.isDirectEntry(expression, evaluated: false) {
-                    history.insert(CalculationRecord(expression: expression, result: result), at: 0)
+                    let record = CalculationRecord(expression: expression, result: result, degrees: degrees, scientific: scientific)
+                    history.insert(record, at: 0)
                     history = Array(history.prefix(30))
                 }
                 didEvaluate = true; entrySelection = nil

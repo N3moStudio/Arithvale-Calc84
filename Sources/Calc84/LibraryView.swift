@@ -100,6 +100,7 @@ private struct LibraryPane: View {
         get { pageTab == .albums ? navigation.albumPath.last ?? "All" : regularFilter }
         nonmutating set { regularFilter = newValue }
     }
+    private var filteringUnfiledSnaps: Bool { filter == LibraryQuery.notInAnAlbum }
     @State private var search = ""
     @FocusState private var searchFocused: Bool
     @State private var photoIndexingEnabled = false
@@ -319,6 +320,7 @@ private struct LibraryPane: View {
             Text(!search.isEmpty ? (photoIndexingEnabled ? "Try a different name, album, tag or word inside an indexed photo." : "Try a different name, album or tag. Turn on Photo Indexing to search words in photos.")
                 : filter == "Recently Deleted" ? "Deleted items stay here until you remove them permanently."
                 : filter == "Favorites" ? "Open a snap and use its options menu to add it to Favs."
+                : filteringUnfiledSnaps ? "Snaps appear here until you add them to an album."
                 : filter.hasPrefix("album:") ? "Select snaps in Library and choose Add to Album."
                 : "Tap + to add photos, videos, files or a backup.")
         } actions: {
@@ -326,16 +328,17 @@ private struct LibraryPane: View {
                 if !photoIndexingEnabled { Button("Photo Indexing") { showingPhotoIndexing = true } }
                 Button("Clear Search", action: clearSearch)
             }
-            else if !showingAlbums && filter != "All" { Button("Show All Snaps") { filter = "All"; selection = [] } }
+            else if !showingAlbums && filter != "All" { Button("Show All Snaps", action: resetFilter) }
         }
     }
     private var emptyTitle: String {
-        if !search.isEmpty { return "No Matches" }
+        if !search.isEmpty { return filteringUnfiledSnaps ? "No Unfiled Matches" : "No Matches" }
         switch filter {
         case "Recently Deleted": return "Nothing Deleted"
         case "Photos": return "No Photos"
         case "Videos": return "No Videos"
         case "Favorites": return "No Favs Yet"
+        case LibraryQuery.notInAnAlbum: return "No Unfiled Snaps"
         default: return filter.hasPrefix("album:") ? "This Album Is Empty" : "Your memories go here"
         }
     }
@@ -434,35 +437,55 @@ private struct LibraryPane: View {
         HStack(spacing: 8) { snapCount; Spacer(minLength: 0); sortMenu }
     }
     private var sortMenu: some View {
-        Menu {
-            sortOptions
+        let order = newestFirst ? "newest first" : "oldest first"
+        let albumScope = filteringUnfiledSnaps ? ", \(LibraryQuery.notInAnAlbum)" : ""
+        return Menu {
+            sortAndFilterOptions
         } label: {
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 22)).frame(width: 44, height: 44)
+            Image(systemName: filteringUnfiledSnaps ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down")
+                .font(.system(size: 22)).frame(width: 44, height: 44)
         }
         .accessibilityLabel("Sort Snaps")
-        .accessibilityValue("\((LibraryDateSource(rawValue: dateSource) ?? .captured).title), \(newestFirst ? "newest first" : "oldest first")")
+        .accessibilityValue("\((LibraryDateSource(rawValue: dateSource) ?? .captured).title), \(order)\(albumScope)")
+        .accessibilityHint(showingAlbums ? Text("") : Text("Also filters snaps by album membership."))
     }
-    @ViewBuilder private var sortOptions: some View {
+    @ViewBuilder private var sortAndFilterOptions: some View {
         Picker("Sort by", selection: $dateSource) {
             ForEach(LibraryDateSource.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
         }
         Toggle("Newest First", isOn: $newestFirst)
+        if !showingAlbums {
+            Section("Filter") {
+                Toggle(LibraryQuery.notInAnAlbum, isOn: Binding(
+                    get: { filteringUnfiledSnaps },
+                    set: { setFilter($0 ? LibraryQuery.notInAnAlbum : "All") }
+                ))
+            }
+        }
     }
     private var snapCount: some View {
         Group {
             if showingAlbums { countLabel.frame(maxWidth: .infinity, alignment: .leading) }
-            else { Button { filter = "All"; selection = [] } label: { countLabel }.buttonStyle(.plain) }
+            else { Button(action: resetFilter) { countLabel }.buttonStyle(.plain) }
         }.frame(minHeight: 44)
-            .contextMenu { sortOptions }
+            .contextMenu { sortAndFilterOptions }
+    }
+    private func setFilter(_ value: String) {
+        filter = value
+        selection = []
+    }
+    private func resetFilter() {
+        setFilter("All")
     }
     private var countLabel: some View {
-        Text("\(visible.count.formatted()) \(visible.count == 1 ? "Snap" : "Snaps")").font(.subheadline.weight(.semibold)).monospacedDigit()
+        let count = "\(visible.count.formatted()) \(visible.count == 1 ? "Snap" : "Snaps")"
+        return Text(filteringUnfiledSnaps ? "\(count) Without Albums" : count).font(.subheadline.weight(.semibold)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
     }
     private var filterButtons: some View {
         HStack(spacing: 12) {
             ForEach(["Photos", "Videos", "Favorites"], id: \.self) { value in
-                Button { filter = filter == value ? "All" : value; selection = [] } label: {
+                Button { setFilter(filter == value ? "All" : value) } label: {
                     Text(value == "Favorites" ? "Favs" : value).font(.subheadline.weight(filter == value ? .bold : .medium))
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(ArithenPalette.color(filter == value ? .accent : .muted, theme: theme))
