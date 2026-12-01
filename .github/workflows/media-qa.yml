@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   core:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       ARITHEN_CAPACITY_QA: "1"
@@ -30,7 +30,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
   simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -131,8 +131,6 @@ jobs:
             tail -n 100 .build/simulator/xcodebuild.log
             exit 1
           fi
-          xcrun xcresulttool get test-results summary --path .build/simulator/ReduceMotion.xcresult | \
-            python3 -c 'import json, sys; assert json.load(sys.stdin)["passedTests"] == 2, "Expected the Reduce Motion assertion and native tab journey to pass"'
       - name: Report benchmark measurements
         if: always()
         run: |

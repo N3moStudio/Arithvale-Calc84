@@ -296,7 +296,8 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
         assertLibraryTabSelected("Albums")
         capture("03-recently-deleted")
-        albumsTab.tap()
+        libraryTab.tap()
+        albumsTab.doubleTap() // Return to the retained album, then immediately reselect to pop.
         XCTAssertTrue(deleted.waitForExistence(timeout: 5) && deleted.isHittable)
         XCTAssertFalse(nothingDeleted.exists && nothingDeleted.isHittable)
         assertLibraryTabSelected("Albums")
