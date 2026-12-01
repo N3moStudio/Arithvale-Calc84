@@ -6,14 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  core:
+  core-and-simulator:
+    # Keep the allocated Arm Mac for both suites. A second runner may never be assigned.
     runs-on: macos-15
-    timeout-minutes: 45
-    env:
-      ARITHEN_CAPACITY_QA: "1"
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v4
       - name: Verify storage and independent recovery first
+        env:
+          ARITHEN_CAPACITY_QA: "1"
         run: |
           python3 -m venv .build/core-python
           .build/core-python/bin/pip install -r Scripts/recovery-requirements.txt
@@ -29,17 +30,14 @@ jobs:
           path: .build/verification/
           include-hidden-files: true
           if-no-files-found: error
-  simulator:
-    # The pinned MEGA simulator framework contains only an arm64 slice.
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
-    steps:
-      - uses: actions/checkout@v4
       - name: Prepare real app simulator host
+        id: prepare_simulator
+        if: ${{ !cancelled() }}
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+          ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
         run: |
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           brew install xcodegen
           python3 Scripts/prepare_mega.py --simulator
           command -v ffmpeg >/dev/null || brew install ffmpeg
@@ -50,6 +48,7 @@ jobs:
           done
           python3 Scripts/prepare_simulator.py
       - name: Run simulator journeys and capture screenshots
+        if: ${{ !cancelled() && steps.prepare_simulator.outcome == 'success' }}
         run: |
           set -o pipefail
           device=$(cat .build/simulator/device-id.txt)
