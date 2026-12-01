@@ -80,11 +80,24 @@ def recovery_key(header, secret):
             raise ValueError("Invalid data key.")
     return key, context
 
-def safe_name(item):
+def safe_name(item, stage, output):
     original = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", item["name"]).strip(". ") or "original.bin"
     # Budget in UTF-8 bytes so the UUID-prefixed component fits filesystems with
     # byte limits. Reserve room for the extension if the name needs truncation.
     budget = 150
+    prefix = f'{item["id"]}_'
+    if os.name == "nt":
+        # Both the temporary write and the renamed file must be usable by
+        # ordinary Windows clients with the 260 UTF-16-unit path limit.
+        for parent in (stage, output):
+            if str(parent).startswith("\\\\?\\"):
+                continue
+            used = len(str(parent / prefix).encode("utf-16-le")) // 2
+            available = 259 - used  # Reserve the terminating NUL.
+            if available < 1:
+                raise ValueError("Choose a shorter recovery folder path to leave room for filenames.")
+            if len(original.encode("utf-16-le")) // 2 > available:
+                budget = min(budget, available)
     encoded = original.encode("utf-8")
     if len(encoded) > budget:
         stem, suffix = os.path.splitext(original)
@@ -95,7 +108,7 @@ def safe_name(item):
         else:
             original = encoded[:budget].decode("utf-8", errors="ignore").rstrip(". ")
     # A UUID prefix prevents traversal, collisions and Windows reserved-device basenames.
-    return f'{item["id"]}_{original}'
+    return prefix + original
 
 def recover(backup: Path, secret: str, output: Path | None = None, include_deleted=False, salvage=False):
     """Strict verification is the default. Salvage never bypasses authentication."""
@@ -185,7 +198,7 @@ def recover_legacy(backup: Path, secret: str, output: Path | None = None, includ
                 expected = 16 + size + count * 36 if chunked else size + 28
                 if record_size != expected:
                     raise ValueError("File length does not match authenticated metadata.")
-                target = stage / safe_name(item) if stage is not None and ident in selected else None
+                target = stage / safe_name(item, stage, output) if stage is not None and ident in selected else None
                 handle = target.open("xb") if target is not None else None
                 try:
                     if chunked:
@@ -433,7 +446,7 @@ def recover_v3(backup, secret, output=None, include_deleted=False, salvage=False
             for record in opened["records"]:
                 ident, length = record["id"], record["bytes"]
                 item = lookup[ident]
-                target = stage / safe_name(item) if stage is not None and ident in selected else None
+                target = stage / safe_name(item, stage, output) if stage is not None and ident in selected else None
                 handle = target.open("xb") if target is not None else None
                 try:
                     stream.seek(offset)

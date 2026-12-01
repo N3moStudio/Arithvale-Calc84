@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 import Security
 import Combine
 import CalcCore
@@ -190,6 +191,7 @@ struct SharedFilesImportView: View {
     @State private var removing = false
     @State private var removingUnreadable = false
     @State private var choosing = false
+    @State private var pickedFiles: [BackupSelection] = []
     @State private var backup: BackupSelection?
     @State private var showingBackup = false
     @State private var pickerError: String?
@@ -233,14 +235,21 @@ struct SharedFilesImportView: View {
                 Section { Button("Remove Received Copies", role: .destructive) { removing = true }.disabled(shared.working || vault.busy) }
             }
         }.navigationTitle("Import from Files").navigationBarTitleDisplayMode(.inline)
-            .fileImporter(isPresented: $choosing, allowedContentTypes: BackupImportTypes.files,
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls): inspect(urls)
-                case .failure(let error): pickerError = error.localizedDescription
+            .sheet(isPresented: $choosing, onDismiss: {
+                let selections = pickedFiles
+                pickedFiles = []
+                inspect(selections)
+            }) {
+                FilesImportPicker { urls in
+                    // Hold provider access across dismissal. Reading starts once Files is offscreen.
+                    if urls.count <= VaultLimits.itemCount {
+                        pickedFiles = urls.map { BackupSelection($0) }
+                    } else {
+                        pickerError = VaultError.limit.localizedDescription
+                    }
+                    choosing = false
                 }
-            } onCancellation: { pickerError = nil }
-            .fileDialogBrowserOptions(.displayFileExtensions)
+            }
             .navigationDestination(isPresented: $showingBackup) {
                 BackupImportView(preparedSelection: backup, onViewLibrary: { dismiss() })
             }
@@ -254,10 +263,8 @@ struct SharedFilesImportView: View {
                 Button("Remove Copies", role: .destructive) { shared.discard() }
             } message: { Text("The originals in Files stay where they are.") }
     }
-    private func inspect(_ urls: [URL]) {
-        guard !urls.isEmpty, inspection == nil, vault.unlocked else { return }
-        guard urls.count <= VaultLimits.itemCount else { pickerError = VaultError.limit.localizedDescription; return }
-        let selections = urls.map { BackupSelection($0) }
+    private func inspect(_ selections: [BackupSelection]) {
+        guard !selections.isEmpty, inspection == nil, vault.unlocked else { return }
         let generation = vault.generation
         inspection = Task {
             defer { inspection = nil }
@@ -294,6 +301,46 @@ struct SharedFilesImportView: View {
                     for selection in selections { shared.receive(selection) }
                 }
             } catch { if !Task.isCancelled { pickerError = error.localizedDescription } }
+        }
+    }
+}
+
+private struct FilesImportPicker: UIViewControllerRepresentable {
+    let finish: ([URL]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: BackupImportTypes.files, asCopy: false)
+        picker.allowsMultipleSelection = true
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ picker: UIDocumentPickerViewController, coordinator: Coordinator) {
+        picker.delegate = nil
+        coordinator.onFinish = nil
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var onFinish: (([URL]) -> Void)?
+        init(finish: @escaping ([URL]) -> Void) { onFinish = finish }
+
+        private func complete(_ urls: [URL]) {
+            let callback = onFinish
+            onFinish = nil
+            callback?(urls)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            complete(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            complete([])
         }
     }
 }

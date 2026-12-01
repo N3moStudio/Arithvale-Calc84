@@ -61,15 +61,20 @@ class UnicodeFilenameRecoveryTests(unittest.TestCase):
         for label, archive in (("legacy", legacy), ("portable", portable)):
             with self.subTest(format=label), tempfile.TemporaryDirectory() as directory:
                 folder = Path(directory)
+                if os.name == "nt" and len(str(folder)) < 135:
+                    folder = folder / "nested".ljust(135 - len(str(folder)), "d")
+                    folder.mkdir()
                 source = folder / "backup"
                 source.write_bytes(archive)
                 self.assertEqual(recover(source, SECRET)["authenticatedRecords"], len(items))
-                output = folder / "recovered"
+                output = folder / "recovered-originals-with-metadata"
                 self.assertEqual(recover(source, SECRET, output)["recoverableResources"], len(items))
                 entries = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
                 self.assertEqual([item["name"] for item in entries], names)
                 for entry, original in zip(entries, originals):
                     exported = output / entry["exportedFilename"]
+                    if os.name == "nt":
+                        self.assertLessEqual(len(str(exported).encode("utf-16-le")) // 2, 259)
                     self.assertEqual(exported.suffix, Path(entry["name"]).suffix)
                     self.assertLessEqual(len(exported.name.encode("utf-8")), 255)
                     self.assertEqual(exported.read_bytes(), original)
