@@ -346,10 +346,14 @@ final class ArithenUITests: XCTestCase {
         // Import requests Photos access for original metadata/deletion. Exercise
         // the real permission prompt in this disposable simulator library.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let fullAccess = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Full Access")).firstMatch
-        if fullAccess.waitForExistence(timeout: 15) { fullAccess.tap() }
         let imported = app.staticTexts["1 Snap Imported"]
-        XCTAssertTrue(imported.waitForExistence(timeout: 60), "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
+        let fullAccess = springboard.buttons["Allow Full Access"]
+        let deadline = Date().addingTimeInterval(120)
+        while !imported.exists && Date() < deadline {
+            if fullAccess.exists && fullAccess.isHittable { fullAccess.tap() }
+            if imported.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(imported.exists, "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
         capture("photo-import-completed")
         if app.buttons["Keep Originals"].exists { tap("Keep Originals") } else { tap("Done") }
         // The count is a button that clears the active filter, not static text.
