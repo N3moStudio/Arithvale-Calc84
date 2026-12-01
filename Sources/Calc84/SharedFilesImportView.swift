@@ -191,6 +191,7 @@ struct SharedFilesImportView: View {
     @State private var removing = false
     @State private var removingUnreadable = false
     @State private var choosing = false
+    @State private var pickerDismissed = false
     @State private var pickedFiles: [BackupSelection] = []
     @State private var backup: BackupSelection?
     @State private var showingBackup = false
@@ -199,7 +200,11 @@ struct SharedFilesImportView: View {
     var body: some View {
         ThemedForm {
             Section("Files") {
-                Button("Import", systemImage: "doc.on.doc") { pickerError = nil; choosing = true }
+                Button("Import", systemImage: "doc.on.doc") {
+                    pickerError = nil
+                    pickerDismissed = false
+                    choosing = true
+                }
                     .disabled(inspection != nil || shared.working || vault.busy)
                 DisclosureGroup("Or share from Files") {
                     SharedImportInstructions().foregroundStyle(ArithenPalette.color(.muted))
@@ -236,9 +241,8 @@ struct SharedFilesImportView: View {
             }
         }.navigationTitle("Import from Files").navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $choosing, onDismiss: {
-                let selections = pickedFiles
-                pickedFiles = []
-                inspect(selections)
+                pickerDismissed = true
+                inspectPickedFiles()
             }) {
                 FilesImportPicker(allowsMultipleSelection: true) { copies in
                     if copies.count <= VaultLimits.itemCount {
@@ -247,6 +251,7 @@ struct SharedFilesImportView: View {
                         pickerError = VaultError.limit.localizedDescription
                     }
                     choosing = false
+                    if pickerDismissed { inspectPickedFiles() }
                 }
                 .ignoresSafeArea()
             }
@@ -263,6 +268,12 @@ struct SharedFilesImportView: View {
                 Button("Remove Copies", role: .destructive) { shared.discard() }
             } message: { Text("The originals in Files stay where they are.") }
     }
+    private func inspectPickedFiles() {
+        let selections = pickedFiles
+        pickedFiles = []
+        inspect(selections)
+    }
+
     private func inspect(_ selections: [BackupSelection]) {
         guard !selections.isEmpty, inspection == nil, vault.unlocked else { return }
         let generation = vault.generation
