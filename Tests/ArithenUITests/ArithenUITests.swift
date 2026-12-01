@@ -92,6 +92,40 @@ final class ArithenUITests: XCTestCase {
         tapImagePoint(try XCTUnwrap(target, "Enabled picker checkmark missing from the visible header"))
     }
     private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    private var libraryTabBar: XCUIElement { app.tabBars.firstMatch }
+    private func assertLibraryTabSelected(_ title: String) {
+        XCTAssertTrue(libraryTabBar.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.tabBars.count, 1)
+        for label in ["Library", "Albums", "Search"] {
+            let button = libraryTabBar.buttons[label]
+            XCTAssertTrue(button.exists && button.isHittable, "Unreachable tab: \(label)")
+            XCTAssertEqual(button.isSelected, title == label, "Unexpected selection for \(label)")
+        }
+    }
+
+    private func checkAlbumEditorSegments() {
+        tap("Add to Album")
+        let editor = app.navigationBars["Albums & Tags"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let mode = app.segmentedControls.firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        let add = mode.buttons["Add"]
+        let remove = mode.buttons["Remove"]
+        XCTAssertTrue(add.isSelected)
+        XCTAssertTrue(app.textFields["New album name"].exists)
+        XCTAssertFalse(editor.buttons["Add"].isEnabled)
+        remove.tap()
+        XCTAssertTrue(remove.isSelected)
+        XCTAssertTrue(app.textFields["Album name"].exists)
+        XCTAssertFalse(editor.buttons["Remove"].isEnabled)
+        add.tap()
+        XCTAssertTrue(add.isSelected)
+        XCTAssertTrue(app.textFields["New album name"].exists)
+        capture("albums-and-tags-segmented")
+        editor.buttons["Cancel"].tap()
+        assertLibraryTabSelected("Library")
+    }
+
     private func checkFilesPickerAndCancel(_ title: String = "Choose Backup File") {
         tap(title)
         let cancel = app.buttons["Cancel"].firstMatch
@@ -231,9 +265,20 @@ final class ArithenUITests: XCTestCase {
         }
         tap("Create Library")
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
-        XCTAssertEqual(app.tabBars.count, 0, "The hidden native dock must not duplicate the custom dock")
-        XCTAssertEqual(app.buttons.matching(identifier: "library.tab.Library").count, 1)
+        assertLibraryTabSelected("Library")
+        let libraryTab = libraryTabBar.buttons["Library"]
+        let albumsTab = libraryTabBar.buttons["Albums"]
+        let searchTab = libraryTabBar.buttons["Search"]
         tap("Photos")
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+
+        albumsTab.tap()
+        assertLibraryTabSelected("Albums")
+        let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
+        reveal(deleted); deleted.tap()
+        let nothingDeleted = app.staticTexts["Nothing Deleted"]
+        XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
+        libraryTab.tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         tap("Show All Snaps")
         tap("Sort Snaps")
@@ -241,32 +286,21 @@ final class ArithenUITests: XCTestCase {
         app.buttons["Date Imported"].tap()
         capture("02-library")
 
-        app.buttons["library.tab.Albums"].tap()
-        XCTAssertTrue(app.buttons["library.tab.Albums"].isSelected)
-        XCTAssertFalse(app.buttons["library.tab.Library"].isSelected)
-        let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
-        reveal(deleted); deleted.tap()
-        XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
-        tap("Library"); app.buttons["library.tab.Albums"].tap()
-        XCTAssertTrue(app.staticTexts["Nothing Deleted"].exists)
-        let searchTab = app.buttons["library.tab.Search"]
-        let searchTabFrame = searchTab.frame
-        tap("Search")
         let searchField = app.textFields.matching(NSPredicate(
             format: "label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@", "Search names, albums", "Search names, albums"
         )).firstMatch
+        searchTab.tap()
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
-        XCTAssertTrue(searchTab.isSelected)
-        XCTAssertFalse(app.buttons["library.tab.Albums"].isSelected)
-        XCTAssertEqual(searchTab.frame, searchTabFrame, "The dock stays anchored when the pane changes")
-        app.buttons["library.tab.Albums"].tap()
-        XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["library.tab.Albums"].isSelected)
-        XCTAssertFalse(searchTab.isSelected)
+        assertLibraryTabSelected("Search")
+        for tab in [libraryTab, albumsTab, libraryTab, searchTab, albumsTab] { tab.tap() }
+        XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
+        assertLibraryTabSelected("Albums")
         capture("03-recently-deleted")
-        app.buttons["library.tab.Albums"].tap()
-        XCTAssertFalse(app.staticTexts["Nothing Deleted"].exists)
-        tap("Library"); tap("Settings")
+        albumsTab.tap()
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5) && deleted.isHittable)
+        XCTAssertFalse(nothingDeleted.exists && nothingDeleted.isHittable)
+        assertLibraryTabSelected("Albums")
+        libraryTab.tap(); tap("Settings")
         capture("04-settings")
         tap("Privacy & Access"); tap("Photo Indexing")
         let indexing = app.switches["Photo Indexing"]
@@ -288,7 +322,7 @@ final class ArithenUITests: XCTestCase {
         capture("06-backup-check")
         checkFilesPickerAndCancel()
         back(); back(); tap("Done")
-        tap("Search")
+        searchTab.tap()
         let namesOnly = app.textFields["Search names, albums or tags"]
         XCTAssertTrue(namesOnly.waitForExistence(timeout: 5))
         namesOnly.tap(); namesOnly.typeText("no-such-photo\n")
@@ -296,8 +330,12 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(indexing.waitForExistence(timeout: 5))
         indexingToggle.tap()
         tap("Done")
-        XCTAssertTrue(app.textFields["Search names, albums, tags or text"].waitForExistence(timeout: 5))
-        tap("Library")
+        let fullSearch = app.textFields["Search names, albums, tags or text"]
+        XCTAssertTrue(fullSearch.waitForExistence(timeout: 5))
+        libraryTab.tap()
+        searchTab.tap()
+        XCTAssertEqual(fullSearch.value as? String, "no-such-photo")
+        libraryTab.tap()
         tap("Add to Library"); tap("Import from Files")
         XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["files.apply"].isEnabled)
@@ -319,6 +357,10 @@ final class ArithenUITests: XCTestCase {
         let importedPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
         XCTAssertTrue(importedPhoto.waitForExistence(timeout: 10))
         try verifyPreviewReturnsToPhoto(importedPhoto)
+        importedPhoto.press(forDuration: 0.85)
+        XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(libraryTab.exists && libraryTab.isHittable)
+        checkAlbumEditorSegments()
         importedPhoto.press(forDuration: 0.85)
         tap("Share")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "1 selected")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
@@ -344,9 +386,25 @@ final class ArithenUITests: XCTestCase {
         capture("09-settings-accessibility")
         let appearance = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Make it yours")).firstMatch
         reveal(appearance); appearance.tap()
-        tap("Ion"); back()
+        tap("Ion")
+        XCTAssertTrue(app.buttons["Ion"].isSelected)
+        back()
         capture("10-settings-ion-accessibility")
-        tap("Done"); tap("Lock & Return to Calculator")
+        tap("Done")
+        assertLibraryTabSelected("Library")
+        for tab in [albumsTab, libraryTab, searchTab] { tab.tap() }
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        assertLibraryTabSelected("Search")
+        capture("search-ion-accessibility")
+        libraryTab.tap()
+        XCTAssertTrue(importedPhoto.waitForExistence(timeout: 5))
+        importedPhoto.press(forDuration: 0.85)
+        XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(libraryTab.exists && libraryTab.isHittable)
+        capture("selection-ion-accessibility")
+        tap("Cancel")
+        assertLibraryTabSelected("Library")
+        tap("Lock & Return to Calculator")
         XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 10))
         capture("11-calculator-ion-accessibility")
 

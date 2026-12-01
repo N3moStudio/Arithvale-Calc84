@@ -75,6 +75,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
             -only-testing:ArithenUITests -resultBundlePath .build/simulator/UI.xcresult \
+            -skip-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
           # The integration tests require the permission granted in the setup journey.
@@ -103,14 +104,35 @@ jobs:
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
             -only-testing:ArithenAppTests -resultBundlePath .build/simulator/Integration.xcresult \
+            -skip-testing:ArithenAppTests/NativeSelectionAccessibilityTests \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || integration_status=$?
-          xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult \
+          # Set the simulated system preference, then start a fresh accessibility session.
+          # The hosted test checks UIKit's runtime value on the same simulator as the tab journey.
+          xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          test "$(xcrun simctl spawn "$device" defaults read com.apple.Accessibility ReduceMotionEnabled)" = 1
+          motion_status=0
+          export TEST_RUNNER_ARITHEN_MOTION_QA=1
+          xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath .build/simulator/DerivedData \
+            -only-testing:ArithenAppTests/NativeSelectionAccessibilityTests \
+            -only-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
+            -resultBundlePath .build/simulator/ReduceMotion.xcresult \
+            -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            >> .build/simulator/xcodebuild.log 2>&1 || motion_status=$?
+          xcrun xcresulttool get test-results summary --path .build/simulator/ReduceMotion.xcresult | jq -e '.passedTests == 2 and .skippedTests == 0' || motion_status=1
+          xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult .build/simulator/ReduceMotion.xcresult \
             --output-path .build/simulator/Journeys.xcresult
-          if [ "$ui_status" -ne 0 ] || [ "$integration_status" -ne 0 ]; then
+          if [ "$integration_status" -ne 0 ] || [ "$motion_status" -ne 0 ]; then
             tail -n 100 .build/simulator/xcodebuild.log
             exit 1
           fi
+          xcrun xcresulttool get test-results summary --path .build/simulator/ReduceMotion.xcresult | \
+            python3 -c 'import json, sys; assert json.load(sys.stdin)["passedTests"] == 2, "Expected the Reduce Motion assertion and native tab journey to pass"'
       - name: Report benchmark measurements
         if: always()
         run: |
@@ -144,5 +166,6 @@ jobs:
             .build/simulator/Journeys.xcresult/
             .build/simulator/UI.xcresult/
             .build/simulator/Integration.xcresult/
+            .build/simulator/ReduceMotion.xcresult/
           include-hidden-files: true
           if-no-files-found: error

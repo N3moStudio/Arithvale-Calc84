@@ -15,35 +15,40 @@ struct LibraryView: View {
     @State private var selectingTabs = Set<LibraryTab>()
 
     var body: some View {
-        TabView(selection: Binding(get: { navigation.selected }, set: { navigation.select($0) })) {
-            ForEach(LibraryTab.allCases, id: \.self) { tab in
-                LibraryPane(pageTab: tab, navigation: $navigation, selecting: selectionBinding(for: tab), close: close)
-                    // Visibility preferences must originate inside each tab, not
-                    // above TabView, or iOS can show an empty second glass bar.
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(tab)
+        destinations
+            .accessibilityHidden(vault.photoImportReview != nil)
+            .allowsHitTesting(vault.photoImportReview == nil)
+            .overlay {
+                if let review = vault.photoImportReview {
+                    ZStack {
+                        Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
+                        ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
+                            .frame(maxWidth: .infinity).padding(24) }
+                            .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
+                    }
+                }
             }
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !selectingTabs.contains(navigation.selected) {
-                LibraryDock(selected: navigation.selected) { navigation.select($0) }
-                    .padding(5)
-                    .modifier(AdaptiveLibraryBar())
+    }
+
+    @ViewBuilder private var destinations: some View {
+        let selected = Binding(get: { navigation.selected }, set: { navigation.select($0) })
+        if #available(iOS 18.0, *) {
+            TabView(selection: selected) {
+                Tab("Library", systemImage: LibraryTab.library.symbol, value: LibraryTab.library) { pane(.library) }
+                Tab("Albums", systemImage: LibraryTab.albums.symbol, value: LibraryTab.albums) { pane(.albums) }
+                Tab("Search", systemImage: LibraryTab.search.symbol, value: LibraryTab.search) { pane(.search) }
             }
-        }
-        .accessibilityHidden(vault.photoImportReview != nil)
-        .allowsHitTesting(vault.photoImportReview == nil)
-        .overlay {
-            if let review = vault.photoImportReview {
-                ZStack {
-                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
-                    ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
-                        .frame(maxWidth: .infinity).padding(24) }
-                        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
+        } else {
+            TabView(selection: selected) {
+                ForEach(LibraryTab.allCases, id: \.self) { tab in
+                    pane(tab).tabItem { Label(tab.rawValue, systemImage: tab.symbol) }.tag(tab)
                 }
             }
         }
+    }
+
+    private func pane(_ tab: LibraryTab) -> some View {
+        LibraryPane(pageTab: tab, navigation: $navigation, selecting: selectionBinding(for: tab), close: close)
     }
 
     private func selectionBinding(for tab: LibraryTab) -> Binding<Bool> {
@@ -53,94 +58,13 @@ struct LibraryView: View {
     }
 }
 
-private struct LibraryDock: View {
-    let selected: LibraryTab
-    let select: (LibraryTab) -> Void
-    @Environment(\.arithenTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
-    @State private var capsuleDestination: LibraryTab
-    @State private var transitionID: UUID?
-    private let spacing: CGFloat = 4
-
-    init(selected: LibraryTab, select: @escaping (LibraryTab) -> Void) {
-        self.selected = selected
-        self.select = select
-        _capsuleDestination = State(initialValue: selected)
-    }
-
-    var body: some View {
-        HStack(spacing: spacing) {
-            ForEach(LibraryTab.allCases, id: \.self) { tab in
-                tabButton(tab)
-            }
-        }
-        .background {
-            GeometryReader { geometry in
-                let count = LibraryTab.allCases.count
-                let index = LibraryTab.allCases.firstIndex(of: capsuleDestination) ?? 0
-                let slot = layoutDirection == .rightToLeft ? count - 1 - index : index
-                let width = max(0, (geometry.size.width - CGFloat(count - 1) * spacing) / CGFloat(count))
-                Color.clear
-                    .modifier(ArithenGlass(tint: .clear, shape: Capsule(), interactive: false))
-                    .overlay {
-                        Capsule().strokeBorder(ArithenPalette.color(.accent, theme: theme).opacity(0.24), lineWidth: 1)
-                    }
-                    .frame(width: width, height: geometry.size.height)
-                    .position(x: width / 2 + CGFloat(slot) * (width + spacing), y: geometry.size.height / 2)
-                    .opacity(transitionID != nil && !reduceMotion ? 1 : 0)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .onChange(of: selected) { _, tab in
-            guard capsuleDestination != tab else { return }
-            transitionID = nil
-            capsuleDestination = tab
-        }
-    }
-
-    private func moveCapsule(to tab: LibraryTab) {
-        guard !reduceMotion else {
-            transitionID = nil
-            capsuleDestination = tab
-            return
-        }
-        let id = UUID()
-        transitionID = id
-        // Retarget the same position animation from its current presentation value.
-        withAnimation(.smooth(duration: 0.28), completionCriteria: .removed) {
-            capsuleDestination = tab
-        } completion: {
-            guard transitionID == id else { return }
-            withAnimation(.easeOut(duration: 0.12)) { transitionID = nil }
-        }
-    }
-
-    private func tabButton(_ tab: LibraryTab) -> some View {
-        let symbol: String = switch tab {
+private extension LibraryTab {
+    var symbol: String {
+        switch self {
         case .library: "photo.on.rectangle"
         case .albums: "rectangle.stack"
         case .search: "magnifyingglass"
         }
-        let active = tab == selected
-        return Button {
-            select(tab)
-            if capsuleDestination != tab { moveCapsule(to: tab) }
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 21, weight: active ? .semibold : .regular))
-                Text(tab.rawValue).font(.caption2.weight(active ? .semibold : .regular))
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .contentShape(Rectangle())
-            .foregroundStyle(ArithenPalette.color(active ? .accent : .muted, theme: theme))
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityShowsLargeContentViewer { Label(tab.rawValue, systemImage: symbol) }
-        .accessibilityIdentifier("library.tab." + tab.rawValue)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -204,13 +128,13 @@ private struct LibraryPane: View {
             screen(albumDetail: false)
                 .navigationTitle(pageTab.rawValue)
                 .toolbar(.hidden, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
+                .toolbar(selecting ? .hidden : .visible, for: .tabBar)
                 .navigationDestination(for: String.self) { route in
                     screen(albumDetail: true)
                         .navigationTitle(selecting ? "\(selection.count.formatted()) Selected" : albumTitle(route))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar(.visible, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
+                        .toolbar(selecting ? .hidden : .visible, for: .tabBar)
                         .toolbar {
                             ToolbarItemGroup(placement: .topBarTrailing) {
                                 if selecting { Button("Cancel") { selection = []; selecting = false } }
