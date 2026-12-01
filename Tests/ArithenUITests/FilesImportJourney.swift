@@ -51,6 +51,19 @@ extension ArithenUITests {
     }
 
     func saveSamples() {
+        let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+        files.activate()
+        let browse = files.tabBars["DOC.browsingModeTabBar"].buttons["Browse"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 60))
+        browse.tap()
+        browse.tap()
+        let location = files.staticTexts["On My iPhone"].firstMatch
+        XCTAssertTrue(location.waitForExistence(timeout: 30))
+        location.tap()
+        let title = files.navigationBars.firstMatch.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier != 'BackButton' AND (label == 'On My iPhone' OR label BEGINSWITH 'On My iPhone,')")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 30))
+
         let exporter = XCUIApplication(bundleIdentifier: "studio.n3mo.files-sample-exporter")
         exporter.launch()
         exporter.buttons["Export samples to folder"].tap()

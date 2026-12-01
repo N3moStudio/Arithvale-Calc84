@@ -240,15 +240,15 @@ struct SharedFilesImportView: View {
                 pickedFiles = []
                 inspect(selections)
             }) {
-                FilesImportPicker { urls in
-                    // Hold provider access across dismissal. Reading starts once Files is offscreen.
-                    if urls.count <= VaultLimits.itemCount {
-                        pickedFiles = urls.map { BackupSelection($0) }
+                FilesImportPicker(allowsMultipleSelection: true) { copies in
+                    if copies.count <= VaultLimits.itemCount {
+                        pickedFiles = copies
                     } else {
                         pickerError = VaultError.limit.localizedDescription
                     }
                     choosing = false
                 }
+                .ignoresSafeArea()
             }
             .navigationDestination(isPresented: $showingBackup) {
                 BackupImportView(preparedSelection: backup, onViewLibrary: { dismiss() })
@@ -305,20 +305,23 @@ struct SharedFilesImportView: View {
     }
 }
 
-private struct FilesImportPicker: UIViewControllerRepresentable {
-    let finish: ([URL]) -> Void
+struct FilesImportPicker: UIViewControllerRepresentable {
+    let allowsMultipleSelection: Bool
+    let finish: ([BackupSelection]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: BackupImportTypes.files, asCopy: false)
-        picker.allowsMultipleSelection = true
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: BackupImportTypes.files, asCopy: true)
+        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.shouldShowFileExtensions = true
         picker.delegate = context.coordinator
         return picker
     }
 
-    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {
+        if context.coordinator.onFinish != nil { context.coordinator.onFinish = finish }
+    }
 
     static func dismantleUIViewController(_ picker: UIDocumentPickerViewController, coordinator: Coordinator) {
         picker.delegate = nil
@@ -326,13 +329,15 @@ private struct FilesImportPicker: UIViewControllerRepresentable {
     }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        var onFinish: (([URL]) -> Void)?
-        init(finish: @escaping ([URL]) -> Void) { onFinish = finish }
+        var onFinish: (([BackupSelection]) -> Void)?
+        init(finish: @escaping ([BackupSelection]) -> Void) { onFinish = finish }
 
         private func complete(_ urls: [URL]) {
             let callback = onFinish
             onFinish = nil
-            callback?(urls)
+            // Copy mode gives the app temporary copies. Release them after the last reader finishes.
+            let copies = urls.map { BackupSelection($0, owned: true) }
+            callback?(copies)
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
