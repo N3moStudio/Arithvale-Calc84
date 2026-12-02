@@ -157,7 +157,7 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
         tap("Settings"); tap("Privacy & Access"); tap("Change Calculator Code")
         XCTAssertFalse(app.secureTextFields["Current calculator code"].exists)
-        XCTAssertTrue(app.secureTextFields["6-12 digits"].exists)
+        XCTAssertTrue(app.secureTextFields["6\u{2013}12 digits"].waitForExistence(timeout: 5))
         back(); back(); tap("Done")
         setBackupCode(false)
         tap("Lock & Return to Calculator")
