@@ -1,0 +1,21 @@
+name: Read QA compiler evidence
+on:
+  push:
+    branches: [codex/qa-log-diagnostics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46839921380
+          name: Arithen-Simulator-78e79d1dde5e760e57fc49fad62cea0b62b43c5d
+          path: evidence
+      - name: Print compiler diagnostics
+        run: |
+          find evidence -name xcodebuild.log -exec grep -n -B 4 -A 10 -E 'error:|warning:|unable to type-check|failed with|signal' {} + || true
