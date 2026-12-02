@@ -60,3 +60,7 @@ The Windows workspace briefly disconnected after local source commit `aee2131`; 
 The [background backup continuation record](Docs/BACKGROUND-BACKUP-NEXT.md) now describes the implementation, key lifetime, cancellation, source-bound evidence and remaining device checks. Its original investigation remains as historical context.
 
 Next acceptance work is actual device/LiveContainer scheduling, screen lock, long exports and the user's Files provider. The disabled starter-code question is unanswered; leave existing behavior unchanged. Reuse existing recovery/media fixtures and already-passed results. Keep all seven themes, Bloom default, native glass/accessibility fallbacks, archive compatibility and operation ownership intact.
+
+## Published continuation checkpoint
+
+Source `9e48fff28d817d07372b699b148a742124ac1738` is published on `codex/screenshot-fixes-2026-12-01`; local source commit is `f0349ae`. All 18 transferred file blobs matched the reviewed local content. Plist structure, package-script Python syntax and diff checks passed locally. The user explicitly approved publication and native tests. GitHub had not created an Actions run for this push as of December 2, 11:08 a.m. Pacific. This documentation update retries the normal focused QA trigger with app source unchanged. Do not claim native verification until a source-bound run completes.
