@@ -393,10 +393,11 @@ final class ArithenUITests: XCTestCase {
         capture("photos-deletion-confirmation")
         denyDeletion.tap()
         XCTAssertTrue(app.buttons["Keep Originals"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Equals"].exists, "Dismissing a system alert must restore the unlocked library")
         if app.buttons["Keep Originals"].exists { tap("Keep Originals") } else { tap("Done") }
         // The count is a button that clears the active filter, not static text.
         XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Add to Library"].isHittable,
+                      "Dismissing a system alert must restore usable library controls")
         capture("populated-library")
         let importedPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
         XCTAssertTrue(importedPhoto.waitForExistence(timeout: 10))
@@ -429,7 +430,8 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(eraseAlert.waitForExistence(timeout: 5))
         XCTAssertTrue(eraseAlert.buttons["Cancel"].isHittable)
         XCTAssertTrue(eraseAlert.buttons["Erase Library Permanently"].isHittable)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let keyboardDismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [keyboardDismissed], timeout: 5), .completed)
         capture("erase-cancel-confirmation")
         eraseAlert.buttons["Cancel"].tap()
         XCTAssertTrue(eraseField.waitForExistence(timeout: 5))

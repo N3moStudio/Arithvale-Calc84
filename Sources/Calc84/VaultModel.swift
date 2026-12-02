@@ -684,9 +684,19 @@ final class VaultModel: ObservableObject {
     func backup(automatic: Bool = false) async {
         guard unlocked, !busy else { return }
         let operationToken = beginOperation(); progress = 0; let ticket = generation
-        defer { endOperation(operationToken); if ticket == generation { folderBackupWork = nil } }
+        backupActivity = BackupActivity(id: operationToken, title: "Checking backup destination", cancellable: true)
+        defer {
+            endOperation(operationToken)
+            if ticket == generation {
+                folderBackupWork = nil
+                // Automatic work can defer its start without producing a result.
+                if backupActivity?.id == operationToken, backupActivity?.running == true { backupActivity = nil }
+            }
+        }
         do {
             let libraryID = try await engine.identifier()
+            try Task.checkCancellation()
+            guard ticket == generation, unlocked else { return }
             if automatic {
                 let delay = try await Task.detached(priority: .utility) { try BackupFolder.automaticDelay(library: libraryID) }.value
                 try Task.checkCancellation()
@@ -882,6 +892,10 @@ final class VaultModel: ObservableObject {
             return true
         } catch {
             if ticket == generation {
+                if Task.isCancelled {
+                    finishBackupActivity(operationToken, title: "Backup check cancelled.")
+                    return false
+                }
                 message = error.localizedDescription
                 finishBackupActivity(operationToken, title: "Backup check not completed.", error: message)
             }

@@ -450,6 +450,7 @@ private final class MonthHeader: UICollectionReusableView {
         let size: CGFloat = style == .timeline ? 21 : style == .contactSheet ? 14 : 16
         title.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: size, weight: .semibold))
         self.count.font = UIFont.preferredFont(forTextStyle: .caption1)
+        setNeedsLayout()
     }
     override func layoutSubviews() {
         super.layoutSubviews()

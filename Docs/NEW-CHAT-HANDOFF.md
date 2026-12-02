@@ -2,7 +2,25 @@
 
 **Start in the working copy** at `C:/Users/naith/OneDrive/Documents/ChatGPT/iOS Apps/Arithvale-Calc84`. Arithvale is the repo name. **Arithen** is the app on the phone, bundle `studio.n3mo.calc84`. It opens as a functioning calculator. Entering the private code and holding Equals leads to an encrypted, local library for photos, videos and ordinary files. Users can organize and preview items, export ordinary copies, and create, check or recover encrypted backups.
 
-## Which version to review
+## December 1 implementation update
+
+This section supersedes the historical state and deferred-work notes below. The user authorized implementation and simulator verification of the screenshot fixes and earlier calculator, Files, media and navigation work.
+
+- Candidate branch: `codex/screenshot-fixes-2026-12-01`, initial implementation commit `75e60d51bc720836507e572db784b5b9a5275100`. Local checkout remains on `main` with intentional working changes; do not reset them to main.
+- Optional original calculator code `160160` is offered during setup and in unlocked Privacy & Access. Existing records default off. Enabled starter access shares the attempt throttle and allows replacement of a forgotten personal code; lock clears that session authority. Recovery keys and archive formats are unchanged.
+- Erase uses a two-button alert, dismisses keyboard focus, and explains photos, videos, files and albums. Import review explains retained originals and unique source counts, keeps originals as the primary action, and defers backup reminders until review closes.
+- Grid placeholders are bounded and type-specific. Insert-only updates retain existing cells and thumbnail work. Edits, removals and reordering keep the reload fallback.
+- Backup preparation/readback have owned cancellable tasks and operation-specific progress. Leaving a settings detail does not discard a prepared archive; the save picker waits for Backups to be visible. The operation remains busy until cancellation unwinds. Storage detail is collapsed.
+- Preserved the earlier native tabs, Files chooser/retry, calculator caret/history, media viewer/details and unfiled-item filter changes. Added a guard against the custom single-tap caret handler collapsing native selected text.
+- Existing SwiftUI refactor guidance was used for state ownership, stable identity, and removal of real duplication. An additional SwiftUI skill could not be installed because filesystem/network access blocked its install; no extra skill installation is claimed.
+- Local independent recovery: **28 tests passed** using the archived Swift-produced fixtures in `.build/audited-release/14882703485/20261124T021804Z-ed1f38/fixtures`. Eight Python scripts parsed successfully. Local Swift execution is unavailable. A reset mutation test could not launch Swift; its `finally` restored the source.
+- Initial [GitHub Actions run 46796530124](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46796530124) passed core/recovery and completed native testing with **52 passed, 1 failed, 1 skipped**. The failure was the new UI assertion checking that the calculator did not exist anywhere beneath the Photos review modal. It is replaced by a positive check for usable library controls after closing review. The skipped native case is the opt-in large-file capacity fixture. The first run includes 250-item and low-bitrate 30-minute 4K media checks plus Reduce Motion.
+- Follow-up changes: `MonthHeader.configure` requests layout for changed count widths; connected-folder backup guards the first suspension after lock and cannot republish stale activity; cancelled backup checks avoid failure alerts. Tests cover lock cleanup and cancelled-check retry. The UI test now waits for keyboard dismissal and checks library controls after Photos denial.
+- A `[focused-qa]` follow-up reruns all core/recovery checks, the previously failed full setup/library/backup/Files UI journey, BackupPresentationTests, and MemoryGridTests. Other production sources match the first tested candidate. Do not claim the follow-up passed until its result is recorded.
+
+The calculator-shaped privacy cover behind an inactive Photos permission prompt is intentional. The UI journey now denies deletion of a disposable imported original and verifies return to the library. Real-device LiveContainer/provider behavior still cannot be established by a stock simulator.
+
+## Historical version to review
 
 | Source verified November 28 | What it contains |
 |---|---|

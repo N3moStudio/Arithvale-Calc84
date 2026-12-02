@@ -13,6 +13,8 @@ jobs:
     env:
       # Keep large disk benchmarks opt-in; screenshot fixes run all functional suites.
       ARITHEN_CAPACITY_QA: ${{ github.ref_name == 'codex/media-capacity-qa' && '1' || '0' }}
+      # Follow-up commits can rerun the failed journey and changed backup/grid code.
+      ARITHEN_FOCUSED_QA: ${{ contains(github.event.head_commit.message, '[focused-qa]') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify storage and independent recovery first
@@ -41,12 +43,14 @@ jobs:
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           brew install xcodegen
           python3 Scripts/prepare_mega.py --simulator
-          command -v ffmpeg >/dev/null || brew install ffmpeg
-          for rate in 30 60; do
+          if [ "$ARITHEN_FOCUSED_QA" != 1 ]; then
+            command -v ffmpeg >/dev/null || brew install ffmpeg
+            for rate in 30 60; do
             ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=blue:s=3840x2160:r=$rate" -t 1 -c:v libx264 -threads 2 -preset ultrafast -crf 34 -pix_fmt yuv420p -g "$rate" "$RUNNER_TEMP/clip-$rate.mp4"
             ffmpeg -hide_banner -loglevel error -stream_loop -1 -i "$RUNNER_TEMP/clip-$rate.mp4" -t 1800 -c copy -movflags +faststart "Tests/ArithenAppTests/qa-$rate.mp4"
             ffprobe -v error -show_entries stream=width,height,r_frame_rate,duration -of json "Tests/ArithenAppTests/qa-$rate.mp4"
-          done
+            done
+          fi
           python3 Scripts/prepare_simulator.py
       - name: Run simulator journeys and capture screenshots
         if: ${{ !cancelled() && steps.prepare_simulator.outcome == 'success' }}
@@ -73,10 +77,12 @@ jobs:
           # The journey accepts the system dialog; native tests verify that actual
           # authorization before saving synthetic restored media into Photos.
           ui_status=0
+          ui_target=ArithenUITests
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then ui_target=ArithenUITests/ArithenUITests/testCalculatorSetupLibraryAndBackupJourneys; fi
           xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
-            -only-testing:ArithenUITests -resultBundlePath .build/simulator/UI.xcresult \
+            -only-testing:"$ui_target" -resultBundlePath .build/simulator/UI.xcresult \
             -skip-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
@@ -101,13 +107,25 @@ jobs:
             echo "MEDIA_QA high-bitrate capacity fixture not requested or insufficient space ($free_kib KiB free)"
           fi
           integration_status=0
+          integration_targets=(-only-testing:ArithenAppTests)
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then
+            integration_targets=(-only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/MemoryGridTests)
+          fi
           xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
-            -only-testing:ArithenAppTests -resultBundlePath .build/simulator/Integration.xcresult \
+            "${integration_targets[@]}" -resultBundlePath .build/simulator/Integration.xcresult \
             -skip-testing:ArithenAppTests/NativeSelectionAccessibilityTests \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || integration_status=$?
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then
+            xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult --output-path .build/simulator/Journeys.xcresult
+            if [ "$ui_status" -ne 0 ] || [ "$integration_status" -ne 0 ]; then
+              tail -n 100 .build/simulator/xcodebuild.log
+              exit 1
+            fi
+            exit 0
+          fi
           # Set the simulated system preference, then start a fresh accessibility session.
           # The hosted test checks UIKit's runtime value on the same simulator as the tab journey.
           xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true

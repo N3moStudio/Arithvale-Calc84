@@ -121,6 +121,7 @@ final class BackupPresentationTests: XCTestCase {
         vault.lock()
         await work.value
         XCTAssertFalse(vault.busy, "Lock must not strand the backup's operation owner")
+        XCTAssertNil(vault.backupActivity, "A backup suspended at its first await must not republish activity after lock")
         // Drain the queued lock before independently checking stored bytes.
         await engine.lock()
         let restored = try await engine.unlock(password: secret)
@@ -165,6 +166,24 @@ final class BackupPresentationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: request.url.path))
         let contents = try await engine.unlock(password: secret)
         XCTAssertEqual(contents.count, 1)
+    }
+
+    func testCancelledBackupCheckDrainsAndCanBeRetriedWithoutFailureAlert() async throws {
+        let source = try archive()
+        let vault = VaultModel(engine: VaultEngine(root: root.appendingPathComponent("check-cancellation")))
+        vault.unlocked = true
+        let work = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await vault.verifyBackup(url: source, recovery: secret)
+        }
+        let cancelled = await work.value
+        XCTAssertFalse(cancelled)
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.message)
+        XCTAssertFalse(vault.backupActivity?.running ?? true)
+        let retried = await vault.verifyBackup(url: source, recovery: secret)
+        XCTAssertTrue(retried)
+        XCTAssertFalse(vault.busy)
     }
 
     func testCancelledPreparationDrainsBeforeRetryAndNeverOffersArchive() async throws {
