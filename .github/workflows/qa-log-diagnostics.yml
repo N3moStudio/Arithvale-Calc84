@@ -1,4 +1,4 @@
-name: Read QA compiler evidence
+name: Read QA visual evidence
 on:
   push:
     branches: [codex/qa-log-diagnostics]
@@ -8,14 +8,58 @@ permissions:
 jobs:
   diagnostics:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: 46839921380
-          name: Arithen-Simulator-78e79d1dde5e760e57fc49fad62cea0b62b43c5d
+          run-id: 46842585730
+          name: Arithen-Simulator-0c7d17eaaeae3f5c512262c3853a82ee699f7866
           path: evidence
-      - name: Print compiler diagnostics
+      - name: Read test summary and selected disposable screenshots
+        shell: python
         run: |
-          find evidence -name xcodebuild.log -exec grep -n -B 4 -A 10 -E 'error:|warning:|unable to type-check|failed with|signal' {} + || true
+          import base64, json, pathlib
+          root = pathlib.Path("evidence")
+          markers = ("largest-items-", "06-backup-check")
+          emitted = set()
+          def visit(node):
+              if isinstance(node, dict):
+                  values = [v for v in node.values() if isinstance(v, str)]
+                  if any(marker in value for marker in markers for value in values):
+                      details = {k: v for k, v in node.items() if isinstance(v, (str, int, float))}
+                      print("QA_ATTACHMENT_METADATA " + json.dumps(details))
+                      for value in values:
+                          name = pathlib.PurePath(value).name
+                          if not name or not name.lower().endswith(".png"):
+                              continue
+                          for candidate in root.rglob(name):
+                              if candidate in emitted or len(emitted) >= 4:
+                                  continue
+                              raw = candidate.read_bytes()
+                              if len(raw) > 2 * 1024 * 1024:
+                                  print("QA_IMAGE_TOO_LARGE " + str(candidate))
+                                  continue
+                              emitted.add(candidate)
+                              encoded = base64.b64encode(raw).decode("ascii")
+                              print("QA_IMAGE_BEGIN " + json.dumps(details))
+                              for start in range(0, len(encoded), 16000):
+                                  print("QA_IMAGE_DATA " + encoded[start:start+16000])
+                              print("QA_IMAGE_END")
+                  for value in node.values():
+                      visit(value)
+              elif isinstance(node, list):
+                  for value in node:
+                      visit(value)
+          for path in root.rglob("test-summary.json"):
+              print("QA_TEST_SUMMARY " + path.read_text())
+          for path in root.rglob("manifest.json"):
+              try:
+                  manifest = json.loads(path.read_text())
+              except (ValueError, UnicodeDecodeError):
+                  continue
+              visit(manifest)
+              if not emitted:
+                  print("QA_MANIFEST_SAMPLE " + json.dumps(manifest)[:8000])
+          print("QA_IMAGES_EXPORTED " + str(len(emitted)))
+          
