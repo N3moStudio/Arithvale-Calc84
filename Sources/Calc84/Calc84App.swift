@@ -15,17 +15,6 @@ struct ArithenApp: App {
             CalculatorView().environmentObject(vault).environmentObject(vault.cloud)
                 .environmentObject(sharedBackup).environmentObject(sharedFiles)
                 .modifier(AppearanceRoot())
-                .onOpenURL { url in
-                    // Inspect off-main and retain the provider scope through routing.
-                    let access = BackupSelection(url)
-                    Task {
-                        let isBackup = await Task.detached {
-                            BackupFileProbe.extensions.contains(url.pathExtension.lowercased()) || (try? BackupFileProbe.validate(url)) != nil
-                        }.value
-                        if isBackup { sharedBackup.receive(url) } else { sharedFiles.receive(url) }
-                        withExtendedLifetime(access) {}
-                    }
-                }
         }
     }
 }

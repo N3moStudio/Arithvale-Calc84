@@ -375,9 +375,12 @@ final class BackupPresentationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: ready.url.path))
     }
 
-    func testContinuedTaskIdentifierIsDeclaredInBuiltApplication() {
+    func testBuiltApplicationDeclaresBackgroundTaskWithoutIncomingShareRoutes() {
         let identifiers = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
         XCTAssertTrue(identifiers?.contains((Bundle.main.bundleIdentifier ?? "") + ".file-export.*") == true)
+        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes"))
+        let types = Bundle.main.object(forInfoDictionaryKey: "UTExportedTypeDeclarations") as? [[String: Any]]
+        XCTAssertTrue(types?.contains { $0["UTTypeIdentifier"] as? String == "studio.n3mo.calc84.backup" } == true)
     }
 
     func testRetainedArchiveCannotBeOfferedToAReplacementLibrary() async throws {

@@ -126,7 +126,7 @@ final class SharedFilesModel: ObservableObject {
         } catch { entries = []; self.error = error.localizedDescription }
     }
     func receive(_ url: URL) {
-        guard url.isFileURL else { error = "Share the downloaded file itself, not a link."; return }
+        guard url.isFileURL else { error = "Choose the downloaded file itself, not a link."; return }
         receive([BackupSelection(url)])
     }
     func receive(_ selections: [BackupSelection]) {
@@ -181,7 +181,7 @@ final class SharedFilesModel: ObservableObject {
                     try? FileManager.default.removeItem(at: root)
                     importing = false; privacy = nil
                     await reload()
-                    error = "No readable files were found. Share the originals again or remove the unreadable received copies."
+                    error = "No readable files were found. Choose the originals again or remove the unreadable received copies."
                     return
                 }
                 vault.importFiles(Array(mapping.keys), receivedCopies: true) { [self] imported in
@@ -231,9 +231,6 @@ struct SharedFilesImportView: View {
                     choosing = true
                 }
                     .disabled(inspection != nil || shared.working || vault.busy)
-                DisclosureGroup("Or share from Files") {
-                    SharedImportInstructions().foregroundStyle(ArithenPalette.color(.muted))
-                }
             }
             Section {
                 if !shared.entries.isEmpty { Label("\(shared.entries.count.formatted()) \(shared.entries.count == 1 ? "file received" : "files received")", systemImage: "doc.on.doc") }
@@ -256,7 +253,7 @@ struct SharedFilesImportView: View {
             }
             if !shared.unreadableIDs.isEmpty {
                 Section("Unreadable Received Copies") {
-                    Text(shared.missingKey ? "This device no longer has the key for these received copies. Share the originals again after removing them." : "Some received copies could not be opened. Your readable files can still be imported.")
+                Text(shared.missingKey ? "This device no longer has the key for these received copies. Choose the originals again after removing them." : "Some received copies could not be opened. Your readable files can still be imported.")
                     Button("Remove Unreadable Copies", role: .destructive) { removingUnreadable = true }
                         .disabled(shared.working || vault.busy)
                 }

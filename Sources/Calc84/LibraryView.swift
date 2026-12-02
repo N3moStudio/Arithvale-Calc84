@@ -217,7 +217,7 @@ private struct LibraryPane: View {
         .onChange(of: vault.unlocked) { _, unlocked in if !unlocked { photos = []; selection = []; search = "" } }
         .confirmationDialog("Remove the received copy?", isPresented: $removeReceived, titleVisibility: .visible) {
             Button("Remove Received Copy", role: .destructive) { shared.discard() }
-        } message: { Text("The original backup in Files stays where it is. You can share another backup afterward.") }
+        } message: { Text("The original backup in Files stays where it is. You can choose it again with the Files picker.") }
         .alert("Couldn’t Complete", isPresented: Binding(get: { isActive && !settings && vault.photoImportReview == nil && vault.fileImportReview == nil && vault.message != nil }, set: { if !$0 && isActive { vault.message = nil } })) {
             Button("Close", role: .cancel) { vault.message = nil }
         } message: { Text(vault.message ?? "") }

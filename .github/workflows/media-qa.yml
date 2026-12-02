@@ -94,7 +94,7 @@ jobs:
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
           # Report the first failure and still collect the independent integration and motion results.
           if [ "$ui_status" -ne 0 ]; then
-            grep -E 'Test Case .* failed|error:' .build/simulator/xcodebuild.log | tail -25 || true
+            grep -E 'Test Case .* failed|error:|Attempt to present|already presenting|not in the window hierarchy|only presenting a single sheet' .build/simulator/xcodebuild.log | tail -40 || true
             tail -n 200 .build/simulator/xcodebuild.log
             xcrun simctl spawn "$device" log show --last 35m --style compact --predicate 'subsystem == "studio.n3mo.calc84" AND category == "ViewerNavigation"' || true
           fi
@@ -116,7 +116,7 @@ jobs:
           integration_status=0
           integration_targets=(-only-testing:ArithenAppTests)
           if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then
-            integration_targets=(-only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/MemoryGridTests)
+            integration_targets=(-only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/MemoryGridTests -only-testing:ArithenAppTests/FilesImportModelTests)
           fi
           xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
             -destination "platform=iOS Simulator,id=$device" \

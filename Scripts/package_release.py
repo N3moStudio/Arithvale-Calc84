@@ -40,7 +40,7 @@ def main():
         assert not info.get('NSAppTransportSecurity')
         assert info['UIFileSharingEnabled'] is False and info['LSSupportsOpeningDocumentsInPlace'] is False
         assert info['UTExportedTypeDeclarations'][0]['UTTypeIdentifier']=='studio.n3mo.calc84.backup'
-        assert info['CFBundleDocumentTypes'][0]['LSItemContentTypes']==['studio.n3mo.calc84.backup']
+        assert not info.get('CFBundleDocumentTypes'), 'Incoming Share/Open In registration must remain removed'
         assert any(n.endswith('PrivacyInfo.xcprivacy') for n in archive.namelist()), 'Privacy manifest absent'
         assert info['CFBundleIconFile']=='AppIcon'
         assert archive.read(app+'AppIcon.png')==(ROOT/'AppIcon.png').read_bytes(), 'Home Screen icon differs from approved export'
@@ -51,16 +51,18 @@ def main():
         # Swift can encode short enum labels as instruction immediates rather
         # than contiguous strings. Layout availability/defaults have core tests;
         # inspect longer UI literals here and bind their source to the report.
-        for prompt in ('Choose Backup File', 'Choose Backup Folder', 'Tap the backup filename here to select it.', 'Original capture date unavailable.', 'Receive Backup from Files', 'Use Received Backup', 'Save Your New Recovery Key', 'Add Backup to Setup', 'Create Library from Backups'):
+        for prompt in ('Choose Backup File', 'Original capture date unavailable.', 'Use Received Backup', 'Save Your New Recovery Key', 'Add Backup to Setup', 'Create Library from Backups'):
             assert prompt.encode() in binary, 'Missing expected recovery/viewer UI: '+prompt
         for prompt in ('Importing Backup',):
             assert prompt.encode() in binary, 'Missing expected motion/progress UI: '+prompt
         for prompt in ('Reset Appearance', 'Import from Files'):
             assert prompt.encode() in binary, 'Missing expected appearance UI: '+prompt
         for prompt in ('Your backup copies', 'No recovery check recorded for this backup',
-                       'Index New Photos', 'Find Exact Duplicates',
-                       'Tags, separated by commas', 'In Files, share the downloaded file, then unlock your library.'):
+                       'Index New Photos', 'Largest Items',
+                       'Tags, separated by commas'):
             assert prompt.encode() in binary, 'Missing expected library UI: '+prompt
+        for prompt in ('Receive Backup from Files', 'Receive without the Picker', 'Or share from Files'):
+            assert prompt.encode() not in binary, 'Retired incoming-share UI remains: '+prompt
         assert binary[:4]==bytes.fromhex('cffaedfe') and int.from_bytes(binary[4:8],'little')==0x0100000C
         commands=struct.unpack_from('<I',binary,16)[0]; position=32; min_version=None; sdk=None
         for _ in range(commands):

@@ -1,5 +1,9 @@
 # Native Settings Kit adoption - Arithen
 
+## December 2 incoming-share removal
+
+The user explicitly clarified: remove Share -> Arithen; keep the Files picker. Remove external document-handler registration, the incoming URL route, and share-receiving instructions/empty sections. Ordinary Files import, backup selection, setup/recovery selection, and export remain available. Preserve access to copies already staged by older versions until the user imports or discards them; do not delete inbox data as part of this removal. The import help page now explains the in-app picker.
+
 ## December 2 manual backup continuation
 
 No controls move. Manual backup progress adds a foreground/background availability hint. Create Backup's temporary-space estimate includes the encrypted snapshot, archive, and possible provider copy (three copies). Automatic backup scheduling and all stored settings remain unchanged. Files selection is foreground-only; a retained encrypted archive is offered only after authenticating the same library again. Explicit Lock and Cancel stop active manual work.

@@ -122,9 +122,14 @@ struct BackupSettingsView: View {
             }
         }
         .navigationTitle("Backups").navigationBarTitleDisplayMode(.inline)
-        .onAppear { visible = true; presentReadyBackup() }
+        .onAppear { visible = true }
         .onDisappear { visible = false }
-        .onChange(of: vault.pendingBackup?.id) { _, _ in presentReadyBackup() }
+        .task(id: readyBackupID) {
+            // React to visibility and the request together after SwiftUI has
+            // installed this screen, including a ready archive on re-entry.
+            guard !Task.isCancelled else { return }
+            presentReadyBackup()
+        }
         .sheet(item: $sheet, onDismiss: {
             if let activeExport { vault.finishBackupExport(activeExport, destination: picked?.url) }
             activeExport = nil; picked = nil
@@ -139,6 +144,10 @@ struct BackupSettingsView: View {
                 }
             }
         }
+    }
+
+    private var readyBackupID: UUID? {
+        visible && vault.unlocked ? vault.pendingBackup?.id : nil
     }
 
     private func presentReadyBackup() {

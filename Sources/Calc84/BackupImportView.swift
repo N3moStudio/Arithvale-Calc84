@@ -116,13 +116,10 @@ struct BackupImportView: View {
                         if let backup = input.backup {
                             Label(backup.displayName, systemImage: "doc.badge.checkmark").font(.subheadline)
                         }
-                        DisclosureGroup("Or share from Files") {
-                            SharedImportInstructions().foregroundStyle(ArithenPalette.color(.muted))
-                            if let entry = shared.entry {
-                                Button("Use Received Backup") { receiveBackup() }
-                                    .disabled(input.working || review.working || review.recoveryReport != nil || vault.busy)
-                                Text(entry.displayName).font(.caption)
-                            }
+                        if let entry = shared.entry {
+                            Button("Use Received Backup") { receiveBackup() }
+                                .disabled(input.working || review.working || review.recoveryReport != nil || vault.busy)
+                            Text(entry.displayName).font(.caption)
                         }
                     }
                     if review.readyToImport {
@@ -207,7 +204,7 @@ struct BackupImportView: View {
         .onDisappear { key = ""; if vault.importing { vault.cancelImport() }; review.clear() }
         .confirmationDialog("Remove received copy?", isPresented: $removeReceived, titleVisibility: .visible) {
             Button("Remove Received Copy", role: .destructive) { input.clearSelection(); usedReceipt = nil; shared.discard() }
-        } message: { Text("The original in Files is unchanged. You can share another backup after removing this received copy.") }
+        } message: { Text("The original in Files is unchanged. You can choose it again with the Files picker.") }
         .alert("Couldn’t Add Backup", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("Close", role: .cancel) { importError = nil }
         } message: { Text(importError ?? "") }

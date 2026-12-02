@@ -127,7 +127,11 @@ one model and attach `backupPicker` to their Form. `BackupInputSection` renders
 controls only. `BackupDocumentPicker` cleanup invalidates callbacks without
 changing presentation state; only delegate events complete a selection.
 
-## 0.5.3 shared-file receipt
+## December 2 incoming-share removal
+
+The user chose to remove Share -> Arithen while retaining the in-app Files picker. `Calc84App` no longer has an incoming URL handler, and the app no longer declares document-handler types. The backup UTType is retained for picker/export compatibility. Share instructions and empty receiving sections are removed. `SharedBackupModel` only loads/discards older staged backups; existing authenticated import/recovery remains available for them. `SharedFilesModel` still stages files selected by the normal picker and preserves its cancellation, retry and pending-copy behavior. No stored inbox is erased automatically.
+
+## Historical 0.5.3 shared-file receipt
 
 `Calc84App.onOpenURL` forwards local file handoffs to the app-owned
 `SharedBackupModel` in `SharedBackupView.swift`. Its serial storage actor holds
