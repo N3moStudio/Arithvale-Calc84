@@ -66,7 +66,11 @@ jobs:
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
-            > .build/simulator/xcodebuild.log 2>&1 || { tail -n 100 .build/simulator/xcodebuild.log; exit 1; }
+            > .build/simulator/xcodebuild.log 2>&1 || {
+              grep -n -B 3 -A 8 -E 'error:|failed with|signal' .build/simulator/xcodebuild.log | tail -n 200 || true
+              tail -n 100 .build/simulator/xcodebuild.log
+              exit 1
+            }
           app=.build/simulator/DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app
           plutil -convert xml1 -o .build/simulator/built-app-info.plist "$app/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = studio.n3mo.calc84
@@ -155,7 +159,7 @@ jobs:
         if: always()
         run: |
           device=$(cat .build/simulator/device-id.txt)
-          data=$(xcrun simctl get_app_container "$device" studio.n3mo.calc84 data)
+          data=$(xcrun simctl get_app_container "$device" studio.n3mo.calc84 data 2>/dev/null) || exit 0
           if [ -f "$data/Documents/qa-measurements.txt" ]; then
             cp "$data/Documents/qa-measurements.txt" .build/simulator/
             cat .build/simulator/qa-measurements.txt

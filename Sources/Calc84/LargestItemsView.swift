@@ -12,12 +12,15 @@ struct LargestItemsView: View {
     @State private var preview: VaultItem?
 
     private var current: [VaultItem] {
-        vault.items.filter { $0.visible && $0.deletedAt == nil }
-            .map { (item: $0, bytes: bytes($0)) }
-            .sorted {
-                $0.bytes == $1.bytes ? $0.item.id.uuidString < $1.item.id.uuidString : $0.bytes > $1.bytes
-            }
-            .map { $0.item }
+        let visible = vault.items.filter { $0.visible && $0.deletedAt == nil }
+        let measured: [(item: VaultItem, bytes: Int64)] = visible.map { item in
+            (item: item, bytes: bytes(item))
+        }
+        let ordered = measured.sorted { lhs, rhs in
+            if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+            return lhs.item.id.uuidString < rhs.item.id.uuidString
+        }
+        return ordered.map { $0.item }
     }
     private func measuredBytes(_ item: VaultItem) -> Int64? {
         guard let report, report.resourceBytes[item.id] != nil else { return nil }

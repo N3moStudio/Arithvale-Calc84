@@ -41,6 +41,16 @@ The original checkout is on main at dc3f643 with intentional working changes. Th
 
 ## Validation and next actions
 
-Local diff/consistency review is in progress. Windows has no Swift/Xcode runtime; source review is not native compilation. Run the existing focused GitHub QA workflow after reviewing the patch, record its exact commit/run/result here, and inspect the new screenshots. Do not build an IPA, merge main or publish a release without a request.
+Source changes are committed remotely as `78e79d1dde5e760e57fc49fad62cea0b62b43c5d` on `codex/screenshot-fixes-2026-12-01`; the isolated local source commit is `365676f`. Before publication, 181 baseline source/test/build files were compared byte-for-byte with the remote baseline using Git blob identities. Local diff/consistency checks passed.
+
+All 28 independent Python recovery tests passed locally against the existing Swift-produced audited fixtures (207.358 seconds). Windows has no Swift/Xcode runtime; this result is not native compilation.
+
+[Focused native run 46839921380](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46839921380) started December 2 at 12:17 a.m. Pacific for source `78e79d1`. Its core/recovery stages passed, but native compilation failed before UI tests: Swift could not type-check the chained size-sorting expression in LargestItemsView.swift:15 within its limit. Saved compiler evidence was extracted by [diagnostic run 46842281316](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46842281316), without rebuilding.
+
+The correction splits filtering, measurement, sorting and projection into typed expressions. The QA workflow now prints compiler errors before the log tail and avoids a secondary measurement error when compilation did not produce an installed app. Native rerun pending at this checkpoint. Its selected scope is the setup/library/backup/Files UI journey, BackupPresentationTests and MemoryGridTests. Record the final outcome before calling this source natively verified. GitHub stores evidence artifacts with the exact source SHA.
+
+Direct artifact download into this Windows session and browser access are unavailable, so screenshot export is not equivalent to a manual visual review. Do not claim device/LiveContainer acceptance from simulator checks. Do not build an IPA, merge main or publish a release without a request.
+
+The researched [background backup follow-up](Docs/BACKGROUND-BACKUP-NEXT.md) identifies the current lock/cancellation boundary, iOS execution constraints, proposed ownership design and required evidence. It is a plan, not delivered background support.
 
 After this pass, prioritize the unresolved default-off starter-code behavior and safe background backup continuation. Reuse existing recovery/media fixtures and already-passed results. Keep all seven themes, Bloom default, native glass/accessibility fallbacks, archive compatibility, operation ownership and real-device limits intact.
