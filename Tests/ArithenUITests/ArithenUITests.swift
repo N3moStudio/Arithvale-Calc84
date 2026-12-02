@@ -5,7 +5,10 @@ final class ArithenUITests: XCTestCase {
     let app = XCUIApplication()
     override func setUpWithError() throws { continueAfterFailure = false }
     override func tearDownWithError() throws {
-        if (testRun?.failureCount ?? 0) > 0 { capture("failure-screen") }
+        if (testRun?.failureCount ?? 0) > 0 {
+            capture("failure-screen")
+            print("UI_FAILURE_HIERARCHY\n" + app.debugDescription)
+        }
     }
 
     func capture(_ name: String) {
@@ -421,7 +424,10 @@ final class ArithenUITests: XCTestCase {
         // Default-off backup access still reaches recovery. Cancelling reset
         // must dismiss its keyboard/dialog without touching imported content.
         enter("160160"); holdEquals()
-        tap("Erase and Start Over")
+        XCTAssertTrue(app.navigationBars["Recovery"].waitForExistence(timeout: 15), app.debugDescription)
+        let eraseNavigation = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Erase and Start Over")).firstMatch
+        reveal(eraseNavigation)
+        eraseNavigation.tap()
         let eraseField = app.textFields["erase.confirmation"]
         XCTAssertTrue(eraseField.waitForExistence(timeout: 5))
         eraseField.tap(); eraseField.typeText("ERASE")
