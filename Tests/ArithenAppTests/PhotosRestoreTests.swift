@@ -44,6 +44,56 @@ final class PhotosRestoreTests: XCTestCase {
         try await roundTrip(photo(), type: UTType.jpeg.identifier, details: .init(), importIntoNewVault: false)
     }
 
+    func testCancelledPhotosBatchKeepsCommittedCopyAndOnlySavesRemainingItems() async throws {
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+            throw fixtureError("The preceding UI journey must grant Photos full access before testing Photos export.")
+        }
+        let repository = VaultRepository(root: root.appendingPathComponent("export-source"))
+        try repository.create(password: secret)
+        let entries = try (0..<2).map { _ in
+            let file = try photo()
+            let name = "arithen-partial-" + UUID().uuidString + ".jpg"
+            let item = try repository.add(file: file, name: name, contentType: UTType.jpeg.identifier)
+            return (item: item, file: file)
+        }
+        let names = Set(entries.map { $0.item.name })
+        func savedCopies() -> [String: Int] {
+            var counts: [String: Int] = [:]
+            PHAsset.fetchAssets(with: nil).enumerateObjects { asset, _, _ in
+                if let name = PHAssetResource.assetResources(for: asset).map(\.originalFilename).first(where: names.contains) {
+                    counts[name, default: 0] += 1
+                }
+            }
+            return counts
+        }
+        var saved = 0
+        let interrupted = Task {
+            try await PhotosExportBatch.saveRemaining(total: entries.count, saved: saved) { index in
+                let entry = entries[index]
+                try await MediaBridge.saveToPhotos(item: entry.item, main: entry.file, companion: nil)
+                // Cancel after PhotoKit commits and before the batch records the result.
+                withUnsafeCurrentTask { $0?.cancel() }
+            } didSave: { count in
+                saved = count
+            }
+        }
+        do {
+            try await interrupted.value
+            XCTFail("Cancellation should stop the batch before saving its second item.")
+        } catch is CancellationError {}
+        XCTAssertEqual(saved, 1)
+        XCTAssertEqual(savedCopies(), [entries[0].item.name: 1])
+
+        try await PhotosExportBatch.saveRemaining(total: entries.count, saved: saved) { index in
+            let entry = entries[index]
+            try await MediaBridge.saveToPhotos(item: entry.item, main: entry.file, companion: nil)
+        } didSave: { count in
+            saved = count
+        }
+        XCTAssertEqual(saved, entries.count)
+        XCTAssertEqual(savedCopies(), [entries[0].item.name: 1, entries[1].item.name: 1])
+    }
+
     private func assertDetails(_ details: MediaDetails) throws {
         XCTAssertEqual(try XCTUnwrap(details.captured).timeIntervalSince1970, captured.timeIntervalSince1970, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(details.latitude), latitude, accuracy: 0.00001)

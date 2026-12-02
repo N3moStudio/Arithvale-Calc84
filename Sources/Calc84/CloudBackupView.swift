@@ -157,6 +157,7 @@ struct CloudRestoreView: View {
     @State private var recovery = ""
     @State private var code = ""
     @State private var repeatCode = ""
+    @State private var backupCodeEnabled = false
     var body: some View {
         ThemedList {
             Section {
@@ -190,10 +191,12 @@ struct CloudRestoreView: View {
                     if !testOnly {
                         SecureField("New calculator code", text: $code).keyboardType(.numberPad)
                         SecureField("Repeat code", text: $repeatCode).keyboardType(.numberPad)
+                        BackupCodeToggle(enabled: $backupCodeEnabled).disabled(vault.busy)
                     }
                     Button(testOnly ? "Test Recovery" : "Create Library from Backup") {
                         cloud.restore(selected, provider: provider, recovery: recovery, code: code, vault: vault, testOnly: testOnly,
-                                      newRecovery: testOnly ? nil : setup?.wrappedValue.recovery)
+                                      newRecovery: testOnly ? nil : setup?.wrappedValue.recovery,
+                                      backupCodeEnabled: backupCodeEnabled)
                         recovery = ""; code = ""; repeatCode = ""
                     }.disabled(vault.busy || recovery.isEmpty || (!testOnly && (setup?.wrappedValue.canCreate != true || !VaultCode.valid(code) || code != repeatCode)))
                 } header: { Text("Unlock the source backup") } footer: {

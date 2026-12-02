@@ -18,6 +18,7 @@ struct MediaBrowser: View {
     let didShow: (UUID) -> Void
     @State private var navigation: MediaPagingState
     @State private var sheet: MediaSheet?
+    @State private var detailsPull: CGFloat = 0
     @AppStorage("libraryGlassTint") private var tintValue = GlassTint.plum.rawValue
     private var glassTint: GlassTint { GlassTint(rawValue: tintValue) ?? .plum }
     private enum MediaSheet: Identifiable {
@@ -40,22 +41,38 @@ struct MediaBrowser: View {
             Color.black.ignoresSafeArea()
             if let current {
                 MediaPager(items: items, navigation: $navigation, previews: previews, reduceMotion: reduceMotion,
+                           detailsPull: $detailsPull,
                            showDetails: { sheet = .details(current) })
                     .ignoresSafeArea()
                     .accessibilityAction(named: "Show Photo Info") { sheet = .details(current) }
                     .accessibilityAction(named: "Next Snap") { navigation.request(navigation.requested + 1) }
                     .accessibilityAction(named: "Previous Snap") { navigation.request(navigation.requested - 1) }
+                if detailsPull > 0 {
+                    VStack {
+                        Spacer()
+                        Label("Details", systemImage: "info.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .modifier(ArithenGlass(tint: .clear, shape: Capsule(), interactive: false))
+                            .opacity(Double(detailsPull))
+                            .offset(y: reduceMotion ? 0 : (1 - detailsPull) * 24)
+                    }
+                    .padding(.bottom, 12).allowsHitTesting(false).accessibilityHidden(true)
+                }
                 ArithenGlassGroup { HStack {
-                    Button("Close", systemImage: "chevron.down", action: close).labelStyle(.iconOnly)
+                    Button(action: close) { viewerIcon("chevron.down") }
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier("media.viewer.close")
                     Spacer()
-                    Button("Lock & Return to Calculator", systemImage: "lock.fill") { previews.clear(); vault.lock(); close() }.labelStyle(.iconOnly)
+                    Button { previews.clear(); vault.lock(); close() } label: { viewerIcon("lock.fill") }
+                        .accessibilityLabel("Lock & Return to Calculator")
                     Menu {
                         Button("Share", systemImage: "square.and.arrow.up") { sheet = .export(current) }
                         Button(current.favorite == true ? "Remove from Favs" : "Add to Favs", systemImage: "heart") {
                             vault.update(current, favorite: current.favorite != true)
                         }.disabled(vault.busy)
                         Button("Details", systemImage: "info.circle") { sheet = .details(current) }
-                    } label: { Image(systemName: "ellipsis").rotationEffect(.degrees(90)) }
+                    } label: { viewerIcon("ellipsis", rotation: .degrees(90)) }
                         .accessibilityLabel("Snap Options")
                 }.buttonStyle(MediaOverlayButtonStyle()) }.padding(.horizontal, 14).padding(.top, 6)
             }
@@ -77,6 +94,11 @@ struct MediaBrowser: View {
             }
         }
     }
+    private func viewerIcon(_ symbol: String, rotation: Angle = .zero) -> some View {
+        Image(systemName: symbol).rotationEffect(rotation)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
     private func focus(_ index: Int) {
         guard vault.unlocked, items.indices.contains(index) else { return }
         didShow(items[index].id)
@@ -98,21 +120,43 @@ private struct MediaOverlayButtonStyle: ButtonStyle {
     }
 }
 
+struct MediaDetailsPull {
+    let translation: CGPoint
+    private var upwardDistance: CGFloat { max(0, -translation.y) }
+    private static let openingDistance: CGFloat = 68
+    var progress: CGFloat { min(1, upwardDistance / Self.openingDistance) }
+
+    static func shouldBegin(velocity: CGPoint, contentType: String) -> Bool {
+        // PDFKit uses vertical drags to scroll through the document.
+        guard UTType(contentType)?.conforms(to: .pdf) != true else { return false }
+        return -velocity.y > abs(velocity.x) * 1.2
+    }
+
+    func shouldOpen(onRelease velocity: CGPoint) -> Bool {
+        guard upwardDistance > abs(translation.x) else { return false }
+        return (upwardDistance >= Self.openingDistance && velocity.y < 100)
+            || (upwardDistance >= 24 && velocity.y < -550)
+    }
+}
+
 /// Native interactive paging keeps the outgoing page visible throughout a swipe.
 private struct MediaPager: UIViewControllerRepresentable {
     let items: [VaultItem]
     @Binding var navigation: MediaPagingState
     @ObservedObject var previews: MediaPreviewStore
     let reduceMotion: Bool
+    @Binding var detailsPull: CGFloat
     let showDetails: () -> Void
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIViewController(context: Context) -> UIPageViewController {
         let page = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
         page.dataSource = context.coordinator; page.delegate = context.coordinator
         page.view.backgroundColor = .black
-        let swipe = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipeUp(_:)))
-        swipe.direction = .up; swipe.delegate = context.coordinator
-        page.view.addGestureRecognizer(swipe)
+        let pull = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pullDetails(_:)))
+        pull.maximumNumberOfTouches = 1
+        pull.delegate = context.coordinator
+        pull.cancelsTouchesInView = false
+        page.view.addGestureRecognizer(pull)
         if let initial = context.coordinator.controller(navigation.visible) { page.setViewControllers([initial], direction: .forward, animated: false) }
         return page
     }
@@ -133,12 +177,27 @@ private struct MediaPager: UIViewControllerRepresentable {
         var interactionRevision: UInt64 = 0
         var operation: UInt64 = 0
         init(_ parent: MediaPager) { self.parent = parent }
-        @objc func swipeUp(_ gesture: UISwipeGestureRecognizer) {
-            guard alive, !transitioning, parent.previews.zoomedID == nil else { return }
-            parent.showDetails()
+        @objc func pullDetails(_ gesture: UIPanGestureRecognizer) {
+            let pull = MediaDetailsPull(translation: gesture.translation(in: gesture.view))
+            switch gesture.state {
+            case .began, .changed:
+                parent.detailsPull = pull.progress
+            case .ended:
+                parent.detailsPull = 0
+                guard alive, !transitioning, parent.previews.zoomedID == nil,
+                      pull.shouldOpen(onRelease: gesture.velocity(in: gesture.view)) else { return }
+                parent.showDetails()
+            default:
+                parent.detailsPull = 0
+            }
         }
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            alive && !transitioning && parent.previews.zoomedID == nil
+            let position = parent.navigation.visible
+            guard alive, !transitioning, parent.previews.zoomedID == nil,
+                  parent.items.indices.contains(position),
+                  let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            return MediaDetailsPull.shouldBegin(velocity: pan.velocity(in: pan.view),
+                                                contentType: parent.items[position].contentType)
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
         func reconcile(_ page: UIPageViewController) {

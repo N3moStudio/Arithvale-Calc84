@@ -21,7 +21,7 @@ struct BackupReminderView: View {
     }
     var body: some View {
         Group {
-            if due && !vault.busy {
+            if due && !vault.busy && vault.photoImportReview == nil && vault.fileImportReview == nil {
                 HStack(alignment: .top, spacing: 6) {
                     Button(action: open) {
                         HStack(alignment: .top, spacing: 8) {

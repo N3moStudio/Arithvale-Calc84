@@ -2,25 +2,57 @@
 import SwiftUI
 import CalcCore
 
+struct BackupActivity {
+    let id: UUID
+    var title: String
+    var progress: BackupProgress?
+    var running = true
+    var cancelling = false
+    var cancellable = false
+    var acceptsProgress = true
+    var error: String?
+
+    var detail: String? {
+        guard let progress, progress.total > 0 else { return nil }
+        switch progress.stage {
+        case .checkingItems, .preparingArchive:
+            return "\(progress.completed) of \(progress.total) items"
+        default:
+            return ByteCountFormatter.string(fromByteCount: progress.completed, countStyle: .file)
+                + " of " + ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .file)
+        }
+    }
+}
+
 struct BackupActivitySection: View {
     @EnvironmentObject private var vault: VaultModel
     var body: some View {
-        if vault.busy || !vault.status.isEmpty || vault.message != nil {
+        if let activity = vault.backupActivity {
             Section {
-                HStack(spacing: 12) {
-                    if vault.busy { ProgressView() }
-                    Text(vault.status.isEmpty ? (vault.busy ? "Working…" : "Backup status") : vault.status)
-                        .font(.subheadline)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        if activity.running && activity.progress?.fraction == nil { ProgressView() }
+                        Text(activity.title).font(.subheadline)
+                    }
+                    if activity.running, let fraction = activity.progress?.fraction {
+                        ProgressView(value: fraction)
+                    }
+                    if activity.running, let detail = activity.detail {
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                if let message = vault.message {
+                if let message = activity.error {
                     Label(message, systemImage: "exclamationmark.circle").font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if vault.canCancelBackup {
+                    Button(activity.cancelling ? "Cancelling…" : "Cancel Backup", role: .cancel) { vault.cancelBackup() }
+                        .disabled(activity.cancelling)
                 }
             }
         }
     }
 }
-
 struct ConnectedBackupFolderSettings: View {
     @EnvironmentObject private var vault: VaultModel
     @AppStorage("backupFolderName") private var folderName = "Not connected"
@@ -42,7 +74,7 @@ struct ConnectedBackupFolderSettings: View {
             if let notice { Section { Text(notice).font(.subheadline) } }
             if BackupFolder.configured {
                 Section {
-                    Button("Back Up to Connected Folder", systemImage: "externaldrive.badge.plus") { Task { await vault.backup() } }
+                    Button("Back Up to Connected Folder", systemImage: "externaldrive.badge.plus") { vault.startFolderBackup() }
                         .disabled(vault.busy)
                     Toggle("Automatic Daily Backup", isOn: $automatic).disabled(vault.busy)
                         .onChange(of: automatic) { _, _ in vault.scheduleAutomaticBackup() }
@@ -112,6 +144,12 @@ struct BackupRemindersSettingsView: View {
 struct BackupHelpSettingsView: View {
     var body: some View {
         ThemedList {
+            Section("Save a backup") {
+                Text("Create Backup saves an encrypted copy to a separate folder in Files. Connecting a folder is optional.")
+                Text("Preparation continues while you visit Help or Backup Status. Return to Backups to choose where to save. Cancel Backup stops preparation; locking the library also cancels it.")
+                Text("In LiveContainer, choose a location outside Arithen and LiveContainer so the copy survives removal of the app or its container.")
+                Text("Space Details includes temporary encrypted copies and working space on this phone. The Files destination also needs room for the finished backup. Wait for your provider to finish uploading before relying on a cloud copy.")
+            }
             Section {
                 NavigationLink { SharedBackupGuide() } label: { SettingsRow("How to Import from Files", symbol: "square.and.arrow.down") }
             } header: { Text("Import") } footer: {

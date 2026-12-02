@@ -64,13 +64,15 @@ public enum ArithenBackupArchive {
         var expectedSize: UInt64 { bodyEnd + UInt64(raw.count + 16) }
     }
 
-    public static func prepare(header: Data, index: Data, resources: [UUID: URL], orderedIDs: [UUID], key: SymmetricKey) throws -> Prepared {
+    public static func prepare(header: Data, index: Data, resources: [UUID: URL], orderedIDs: [UUID], key: SymmetricKey,
+                               progress: @Sendable (BackupProgress) -> Void = { _ in }) throws -> Prepared {
         try Task.checkCancellation()
         guard !header.isEmpty, header.count <= headerLimit, index.count >= 28, index.count <= VaultLimits.manifestBytes,
               orderedIDs.count <= VaultLimits.itemCount, Set(orderedIDs).count == orderedIDs.count,
               Set(orderedIDs) == Set(resources.keys) else { throw VaultError.invalidBackup }
         var records: [Record] = []
         var resourceBytes: UInt64 = 0
+        progress(.init(stage: .preparingArchive, completed: 0, total: Int64(orderedIDs.count)))
         for id in orderedIDs {
             try Task.checkCancellation()
             guard let url = resources[id] else { throw VaultError.missing }
@@ -79,6 +81,7 @@ public enum ArithenBackupArchive {
             resourceBytes += bytes
             guard resourceBytes <= UInt64(VaultLimits.backupBytes) else { throw VaultError.limit }
             records.append(.init(id: id, bytes: Int(bytes), sha256: try digestFile(url, count: Int(bytes))))
+            progress(.init(stage: .preparingArchive, completed: Int64(records.count), total: Int64(orderedIDs.count)))
         }
         return try prepare(header: header, index: index, records: records, key: key)
     }
@@ -103,7 +106,8 @@ public enum ArithenBackupArchive {
         return Prepared(envelope: envelope, records: records)
     }
 
-    public static func write(_ prepared: Prepared, sources: [UUID: URL], to destination: URL) throws {
+    public static func write(_ prepared: Prepared, sources: [UUID: URL], to destination: URL,
+                             progress: @Sendable (BackupProgress) -> Void = { _ in }) throws {
         try Task.checkCancellation()
         _ = try decodeEnvelope(prepared.envelope)
         try validate(prepared.records)
@@ -115,13 +119,20 @@ public enum ArithenBackupArchive {
         try output.write(contentsOf: magic)
         try VaultStream.number(UInt64(prepared.envelope.count), to: output)
         try output.write(contentsOf: prepared.envelope)
+        let total = prepared.records.reduce(Int64(0)) { $0 + Int64($1.bytes) }
+        var written: Int64 = 0
+        progress(.init(stage: .writingArchive, completed: 0, total: total))
         for record in prepared.records {
             guard let url = sources[record.id], try fileSize(url) == UInt64(record.bytes) else { throw VaultError.invalidBackup }
             let input = try FileHandle(forReadingFrom: url)
             defer { try? input.close() }
-            try copy(input, count: record.bytes, to: output, expectedDigest: record.sha256)
+            try copy(input, count: record.bytes, to: output, expectedDigest: record.sha256) { copied in
+                progress(.init(stage: .writingArchive, completed: written + Int64(copied), total: total))
+            }
+            written += Int64(record.bytes)
             guard (try input.read(upToCount: 1) ?? Data()).isEmpty else { throw VaultError.changed }
         }
+        try Task.checkCancellation()
         try output.write(contentsOf: prepared.envelope)
         try VaultStream.number(UInt64(prepared.envelope.count), to: output)
         try output.write(contentsOf: footerMagic)
@@ -268,13 +279,20 @@ public enum ArithenBackupArchive {
         guard (try input.read(upToCount: 1) ?? Data()).isEmpty else { throw VaultError.changed }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
-    private static func copy(_ input: FileHandle, count: Int, to output: FileHandle, expectedDigest: String) throws {
+    private static func copy(_ input: FileHandle, count: Int, to output: FileHandle, expectedDigest: String,
+                             progress: (Int) -> Void = { _ in }) throws {
         var hash = SHA256(), remaining = count
+        var lastReport = ProcessInfo.processInfo.systemUptime
         while remaining > 0 {
             try Task.checkCancellation()
             try VaultStream.withChunkPool {
                 let data = try VaultStream.exact(min(VaultLimits.chunkBytes, remaining), from: input)
                 hash.update(data: data); try output.write(contentsOf: data); remaining -= data.count
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            if remaining == 0 || now - lastReport >= 0.1 {
+                progress(count - remaining)
+                lastReport = now
             }
         }
         guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == expectedDigest else { throw VaultError.wrongPasswordOrDamaged }

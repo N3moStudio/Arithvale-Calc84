@@ -31,6 +31,7 @@ private struct AccessView: View {
     @State private var password = ""
     @State private var code = ""
     @State private var confirmation = ""
+    @State private var backupCodeEnabled = false
     @State private var restoring = false
     @State private var backups: [QueuedSetupBackup] = []
     @StateObject private var backupInput = BackupInputModel()
@@ -41,7 +42,7 @@ private struct AccessView: View {
         && (!creating || !restoring || (!backups.isEmpty && backupInput.backup == nil && password.isEmpty))
     }
     private func clearSecrets() {
-        setup.clear(); password = ""; code = ""; confirmation = ""; backups = []
+        setup.clear(); password = ""; code = ""; confirmation = ""; backups = []; backupCodeEnabled = false
     }
     var body: some View {
         ThemedForm {
@@ -112,14 +113,16 @@ private struct AccessView: View {
             Section {
                 SecureField("New calculator code", text: $code).keyboardType(.numberPad)
                 SecureField("Confirm calculator code", text: $confirmation).keyboardType(.numberPad)
+                BackupCodeToggle(enabled: $backupCodeEnabled).disabled(vault.busy)
             } header: { Text("Calculator Code") } footer: {
                 if !code.isEmpty && !VaultCode.valid(code) { Text("Use 6–12 digits, different from 160160.") }
                 else if !confirmation.isEmpty && code != confirmation { Text("The codes don’t match yet.") }
-                Text("Choose 6–12 digits. Type them in the calculator and hold =. The starter code 160160 cannot protect an imported library.")
+                Text("Choose 6–12 digits. Type them in the calculator and hold =.")
             }
             Section {
                 Button {
-                    vault.open(password: creating ? setup.recovery : password, code: code, creating: creating, backups: creating && restoring ? backups : [])
+                    vault.open(password: creating ? setup.recovery : password, code: code, creating: creating,
+                               backups: creating && restoring ? backups : [], backupCodeEnabled: backupCodeEnabled)
                 } label: {
                     HStack {
                         Text(creating ? (restoring ? "Create Library from Backups" : "Create Library") : "Recover Access")

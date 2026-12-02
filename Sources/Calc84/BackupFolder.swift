@@ -60,7 +60,7 @@ enum BackupFolder {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         try requireExternalLocation(url)
         guard try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
-            throw MediaBridge.failure("Select a folder, then tap Open. To save just one backup, use Save Backup to Files instead.")
+            throw MediaBridge.failure("Select a folder, then tap Open. To save just one backup, use Create Backup instead.")
         }
         let probe = url.appendingPathComponent(".calc84-write-check-\(UUID().uuidString)")
         try coordinatedWrite(probe) { target in
@@ -101,7 +101,7 @@ enum BackupFolder {
     }
     static func resolve() throws -> URL {
         guard let data = UserDefaults.standard.data(forKey: "backupFolderBookmark") else {
-            throw MediaBridge.failure("Connect a folder first, or use Save Backup to Files without connecting one.")
+            throw MediaBridge.failure("Connect a folder first, or use Create Backup without connecting one.")
         }
         var stale = false
         let url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
@@ -147,15 +147,15 @@ enum BackupFolder {
         try coordinatedWrite(destination) { try BackupCopy.copy(source, to: $0) }
         return SaveResult(url: destination, digest: try BackupCopy.digest(source), cleanupDeferred: false)
     }
-    static func verifyExport(_ destination: URL, expected: Data) throws {
+    static func verifyExport(_ destination: URL, expected: Data, progress: @Sendable (Int64, Int64) -> Void = { _, _ in }) throws {
         try requireExternalLocation(destination)
         var coordinationError: NSError?
         var result: Result<Void, Error>?
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: destination, options: [], error: &coordinationError) { url in
-            result = Result { try BackupCopy.verify(url, expected: expected) }
+            result = Result { try BackupCopy.verify(url, expected: expected, progress: progress) }
         }
         if let coordinationError { throw coordinationError }
-        guard let result else { throw MediaBridge.failure("The provider did not allow the saved copy to be read. Use Test a Backup to check it.") }
+        guard let result else { throw MediaBridge.failure("The provider did not allow the saved copy to be read. Use Check a Backup to check it.") }
         try result.get()
     }
     private static func coordinatedWrite(_ destination: URL, body: (URL) throws -> Void) throws {
@@ -165,7 +165,7 @@ enum BackupFolder {
             result = Result { try body(url) }
         }
         if let coordinationError { throw coordinationError }
-        guard let result else { throw MediaBridge.failure("The Files provider did not complete the request. Try Save Backup to Files or another location.") }
+        guard let result else { throw MediaBridge.failure("The Files provider did not complete the request. Try Create Backup or another location.") }
         try result.get()
     }
     private static func coordinate(_ url: URL, operation: AutomaticFolderBackups.Operation,

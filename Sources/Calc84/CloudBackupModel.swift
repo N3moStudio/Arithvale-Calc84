@@ -261,7 +261,7 @@ final class CloudBackupModel: ObservableObject {
         snapshots.sort { $0.created > $1.created }
     }
     private func skippedSnapshot() { if !Task.isCancelled { skippedCatalogs += 1 } }
-    func restore(_ summary: CloudSnapshotSummary, provider: CloudProvider, recovery: String, code: String, vault: VaultModel, testOnly: Bool, newRecovery: String? = nil) {
+    func restore(_ summary: CloudSnapshotSummary, provider: CloudProvider, recovery: String, code: String, vault: VaultModel, testOnly: Bool, newRecovery: String? = nil, backupCodeEnabled: Bool = false) {
         guard listingProvider == provider, snapshots.contains(summary) else { return }
         guard testOnly ? vault.unlocked : !vault.exists else { return }
         guard testOnly || (newRecovery.map(VaultCode.validRecovery) == true) else { error = VaultError.invalidRecovery.localizedDescription; return }
@@ -288,7 +288,8 @@ final class CloudBackupModel: ObservableObject {
             } else {
                 guard let newRecovery else { throw VaultError.invalidRecovery }
                 self.phase = "Copying into your new encrypted library…"
-                try await vault.finishCloudRestore(archive, recovery: recovery, newRecovery: newRecovery, code: code)
+                try await vault.finishCloudRestore(archive, recovery: recovery, newRecovery: newRecovery, code: code,
+                                                  backupCodeEnabled: backupCodeEnabled)
                 self.phase = "Library created. Future backups use the new recovery key you saved."
             }
         }

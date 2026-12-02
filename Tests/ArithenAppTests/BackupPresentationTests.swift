@@ -139,4 +139,51 @@ final class BackupPresentationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: owned.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
     }
+
+    func testModelOwnedPreparationRetainsExportUntilPickerCancellation() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("pending"))
+        _ = try await engine.create(password: secret)
+        _ = try await engine.add(data: Data("retained".utf8), name: "keep.txt", contentType: "public.plain-text")
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        vault.startBackupForFiles()
+        for _ in 0..<400 {
+            if vault.pendingBackup != nil { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let request = try XCTUnwrap(vault.pendingBackup)
+        XCTAssertTrue(vault.busy, "Prepared snapshots retain operation ownership until the picker returns")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: request.url.path))
+        XCTAssertFalse(try XCTUnwrap(vault.backupActivity).running)
+        vault.finishBackupExport(request, destination: nil)
+        for _ in 0..<100 {
+            if !vault.busy { break }
+            await Task.yield()
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: request.url.path))
+        let contents = try await engine.unlock(password: secret)
+        XCTAssertEqual(contents.count, 1)
+    }
+
+    func testCancelledPreparationDrainsBeforeRetryAndNeverOffersArchive() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("cancel-preparation"))
+        _ = try await engine.create(password: secret)
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        let work = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await vault.prepareBackupForFiles()
+        }
+        let request = await work.value
+        XCTAssertNil(request)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(vault.busy)
+        let prepared = await vault.prepareBackupForFiles()
+        let retried = try XCTUnwrap(prepared)
+        vault.finishBackupExport(retried, destination: nil)
+        for _ in 0..<100 { if !vault.busy { break }; await Task.yield() }
+        XCTAssertFalse(vault.busy)
+    }
 }

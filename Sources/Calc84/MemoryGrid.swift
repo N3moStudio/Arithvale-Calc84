@@ -137,12 +137,16 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
         else { newContent = model.sections != next.sections }
         let newLayout = typeChanged || model.columns != next.columns || model.style != next.style || model.grouping != next.grouping
         let reset = model.identity != next.identity
+        let insertions = newContent && !newLayout && !reset
+            ? MemoryGridInsertions(from: model.sections, to: next.sections) : nil
         let selectionChanged = model.selection != next.selection || model.selecting != next.selecting
         let themeChanged = model.theme != next.theme
         let anchorPath = (newContent || newLayout) ? grid.indexPathsForVisibleItems.sorted().first : nil
         let anchor = anchorPath.flatMap { item(at: $0)?.id }
         let relativeTop = anchorPath.flatMap { layout.layoutAttributesForItem(at: $0)?.frame.minY }.map { $0 - grid.contentOffset.y }
         if newContent || newLayout || reset { dragSelection?.cancel() }
+        // Establish the old collection counts before changing the data source.
+        if insertions != nil, isViewLoaded { grid.layoutIfNeeded() }
         model = next
         guard isViewLoaded else { return }
         let bottom: CGFloat = model.grouping == "Snaps" ? 0 : model.style == .clearGlass && !model.selecting ? 88 : 8
@@ -151,7 +155,21 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
         else { dragSelection?.update(selection: model.selection, enabled: model.selecting && !model.busy) }
         if newContent || newLayout || reset {
             let change = {
-                self.grid.reloadData(); self.layout.invalidateLayout(); self.grid.layoutIfNeeded()
+                if let insertions {
+                    self.grid.performBatchUpdates {
+                        self.grid.insertSections(insertions.sections)
+                        self.grid.insertItems(at: insertions.items)
+                    }
+                    self.refreshSelection(self.model.selection)
+                } else {
+                    self.grid.reloadData()
+                }
+                self.layout.invalidateLayout(); self.grid.layoutIfNeeded()
+                for path in self.grid.indexPathsForVisibleSupplementaryElements(ofKind: UICollectionView.elementKindSectionHeader) {
+                    if let header = self.grid.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: path) as? MonthHeader {
+                        self.configureHeader(header, at: path)
+                    }
+                }
                 if reset { self.grid.setContentOffset(.zero, animated: false) }
                 else if let anchor, let relativeTop, let path = self.path(for: anchor),
                         let frame = self.layout.layoutAttributesForItem(at: path)?.frame {
@@ -274,10 +292,14 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
     }
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at path: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "month", for: path) as! MonthHeader
+        configureHeader(header, at: path)
+        return header
+    }
+    private func configureHeader(_ header: MonthHeader, at path: IndexPath) {
+        guard model.sections.indices.contains(path.section) else { return }
         let section = model.sections[path.section]
         let format: Date.FormatStyle = model.grouping == "Years" ? .dateTime.year() : model.grouping == "Days" ? .dateTime.month(.wide).day().year() : .dateTime.month(.wide).year()
         header.configure(section.date.formatted(format), count: section.items.count, style: model.style)
-        return header
     }
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         (cell as? MemoryCell)?.clear()
@@ -337,6 +359,33 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
             grid.setContentOffset(CGPoint(x: 0, y: min(maxY, header.frame.minY)), animated: false)
             updateDate(show: true); scheduleHide()
         }
+    }
+}
+
+/// Import-only updates preserve existing cells and their in-flight thumbnail reads.
+/// Edits, removals, and reordered items use the ordinary reload path.
+struct MemoryGridInsertions {
+    let sections: IndexSet
+    let items: [IndexPath]
+
+    init?(from previous: [LibrarySection], to next: [LibrarySection]) {
+        let previousSections = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        guard next.filter({ previousSections[$0.id] != nil }).map(\.id) == previous.map(\.id) else { return nil }
+        var sections = IndexSet()
+        var items: [IndexPath] = []
+        for (sectionIndex, section) in next.enumerated() {
+            guard let oldSection = previousSections[section.id] else {
+                sections.insert(sectionIndex)
+                continue
+            }
+            let oldIDs = Set(oldSection.items.map(\.id))
+            guard section.items.filter({ oldIDs.contains($0.id) }) == oldSection.items else { return nil }
+            for (itemIndex, item) in section.items.enumerated() where !oldIDs.contains(item.id) {
+                items.append(IndexPath(item: itemIndex, section: sectionIndex))
+            }
+        }
+        self.sections = sections
+        self.items = items
     }
 }
 
@@ -410,31 +459,37 @@ private final class MonthHeader: UICollectionReusableView {
     }
 }
 
-private final class MemoryCell: UICollectionViewCell {
+final class MemoryCell: UICollectionViewCell {
     private let photo = UIImageView(), duration = UILabel(), favorite = UIImageView(), check = UIImageView()
+    private let placeholder = UIImageView()
     private var task: Task<Void, Never>?
     private var hasThumbnail = false
-    private var selectionState: (selected: Bool, selecting: Bool)?
     private(set) var itemID: UUID?
     var transitionView: UIView { photo }
     func prepareTransition(_ image: UIImage?) {
-        if !hasThumbnail, let image { photo.image = image }
+        if !hasThumbnail, let image { photo.image = image; placeholder.isHidden = true }
     }
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.backgroundColor = .secondarySystemBackground; contentView.clipsToBounds = true
         photo.contentMode = .scaleAspectFill; photo.clipsToBounds = true
+        placeholder.contentMode = .scaleAspectFit
+        placeholder.tintColor = .tertiaryLabel
+        placeholder.preferredSymbolConfiguration = .init(pointSize: 28, weight: .regular)
         duration.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: UIFont(descriptor: UIFont.systemFont(ofSize: 11, weight: .semibold).fontDescriptor.withDesign(.rounded)!, size: 11)); duration.adjustsFontForContentSizeCategory = true; duration.textColor = .white
         duration.layer.shadowColor = UIColor.black.cgColor; duration.layer.shadowOpacity = 1; duration.layer.shadowRadius = 3; duration.layer.shadowOffset = .zero
         favorite.image = UIImage(systemName: "heart.fill"); favorite.tintColor = .white
         favorite.layer.shadowColor = UIColor.black.cgColor; favorite.layer.shadowOpacity = 1; favorite.layer.shadowRadius = 3
         check.backgroundColor = UIColor.black.withAlphaComponent(0.35); check.layer.cornerRadius = 13
-        [photo, duration, favorite, check].forEach { contentView.addSubview($0) }
+        [photo, placeholder, duration, favorite, check].forEach { contentView.addSubview($0) }
         isAccessibilityElement = true; accessibilityTraits = [.button]
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func layoutSubviews() {
         super.layoutSubviews(); photo.frame = contentView.bounds
+        let symbolSize = min(32, min(bounds.width, bounds.height) * 0.4)
+        placeholder.frame = CGRect(x: (bounds.width - symbolSize) / 2, y: (bounds.height - symbolSize) / 2,
+                                   width: symbolSize, height: symbolSize)
         let height = ceil(duration.font.lineHeight) + 8
         duration.frame = CGRect(x: 6, y: max(0, bounds.height - height - 6), width: max(0, bounds.width - 12), height: height)
         favorite.frame = CGRect(x: 7, y: 7, width: 17, height: 17)
@@ -446,7 +501,6 @@ private final class MemoryCell: UICollectionViewCell {
     }
     func configure(_ item: VaultItem, engine: VaultEngine, cache: NSCache<NSUUID, UIImage>) {
         clear(); itemID = item.id
-        accessibilityLabel = item.name + ", " + item.chronologicalDate.formatted(date: .abbreviated, time: .omitted)
         favorite.isHidden = item.favorite != true
         if let seconds = item.duration, seconds.isFinite, seconds >= 0, seconds < Double(Int.max) {
             duration.text = String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
@@ -455,11 +509,24 @@ private final class MemoryCell: UICollectionViewCell {
         accessibilityLabel = [kind, item.name, item.chronologicalDate.formatted(date: .abbreviated, time: .omitted),
                               duration.text, item.favorite == true ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", ")
         setNeedsLayout()
-        if let image = cache.object(forKey: item.id as NSUUID) { photo.image = image; hasThumbnail = true; return }
-        photo.image = UIImage(systemName: item.duration != nil ? "film" : "doc"); photo.tintColor = .tertiaryLabel
+        if let image = cache.object(forKey: item.id as NSUUID) {
+            photo.image = image; hasThumbnail = true; placeholder.isHidden = true
+            return
+        }
+        let type = UTType(item.contentType)
+        let symbol = type?.conforms(to: .movie) == true ? "film" : type?.conforms(to: .image) == true ? "photo" : "doc"
+        placeholder.image = UIImage(systemName: symbol)
+        placeholder.isHidden = false
+        guard item.thumbnailID != nil || (item.byteCount <= 8 * 1024 * 1024 && type?.conforms(to: .image) == true) else {
+            accessibilityValue = "Preview unavailable"
+            return
+        }
+        accessibilityValue = "Loading preview"
         task = Task { [weak self] in
-            guard item.thumbnailID != nil || (item.byteCount <= 8 * 1024 * 1024 && UTType(item.contentType)?.conforms(to: .image) == true),
-                  let data = try? await engine.contents(id: item.thumbnailID ?? item.id), !Task.isCancelled else { return }
+            guard let data = try? await engine.contents(id: item.thumbnailID ?? item.id), !Task.isCancelled else {
+                if !Task.isCancelled, self?.itemID == item.id { self?.showPreviewUnavailable() }
+                return
+            }
             let worker = Task.detached(priority: .utility) { () -> UIImage? in
                 guard !Task.isCancelled, let source = CGImageSourceCreateWithData(data as CFData, nil), let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 420,
@@ -468,13 +535,18 @@ private final class MemoryCell: UICollectionViewCell {
                 return UIImage(cgImage: bitmap)
             }
             let image = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-            guard !Task.isCancelled, let self, self.itemID == item.id, let image else { return }
+            guard !Task.isCancelled, let self, self.itemID == item.id else { return }
+            guard let image else { self.showPreviewUnavailable(); return }
             cache.setObject(image, forKey: item.id as NSUUID, cost: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0))
-            self.photo.image = image; self.hasThumbnail = true
+            self.photo.image = image; self.hasThumbnail = true; self.placeholder.isHidden = true
+            self.accessibilityValue = nil
         }
     }
+    private func showPreviewUnavailable() {
+        placeholder.image = UIImage(systemName: "exclamationmark.triangle")
+        accessibilityValue = "Preview unavailable"
+    }
     func setSelection(_ selected: Bool, selecting: Bool) {
-        selectionState = (selected, selecting)
         check.isHidden = !selecting
         check.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "circle")
         check.tintColor = selected ? ArithenPalette.ui(.accent) : .white
@@ -482,7 +554,12 @@ private final class MemoryCell: UICollectionViewCell {
         accessibilityTraits = selected ? [.button, .selected] : [.button]
         accessibilityHint = selecting ? (selected ? "Double-tap to deselect." : "Double-tap to select.") : "Double-tap to open."
     }
-    func clear() { task?.cancel(); task = nil; photo.image = nil; itemID = nil; hasThumbnail = false; selectionState = nil }
+    func clear() {
+        task?.cancel(); task = nil; photo.image = nil; itemID = nil; hasThumbnail = false
+        placeholder.image = nil; placeholder.isHidden = true; accessibilityValue = nil
+        duration.text = nil; favorite.isHidden = true; check.isHidden = true
+        accessibilityLabel = nil; accessibilityHint = nil
+    }
     override func prepareForReuse() { super.prepareForReuse(); clear() }
 }
 #endif

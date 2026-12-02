@@ -1,0 +1,75 @@
+import XCTest
+import UIKit
+import CalcCore
+@testable import Arithen
+
+@MainActor
+final class MemoryGridTests: XCTestCase {
+    func testImportInsertsIntoExistingMonthAndAddsNewMonth() throws {
+        let oldest = try item(added: 0)
+        let newest = try item(added: 20)
+        let between = try item(added: 10)
+        let nextMonth = try item(added: 40 * 86400)
+        let before = sections([oldest, newest])
+        let after = sections([oldest, newest, between, nextMonth])
+
+        let update = try XCTUnwrap(MemoryGridInsertions(from: before, to: after))
+        XCTAssertEqual(update.sections, IndexSet(integer: 0))
+        XCTAssertEqual(update.items, [IndexPath(item: 1, section: 1)])
+    }
+
+    func testRemovalEditAndReorderFallBackToReload() throws {
+        let oldest = try item(added: 0)
+        let newest = try item(added: 20)
+        let before = sections([oldest, newest])
+        var renamed = oldest
+        renamed.name = "Renamed"
+
+        XCTAssertNil(MemoryGridInsertions(from: before, to: sections([newest])))
+        XCTAssertNil(MemoryGridInsertions(from: before, to: sections([renamed, newest])))
+        XCTAssertNil(MemoryGridInsertions(from: before, to: sections([oldest, newest], newestFirst: false)))
+    }
+
+    func testFirstImportInsertsSectionsWithoutDuplicateItemInsertions() throws {
+        let initial = sections([try item(added: 0), try item(added: 40 * 86400)])
+        let update = try XCTUnwrap(MemoryGridInsertions(from: [], to: initial))
+        XCTAssertEqual(update.sections, IndexSet(integersIn: 0..<2))
+        XCTAssertTrue(update.items.isEmpty)
+    }
+
+    func testFilePlaceholderIsBoundedAndPrivacyClearRemovesContent() throws {
+        let cell = MemoryCell(frame: CGRect(x: 0, y: 0, width: 110, height: 177))
+        let engine = VaultEngine(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        cell.configure(try item(added: 0), engine: engine, cache: NSCache<NSUUID, UIImage>())
+        cell.layoutIfNeeded()
+
+        let photo = try XCTUnwrap(cell.transitionView as? UIImageView)
+        XCTAssertNil(photo.image)
+        let placeholder = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIImageView }
+            .first { !$0.isHidden && $0.image != nil })
+        XCTAssertLessThanOrEqual(placeholder.frame.width, 32)
+        XCTAssertLessThanOrEqual(placeholder.frame.height, 32)
+        XCTAssertEqual(placeholder.center.x, cell.bounds.midX, accuracy: 0.5)
+        XCTAssertEqual(placeholder.center.y, cell.bounds.midY, accuracy: 0.5)
+        XCTAssertEqual(placeholder.contentMode, .scaleAspectFit)
+
+        cell.clear()
+        XCTAssertNil(cell.itemID)
+        XCTAssertNil(cell.accessibilityLabel)
+        XCTAssertNil(photo.image)
+        XCTAssertTrue(placeholder.isHidden)
+        XCTAssertNil(placeholder.image)
+    }
+
+    private func sections(_ items: [VaultItem], newestFirst: Bool = true) -> [LibrarySection] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return LibraryPresentation.sections(items, source: .imported, newestFirst: newestFirst, calendar: calendar)
+    }
+
+    private func item(added: Double) throws -> VaultItem {
+        let values: [String: Any] = ["id": UUID().uuidString, "name": "Sample.txt",
+                                     "contentType": "public.plain-text", "byteCount": 12, "added": added]
+        return try JSONDecoder().decode(VaultItem.self, from: JSONSerialization.data(withJSONObject: values))
+    }
+}

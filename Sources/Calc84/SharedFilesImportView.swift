@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 import Security
 import Combine
 import CalcCore
@@ -8,10 +9,15 @@ import UniformTypeIdentifiers
 private enum InboxAccessError: Error { case missingKey }
 
 private actor SharedFilesStorage {
-    private let inbox = SharedFileInbox(root: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ArithenIncomingFiles"))
+    private let inbox: SharedFileInbox
+    private let keychainService: String
+    init(root: URL, keychainService: String) {
+        inbox = SharedFileInbox(root: root)
+        self.keychainService = keychainService
+    }
     private func key() throws -> Data {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".incoming-files.v1",
+            kSecAttrService as String: keychainService,
             kSecAttrAccount as String: "inbox", kSecAttrSynchronizable as String: false]
         var read = query; read[kSecReturnData as String] = true; read[kSecMatchLimit as String] = kSecMatchLimitOne
         var value: CFTypeRef?
@@ -99,12 +105,17 @@ final class SharedFilesModel: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var importedCount: Int?
     var hasPending: Bool { !entries.isEmpty || !unreadableIDs.isEmpty || working || error != nil }
-    private let storage = SharedFilesStorage()
+    private let storage: SharedFilesStorage
     private var payloadUnreadableIDs = Set<UUID>()
     private var receipt: Task<Void, Never>?
     private var preparation: Task<Void, Never>?
     private var privacy: AnyCancellable?
-    init() { receipt = Task { await reload() } }
+    init(inboxRoot: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ArithenIncomingFiles"),
+         keychainService: String = (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".incoming-files.v1") {
+        storage = SharedFilesStorage(root: inboxRoot, keychainService: keychainService)
+        receipt = Task { await reload() }
+    }
     private func reload() async {
         do {
             let result = try await storage.scan()
@@ -116,9 +127,10 @@ final class SharedFilesModel: ObservableObject {
     }
     func receive(_ url: URL) {
         guard url.isFileURL else { error = "Share the downloaded file itself, not a link."; return }
-        receive(BackupSelection(url))
+        receive([BackupSelection(url)])
     }
-    func receive(_ access: BackupSelection) {
+    func receive(_ selections: [BackupSelection]) {
+        guard !selections.isEmpty else { return }
         let previous = receipt
         importedCount = nil
         receiving += 1
@@ -126,8 +138,22 @@ final class SharedFilesModel: ObservableObject {
             await previous?.value
             error = nil
             defer { receiving -= 1 }
-            do { try await storage.receive(access) } catch { self.error = error.localizedDescription }
+            var failureCount = 0
+            var firstFailure: (name: String, detail: String)?
+            for selection in selections {
+                do {
+                    try await storage.receive(selection)
+                } catch {
+                    failureCount += 1
+                    if firstFailure == nil { firstFailure = (selection.displayName, error.localizedDescription) }
+                }
+            }
             await reload()
+            if let firstFailure {
+                let detail = selections.count == 1 ? firstFailure.detail : "Couldn’t receive “\(firstFailure.name)”. \(firstFailure.detail)"
+                let message = failureCount > 1 ? "\(failureCount.formatted()) selections couldn’t be received.\n\(detail)" : detail
+                error = [message, error].compactMap { $0 }.joined(separator: "\n")
+            }
         }
     }
     func importPending(vault: VaultModel) {
@@ -190,6 +216,8 @@ struct SharedFilesImportView: View {
     @State private var removing = false
     @State private var removingUnreadable = false
     @State private var choosing = false
+    @State private var pickerDismissed = false
+    @State private var pickedFiles: [BackupSelection] = []
     @State private var backup: BackupSelection?
     @State private var showingBackup = false
     @State private var pickerError: String?
@@ -197,7 +225,11 @@ struct SharedFilesImportView: View {
     var body: some View {
         ThemedForm {
             Section("Files") {
-                Button("Import", systemImage: "doc.on.doc") { pickerError = nil; choosing = true }
+                Button("Import", systemImage: "doc.on.doc") {
+                    pickerError = nil
+                    pickerDismissed = false
+                    choosing = true
+                }
                     .disabled(inspection != nil || shared.working || vault.busy)
                 DisclosureGroup("Or share from Files") {
                     SharedImportInstructions().foregroundStyle(ArithenPalette.color(.muted))
@@ -233,14 +265,21 @@ struct SharedFilesImportView: View {
                 Section { Button("Remove Received Copies", role: .destructive) { removing = true }.disabled(shared.working || vault.busy) }
             }
         }.navigationTitle("Import from Files").navigationBarTitleDisplayMode(.inline)
-            .fileImporter(isPresented: $choosing, allowedContentTypes: BackupImportTypes.files,
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls): inspect(urls)
-                case .failure(let error): pickerError = error.localizedDescription
+            .sheet(isPresented: $choosing, onDismiss: {
+                pickerDismissed = true
+                inspectPickedFiles()
+            }) {
+                FilesImportPicker(allowsMultipleSelection: true) { copies in
+                    if copies.count <= VaultLimits.itemCount {
+                        pickedFiles = copies
+                    } else {
+                        pickerError = VaultError.limit.localizedDescription
+                    }
+                    choosing = false
+                    if pickerDismissed { inspectPickedFiles() }
                 }
-            } onCancellation: { pickerError = nil }
-            .fileDialogBrowserOptions(.displayFileExtensions)
+                .ignoresSafeArea()
+            }
             .navigationDestination(isPresented: $showingBackup) {
                 BackupImportView(preparedSelection: backup, onViewLibrary: { dismiss() })
             }
@@ -254,10 +293,14 @@ struct SharedFilesImportView: View {
                 Button("Remove Copies", role: .destructive) { shared.discard() }
             } message: { Text("The originals in Files stay where they are.") }
     }
-    private func inspect(_ urls: [URL]) {
-        guard !urls.isEmpty, inspection == nil, vault.unlocked else { return }
-        guard urls.count <= VaultLimits.itemCount else { pickerError = VaultError.limit.localizedDescription; return }
-        let selections = urls.map { BackupSelection($0) }
+    private func inspectPickedFiles() {
+        let selections = pickedFiles
+        pickedFiles = []
+        inspect(selections)
+    }
+
+    private func inspect(_ selections: [BackupSelection]) {
+        guard !selections.isEmpty, inspection == nil, vault.unlocked else { return }
         let generation = vault.generation
         inspection = Task {
             defer { inspection = nil }
@@ -291,9 +334,49 @@ struct SharedFilesImportView: View {
                     guard vault.unlocked, vault.generation == generation else { return }
                     backup = staged; showingBackup = true
                 } else {
-                    for selection in selections { shared.receive(selection) }
+                    shared.receive(selections)
                 }
             } catch { if !Task.isCancelled { pickerError = error.localizedDescription } }
+        }
+    }
+}
+
+struct FilesImportPicker: UIViewControllerRepresentable {
+    let allowsMultipleSelection: Bool
+    let finish: ([BackupSelection]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: BackupImportTypes.files, asCopy: true)
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {
+        if context.coordinator.onFinish != nil { context.coordinator.onFinish = finish }
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var onFinish: (([BackupSelection]) -> Void)?
+        init(finish: @escaping ([BackupSelection]) -> Void) { onFinish = finish }
+
+        private func complete(_ urls: [URL]) {
+            guard let callback = onFinish else { return }
+            onFinish = nil
+            // Copy mode gives the app temporary copies. Release them after the last reader finishes.
+            let copies = urls.map { BackupSelection($0, owned: true) }
+            callback(copies)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            complete(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            complete([])
         }
     }
 }

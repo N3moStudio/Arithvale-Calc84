@@ -64,15 +64,18 @@ struct SettingsScreen: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        let glass = !reduceTransparency && contrast != .increased
-        return content.scrollContentBackground(.hidden).background(ArithenPalette.color(.canvas, theme: theme))
+        let list = content.scrollContentBackground(.hidden).background(ArithenPalette.color(.canvas, theme: theme))
             .listStyle(.insetGrouped).listRowSpacing(0)
             .listSectionSpacing(24).environment(\.defaultMinListRowHeight, 52)
-            .toolbarBackground(ArithenPalette.color(.surface, theme: theme), for: .navigationBar)
-            .toolbarBackground(glass ? .automatic : .visible, for: .navigationBar)
             // Sheets intercept this preference; keep native chrome in sync with
             // the themed surface without replacing navigation or its active work.
             .preferredColorScheme(theme.colorMode == "system" ? nil : theme.colorMode == "dark" ? .dark : .light)
+        if #available(iOS 26.0, *) {
+            list
+        } else {
+            list.toolbarBackground(ArithenPalette.color(.surface, theme: theme), for: .navigationBar)
+                .toolbarBackground(reduceTransparency || contrast == .increased ? .visible : .automatic, for: .navigationBar)
+        }
     }
 }
 extension View {

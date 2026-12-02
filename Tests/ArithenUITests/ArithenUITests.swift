@@ -92,6 +92,40 @@ final class ArithenUITests: XCTestCase {
         tapImagePoint(try XCTUnwrap(target, "Enabled picker checkmark missing from the visible header"))
     }
     private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    private var libraryTabBar: XCUIElement { app.tabBars.firstMatch }
+    private func assertLibraryTabSelected(_ title: String) {
+        XCTAssertTrue(libraryTabBar.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.tabBars.count, 1)
+        for label in ["Library", "Albums", "Search"] {
+            let button = libraryTabBar.buttons[label]
+            XCTAssertTrue(button.exists && button.isHittable, "Unreachable tab: \(label)")
+            XCTAssertEqual(button.isSelected, title == label, "Unexpected selection for \(label)")
+        }
+    }
+
+    private func checkAlbumEditorSegments() {
+        tap("Add to Album")
+        let editor = app.navigationBars["Albums & Tags"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let mode = app.segmentedControls.firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        let add = mode.buttons["Add"]
+        let remove = mode.buttons["Remove"]
+        XCTAssertTrue(add.isSelected)
+        XCTAssertTrue(app.textFields["New album name"].exists)
+        XCTAssertFalse(editor.buttons["Add"].isEnabled)
+        remove.tap()
+        XCTAssertTrue(remove.isSelected)
+        XCTAssertTrue(app.textFields["Album name"].exists)
+        XCTAssertFalse(editor.buttons["Remove"].isEnabled)
+        add.tap()
+        XCTAssertTrue(add.isSelected)
+        XCTAssertTrue(app.textFields["New album name"].exists)
+        capture("albums-and-tags-segmented")
+        editor.buttons["Cancel"].tap()
+        assertLibraryTabSelected("Library")
+    }
+
     private func checkFilesPickerAndCancel(_ title: String = "Choose Backup File") {
         tap(title)
         let cancel = app.buttons["Cancel"].firstMatch
@@ -101,10 +135,79 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
     }
 
+    private func verifyBackupCodePreference() {
+        func setBackupCode(_ enabled: Bool) {
+            tap("Settings"); tap("Privacy & Access")
+            let setting = app.switches["access.backup-code"]
+            reveal(setting)
+            XCTAssertEqual(setting.value as? String, enabled ? "0" : "1")
+            let control = setting.switches.firstMatch.exists ? setting.switches.firstMatch : setting
+            control.tap()
+            let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: setting)
+            XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
+            back(); tap("Done")
+        }
+        setBackupCode(true)
+        tap("Lock & Return to Calculator")
+        app.terminate(); app.launch()
+        enter("160160"); holdEquals()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
+        tap("Settings"); tap("Privacy & Access"); tap("Change Calculator Code")
+        XCTAssertFalse(app.secureTextFields["Current calculator code"].exists)
+        XCTAssertTrue(app.secureTextFields["6-12 digits"].exists)
+        back(); back(); tap("Done")
+        setBackupCode(false)
+        tap("Lock & Return to Calculator")
+        enter("963852"); holdEquals()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
+    }
+
+    func testCalculatorCorrectsTheMiddleOfAnEntryAndRecallsTheLongResultAtLargeText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        enter("123")
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertEqual(display.value as? String, "123")
+        XCTAssertGreaterThan(display.frame.height, 75)
+
+        let baseFont = UIFont.monospacedDigitSystemFont(ofSize: 52, weight: .regular)
+        let font = UIFont(descriptor: baseFont.fontDescriptor.withDesign(.rounded) ?? baseFont.fontDescriptor, size: 52)
+        let digitWidth = ("3" as NSString).size(withAttributes: [.font: font]).width
+        let digitAdvance = digitWidth * (display.frame.height - 2) / ceil(font.lineHeight)
+        let rightEdge = display.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        rightEdge.withOffset(CGVector(dx: -digitAdvance, dy: 0)).tap()
+        tap("Delete at caret")
+        XCTAssertEqual(display.value as? String, "13")
+        tap("9")
+        XCTAssertEqual(display.value as? String, "193")
+        rightEdge.withOffset(CGVector(dx: -digitAdvance / 4, dy: 0)).tap()
+
+        for digit in "456789012" { tap(String(digit)) }
+        tap("Add"); tap("3"); tap("Equals")
+        XCTAssertEqual(display.value as? String, "193456789015")
+        if !app.buttons["History"].isHittable { app.swipeDown() }
+        tap("History")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "193456789012+3")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("193456789015"))
+        row.tap()
+        XCTAssertEqual(display.value as? String, "193456789015")
+        tap("Add"); tap("1"); tap("Equals")
+        XCTAssertEqual(display.value as? String, "193456789016")
+    }
+
     func testCalculatorAcceptsOffCenterAndRapidKeypadTaps() {
         app.launch()
         let one = app.buttons["1"]
         XCTAssertTrue(one.waitForExistence(timeout: 15))
+        for title in ["History", "Settings"] {
+            let button = app.buttons[title]
+            XCTAssertGreaterThanOrEqual(button.frame.width, 43.9)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.9)
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap()
+            XCTAssertTrue(app.navigationBars[title == "History" ? "History" : "Calculator Settings"].waitForExistence(timeout: 5))
+            tap("Done")
+        }
         let six = app.buttons["6"]
         let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
         // Use the regular key grid to target the AC half of the shared capsule,
@@ -189,9 +292,20 @@ final class ArithenUITests: XCTestCase {
         }
         tap("Create Library")
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
-        XCTAssertEqual(app.tabBars.count, 0, "The hidden native dock must not duplicate the custom dock")
-        XCTAssertEqual(app.buttons.matching(identifier: "Library").count, 1)
+        assertLibraryTabSelected("Library")
+        let libraryTab = libraryTabBar.buttons["Library"]
+        let albumsTab = libraryTabBar.buttons["Albums"]
+        let searchTab = libraryTabBar.buttons["Search"]
         tap("Photos")
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+
+        albumsTab.tap()
+        assertLibraryTabSelected("Albums")
+        let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
+        reveal(deleted); deleted.tap()
+        let nothingDeleted = app.staticTexts["Nothing Deleted"]
+        XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
+        libraryTab.tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
         tap("Show All Snaps")
         tap("Sort Snaps")
@@ -199,19 +313,28 @@ final class ArithenUITests: XCTestCase {
         app.buttons["Date Imported"].tap()
         capture("02-library")
 
-        tap("Albums")
-        let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
-        reveal(deleted); deleted.tap()
-        XCTAssertTrue(app.staticTexts["Nothing Deleted"].waitForExistence(timeout: 5))
-        tap("Library"); tap("Albums")
-        XCTAssertTrue(app.staticTexts["Nothing Deleted"].exists)
+        let searchField = app.textFields.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@", "Search names, albums", "Search names, albums"
+        )).firstMatch
+        searchTab.tap()
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        assertLibraryTabSelected("Search")
+        for tab in [libraryTab, albumsTab, libraryTab, searchTab, albumsTab] { tab.tap() }
+        XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
+        assertLibraryTabSelected("Albums")
         capture("03-recently-deleted")
-        tap("Albums")
-        XCTAssertFalse(app.staticTexts["Nothing Deleted"].exists)
-        tap("Library"); tap("Settings")
+        libraryTab.tap()
+        albumsTab.doubleTap() // Return to the retained album, then immediately reselect to pop.
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5) && deleted.isHittable)
+        XCTAssertFalse(nothingDeleted.exists && nothingDeleted.isHittable)
+        assertLibraryTabSelected("Albums")
+        libraryTab.tap(); tap("Settings")
         capture("04-settings")
         tap("Privacy & Access"); tap("Photo Indexing")
-        XCTAssertTrue(app.switches["Photo Indexing"].waitForExistence(timeout: 5))
+        let indexing = app.switches["Photo Indexing"]
+        XCTAssertTrue(indexing.waitForExistence(timeout: 5))
+        let indexingToggle = indexing.switches.firstMatch.exists ? indexing.switches.firstMatch : indexing
+        if indexing.value as? String == "1" { indexingToggle.tap() }
         back(); back()
         tap("Backups")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Create Backup")).firstMatch.exists)
@@ -227,6 +350,25 @@ final class ArithenUITests: XCTestCase {
         capture("06-backup-check")
         checkFilesPickerAndCancel()
         back(); back(); tap("Done")
+        searchTab.tap()
+        let namesOnly = app.textFields["Search names, albums or tags"]
+        XCTAssertTrue(namesOnly.waitForExistence(timeout: 5))
+        namesOnly.tap(); namesOnly.typeText("no-such-photo\n")
+        tap("Photo Indexing")
+        XCTAssertTrue(indexing.waitForExistence(timeout: 5))
+        indexingToggle.tap()
+        tap("Done")
+        let fullSearch = app.textFields["Search names, albums, tags or text"]
+        XCTAssertTrue(fullSearch.waitForExistence(timeout: 5))
+        libraryTab.tap()
+        searchTab.tap()
+        XCTAssertEqual(fullSearch.value as? String, "no-such-photo")
+        app.buttons["Clear Search Query"].tap()
+        XCTAssertFalse(app.buttons["Clear Search Query"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        fullSearch.typeText("second query\n")
+        XCTAssertEqual(fullSearch.value as? String, "second query")
+        libraryTab.tap()
         tap("Add to Library"); tap("Import from Files")
         XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["files.apply"].isEnabled)
@@ -236,29 +378,66 @@ final class ArithenUITests: XCTestCase {
         // Import requests Photos access for original metadata/deletion. Exercise
         // the real permission prompt in this disposable simulator library.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let fullAccess = springboard.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Full Access")).firstMatch
-        if fullAccess.waitForExistence(timeout: 15) { fullAccess.tap() }
         let imported = app.staticTexts["1 Snap Imported"]
-        XCTAssertTrue(imported.waitForExistence(timeout: 60), "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
+        let fullAccess = springboard.buttons["Allow Full Access"]
+        let deadline = Date().addingTimeInterval(120)
+        while !imported.exists && Date() < deadline {
+            if fullAccess.exists && fullAccess.isHittable { fullAccess.tap() }
+            if imported.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(imported.exists, "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
         capture("photo-import-completed")
+        tap("Delete 1 Original")
+        let denyDeletion = springboard.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Don't Allow", "Don’t Allow")).firstMatch
+        XCTAssertTrue(denyDeletion.waitForExistence(timeout: 30), "Photos must confirm before deleting the disposable original")
+        capture("photos-deletion-confirmation")
+        denyDeletion.tap()
+        XCTAssertTrue(app.buttons["Keep Originals"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Equals"].exists, "Dismissing a system alert must restore the unlocked library")
         if app.buttons["Keep Originals"].exists { tap("Keep Originals") } else { tap("Done") }
         // The count is a button that clears the active filter, not static text.
         XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10), app.debugDescription)
         capture("populated-library")
         let importedPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
         XCTAssertTrue(importedPhoto.waitForExistence(timeout: 10))
+        try verifyPreviewReturnsToPhoto(importedPhoto)
+        importedPhoto.press(forDuration: 0.85)
+        XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(libraryTab.exists && libraryTab.isHittable)
+        checkAlbumEditorSegments()
         importedPhoto.press(forDuration: 0.85)
         tap("Share")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "1 selected")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         tap("Save to Photos")
         XCTAssertTrue(app.staticTexts["Saved 1 to Photos with their stored dates."].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.buttons["Save to Photos"].isEnabled)
+        XCTAssertTrue(app.buttons["Share Photo Copies without Metadata"].exists)
         capture("save-original-to-photos")
         tap("Done")
         if app.buttons["Cancel"].exists { tap("Cancel") }
         tap("Lock & Return to Calculator")
         XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 10))
+        // Default-off backup access still reaches recovery. Cancelling reset
+        // must dismiss its keyboard/dialog without touching imported content.
+        enter("160160"); holdEquals()
+        tap("Erase and Start Over")
+        let eraseField = app.textFields["erase.confirmation"]
+        XCTAssertTrue(eraseField.waitForExistence(timeout: 5))
+        eraseField.tap(); eraseField.typeText("ERASE")
+        tap("Erase and Start Over")
+        let eraseAlert = app.alerts["Permanently erase this library?"]
+        XCTAssertTrue(eraseAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(eraseAlert.buttons["Cancel"].isHittable)
+        XCTAssertTrue(eraseAlert.buttons["Erase Library Permanently"].isHittable)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("erase-cancel-confirmation")
+        eraseAlert.buttons["Cancel"].tap()
+        XCTAssertTrue(eraseField.waitForExistence(timeout: 5))
+        back(); tap("Use My Calculator Code")
         enter("963852"); holdEquals()
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10))
+        verifyBackupCodePreference()
         app.terminate()
 
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -270,9 +449,25 @@ final class ArithenUITests: XCTestCase {
         capture("09-settings-accessibility")
         let appearance = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Make it yours")).firstMatch
         reveal(appearance); appearance.tap()
-        tap("Ion"); back()
+        tap("Ion")
+        XCTAssertTrue(app.buttons["Ion"].isSelected)
+        back()
         capture("10-settings-ion-accessibility")
-        tap("Done"); tap("Lock & Return to Calculator")
+        tap("Done")
+        assertLibraryTabSelected("Library")
+        for tab in [albumsTab, libraryTab, searchTab] { tab.tap() }
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        assertLibraryTabSelected("Search")
+        capture("search-ion-accessibility")
+        libraryTab.tap()
+        XCTAssertTrue(importedPhoto.waitForExistence(timeout: 5))
+        importedPhoto.press(forDuration: 0.85)
+        XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(libraryTab.exists && libraryTab.isHittable)
+        capture("selection-ion-accessibility")
+        tap("Cancel")
+        assertLibraryTabSelected("Library")
+        tap("Lock & Return to Calculator")
         XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 10))
         capture("11-calculator-ion-accessibility")
 

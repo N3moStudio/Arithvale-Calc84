@@ -27,12 +27,14 @@ struct StorageEstimateView: View {
     private var needed: Int64 { StorageBudget.required(sourceBytes: bytes, copies: copies) }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Allow about " + ByteCountFormatter.string(fromByteCount: needed, countStyle: .file) + " free", systemImage: "internaldrive")
+            Label("About " + ByteCountFormatter.string(fromByteCount: needed, countStyle: .file) + " temporary space needed", systemImage: "internaldrive")
             if let available {
-                Text(ByteCountFormatter.string(fromByteCount: available, countStyle: .file) + " available on this phone")
+                Text(ByteCountFormatter.string(fromByteCount: available, countStyle: .file) + " available")
                 if available < needed { Text("Free up space before continuing.").fontWeight(.semibold) }
             }
-            Text("Includes temporary encrypted copies and working space. Space is checked again when the operation starts.")
+            DisclosureGroup("Space Details") {
+                Text("Includes temporary encrypted copies and working space on this phone. Space is checked again when the operation starts.")
+            }
         }.font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
             .task { available = try? StoragePreflight.available() }
     }

@@ -10,17 +10,61 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     let close: () -> Void
+    @EnvironmentObject private var vault: VaultModel
     @State private var navigation = LibraryTabNavigation()
+    @State private var selectingTabs = Set<LibraryTab>()
+
     var body: some View {
-        TabView(selection: Binding(get: { navigation.selected }, set: { navigation.select($0) })) {
-            ForEach(LibraryTab.allCases, id: \.self) { tab in
-                LibraryPane(pageTab: tab, navigation: $navigation, close: close)
-                    // Visibility preferences must originate inside each tab, not
-                    // above TabView, or iOS can show an empty second glass bar.
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(tab)
+        destinations
+            .accessibilityHidden(vault.photoImportReview != nil)
+            .allowsHitTesting(vault.photoImportReview == nil)
+            .overlay {
+                if let review = vault.photoImportReview {
+                    ZStack {
+                        Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
+                        ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
+                            .frame(maxWidth: .infinity).padding(24) }
+                            .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
+                    }
+                }
             }
-        }.toolbar(.hidden, for: .tabBar)
+    }
+
+    @ViewBuilder private var destinations: some View {
+        let selected = Binding(get: { navigation.selected }, set: { navigation.select($0) })
+        if #available(iOS 18.0, *) {
+            TabView(selection: selected) {
+                Tab("Library", systemImage: LibraryTab.library.symbol, value: LibraryTab.library) { pane(.library) }
+                Tab("Albums", systemImage: LibraryTab.albums.symbol, value: LibraryTab.albums) { pane(.albums) }
+                Tab("Search", systemImage: LibraryTab.search.symbol, value: LibraryTab.search) { pane(.search) }
+            }
+        } else {
+            TabView(selection: selected) {
+                ForEach(LibraryTab.allCases, id: \.self) { tab in
+                    pane(tab).tabItem { Label(tab.rawValue, systemImage: tab.symbol) }.tag(tab)
+                }
+            }
+        }
+    }
+
+    private func pane(_ tab: LibraryTab) -> some View {
+        LibraryPane(pageTab: tab, navigation: $navigation, selecting: selectionBinding(for: tab), close: close)
+    }
+
+    private func selectionBinding(for tab: LibraryTab) -> Binding<Bool> {
+        Binding(get: { selectingTabs.contains(tab) }, set: { selecting in
+            if selecting { selectingTabs.insert(tab) } else { selectingTabs.remove(tab) }
+        })
+    }
+}
+
+private extension LibraryTab {
+    var symbol: String {
+        switch self {
+        case .library: "photo.on.rectangle"
+        case .albums: "rectangle.stack"
+        case .search: "magnifyingglass"
+        }
     }
 }
 
@@ -32,13 +76,12 @@ private struct LibraryExportSelection: Identifiable {
 private struct LibraryPane: View {
     let pageTab: LibraryTab
     @Binding var navigation: LibraryTabNavigation
+    @Binding var selecting: Bool
     @EnvironmentObject private var vault: VaultModel
     @EnvironmentObject private var cloud: CloudBackupModel
     @EnvironmentObject private var shared: SharedBackupModel
     @EnvironmentObject private var sharedFiles: SharedFilesModel
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var navigationMotion
     @StateObject private var content = LibraryContentStore()
     @Environment(\.arithenTheme) private var theme
     @AppStorage("libraryDateSource") private var dateSource = LibraryDateSource.captured.rawValue
@@ -57,15 +100,21 @@ private struct LibraryPane: View {
         get { pageTab == .albums ? navigation.albumPath.last ?? "All" : regularFilter }
         nonmutating set { regularFilter = newValue }
     }
+    private var filteringUnfiledSnaps: Bool { filter == LibraryQuery.notInAnAlbum }
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
+    @State private var photoIndexingEnabled = false
+    @State private var showingPhotoIndexing = false
     private var searching: Bool { pageTab == .search }
+    private var searchScope: String {
+        photoIndexingEnabled ? "Search names, albums, tags or text" : "Search names, albums or tags"
+    }
     private var isActive: Bool { navigation.selected == pageTab }
     @State private var adding = false
     @State private var pendingAdd: String?
     @State private var photoPicker = false
     @State private var addingBackup = false
     @State private var removeReceived = false
-    @State private var selecting = false
     @State private var selection = Set<UUID>()
     @State private var deletion = false
     @State private var albumSheet = false
@@ -78,20 +127,19 @@ private struct LibraryPane: View {
     private var query: LibraryQuery {
         LibraryQuery(filter: filter, search: search, dateSource: LibraryDateSource(rawValue: dateSource) ?? .captured, newestFirst: newestFirst)
     }
-    private var navigationSelection: String { showingAlbums ? "Albums" : searching ? "Search" : "Library" }
     private var selectedItems: [VaultItem] { visible.filter { selection.contains($0.id) } }
     var body: some View {
         NavigationStack(path: showingAlbums ? $navigation.albumPath : .constant([])) {
             screen(albumDetail: false)
                 .navigationTitle(pageTab.rawValue)
                 .toolbar(.hidden, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
+                .toolbar(selecting ? .hidden : .visible, for: .tabBar)
                 .navigationDestination(for: String.self) { route in
                     screen(albumDetail: true)
                         .navigationTitle(selecting ? "\(selection.count.formatted()) Selected" : albumTitle(route))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar(.visible, for: .navigationBar)
-                        .toolbar(.hidden, for: .tabBar)
+                        .toolbar(selecting ? .hidden : .visible, for: .tabBar)
                         .toolbar {
                             ToolbarItemGroup(placement: .topBarTrailing) {
                                 if selecting { Button("Cancel") { selection = []; selecting = false } }
@@ -104,13 +152,16 @@ private struct LibraryPane: View {
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Group {
-                if selecting { actionBar }
-                else { navigationBar.padding(5) }
-            }.modifier(AdaptiveLibraryBar()).padding(.horizontal, textSize.isAccessibilitySize ? 14 : 30).padding(.vertical, 8)
+            if selecting { actionBar.modifier(AdaptiveLibraryBar()) }
         }
         .background(ArithenPalette.color(.canvas, theme: theme).ignoresSafeArea())
         .sheet(isPresented: $settings) { NavigationStack { VaultSettingsView().environmentObject(vault) } }
+        .sheet(isPresented: $showingPhotoIndexing) {
+            NavigationStack {
+                PrivateSearchSettings(search: vault.textSearch)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingPhotoIndexing = false } } }
+            }
+        }
         .sheet(isPresented: $backupCenter) { NavigationStack { BackupSettingsView()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { backupCenter = false } } }
         } }
@@ -125,22 +176,11 @@ private struct LibraryPane: View {
         .sheet(item: Binding(get: { isActive ? vault.fileImportReview : nil }, set: { if isActive { vault.fileImportReview = $0 } })) {
             FileImportReviewView(review: $0).environmentObject(vault)
         }
-        .accessibilityHidden(vault.photoImportReview != nil)
-        .allowsHitTesting(vault.photoImportReview == nil)
-        .overlay {
-            if isActive, let review = vault.photoImportReview {
-                ZStack {
-                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { }
-                    ScrollView { PhotoImportReviewView(review: review) { vault.photoImportReview = nil }
-                        .frame(maxWidth: .infinity).padding(24) }
-                        .scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center)
-                }
-            }
-        }
         .photosPicker(isPresented: $photoPicker, selection: $photos, maxSelectionCount: 250, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current, photoLibrary: .shared())
         .onChange(of: photos) { _, value in if !value.isEmpty { vault.importPhotos(value); photos = [] } }
         .onChange(of: selection) { _, value in if value.isEmpty { selecting = false } }
         .onChange(of: search) { _, _ in selection = [] }
+        .onChange(of: isActive) { _, active in if !active { searchFocused = false } }
         .onChange(of: navigation.albumPath) { _, _ in if showingAlbums { selection = []; selecting = false } }
         .onReceive(vault.$items) { items in
             guard isActive else { return }
@@ -156,6 +196,7 @@ private struct LibraryPane: View {
             content.update(items: vault.items, query: value)
         }
         .onReceive(vault.textSearch.$index) { index in
+            photoIndexingEnabled = index.enabled
             guard isActive else { return }
             content.update(items: vault.items, query: query, recognizedText: index.enabled ? index.entries : [:])
         }
@@ -190,14 +231,7 @@ private struct LibraryPane: View {
             BackupReminderView { backupCenter = true }
             if shared.entry != nil || shared.working || shared.error != nil { receivedBackup }
             if sharedFiles.hasPending { receivedFiles }
-            if searching {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(ArithenPalette.color(.muted, theme: theme))
-                    TextField("Search names, albums, tags or text", text: $search).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Clear", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44)
-                }.padding(.leading, 14).background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-            }
+            if searching { searchField }
             if !showingAlbums || albumDetail { filters }
             if vault.busy {
                 let progressLayout = textSize.isAccessibilitySize
@@ -237,27 +271,74 @@ private struct LibraryPane: View {
         }
         .background(ArithenPalette.color(.canvas, theme: theme))
     }
+    private var searchField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .accessibilityHidden(true)
+                TextField(searchScope, text: $search, prompt: textSize.isAccessibilitySize ? Text("Search") : nil)
+                    .accessibilityLabel(searchScope)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                if !search.isEmpty {
+                    Button(action: clearSearch) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 22))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Clear Search Query")
+                }
+            }
+            .frame(minHeight: 44)
+            .padding(.leading, 14)
+            .padding(.trailing, search.isEmpty ? 14 : 0)
+            .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
+            if textSize.isAccessibilitySize {
+                Text(searchScope)
+                    .font(.caption)
+                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+    private func clearSearch() {
+        search = ""
+        searchFocused = true
+    }
     private var emptyLibrary: some View {
         ContentUnavailableView {
             Label(emptyTitle, systemImage: filter == "Recently Deleted" ? "trash" : "photo.on.rectangle")
         } description: {
-            Text(!search.isEmpty ? "Try a different name, album, tag or word inside a photo."
+            Text(!search.isEmpty ? (photoIndexingEnabled ? "Try a different name, album, tag or word inside an indexed photo." : "Try a different name, album or tag. Turn on Photo Indexing to search words in photos.")
                 : filter == "Recently Deleted" ? "Deleted items stay here until you remove them permanently."
                 : filter == "Favorites" ? "Open a snap and use its options menu to add it to Favs."
+                : filteringUnfiledSnaps ? "Snaps appear here until you add them to an album."
                 : filter.hasPrefix("album:") ? "Select snaps in Library and choose Add to Album."
                 : "Tap + to add photos, videos, files or a backup.")
         } actions: {
-            if !search.isEmpty { Button("Clear Search") { search = "" } }
-            else if !showingAlbums && filter != "All" { Button("Show All Snaps") { filter = "All"; selection = [] } }
+            if !search.isEmpty {
+                if !photoIndexingEnabled { Button("Photo Indexing") { showingPhotoIndexing = true } }
+                Button("Clear Search", action: clearSearch)
+            }
+            else if !showingAlbums && filter != "All" { Button("Show All Snaps", action: resetFilter) }
         }
     }
     private var emptyTitle: String {
-        if !search.isEmpty { return "No Matches" }
+        if !search.isEmpty { return filteringUnfiledSnaps ? "No Unfiled Matches" : "No Matches" }
         switch filter {
         case "Recently Deleted": return "Nothing Deleted"
         case "Photos": return "No Photos"
         case "Videos": return "No Videos"
         case "Favorites": return "No Favs Yet"
+        case LibraryQuery.notInAnAlbum: return "No Unfiled Snaps"
         default: return filter.hasPrefix("album:") ? "This Album Is Empty" : "Your memories go here"
         }
     }
@@ -356,35 +437,55 @@ private struct LibraryPane: View {
         HStack(spacing: 8) { snapCount; Spacer(minLength: 0); sortMenu }
     }
     private var sortMenu: some View {
-        Menu {
-            sortOptions
+        let order = newestFirst ? "newest first" : "oldest first"
+        let albumScope = filteringUnfiledSnaps ? ", \(LibraryQuery.notInAnAlbum)" : ""
+        return Menu {
+            sortAndFilterOptions
         } label: {
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: 22)).frame(width: 44, height: 44)
+            Image(systemName: filteringUnfiledSnaps ? "line.3.horizontal.decrease.circle.fill" : "arrow.up.arrow.down")
+                .font(.system(size: 22)).frame(width: 44, height: 44)
         }
         .accessibilityLabel("Sort Snaps")
-        .accessibilityValue("\((LibraryDateSource(rawValue: dateSource) ?? .captured).title), \(newestFirst ? "newest first" : "oldest first")")
+        .accessibilityValue("\((LibraryDateSource(rawValue: dateSource) ?? .captured).title), \(order)\(albumScope)")
+        .accessibilityHint(showingAlbums ? Text("") : Text("Also filters snaps by album membership."))
     }
-    @ViewBuilder private var sortOptions: some View {
+    @ViewBuilder private var sortAndFilterOptions: some View {
         Picker("Sort by", selection: $dateSource) {
             ForEach(LibraryDateSource.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
         }
         Toggle("Newest First", isOn: $newestFirst)
+        if !showingAlbums {
+            Section("Filter") {
+                Toggle(LibraryQuery.notInAnAlbum, isOn: Binding(
+                    get: { filteringUnfiledSnaps },
+                    set: { setFilter($0 ? LibraryQuery.notInAnAlbum : "All") }
+                ))
+            }
+        }
     }
     private var snapCount: some View {
         Group {
             if showingAlbums { countLabel.frame(maxWidth: .infinity, alignment: .leading) }
-            else { Button { filter = "All"; selection = [] } label: { countLabel }.buttonStyle(.plain) }
+            else { Button(action: resetFilter) { countLabel }.buttonStyle(.plain) }
         }.frame(minHeight: 44)
-            .contextMenu { sortOptions }
+            .contextMenu { sortAndFilterOptions }
+    }
+    private func setFilter(_ value: String) {
+        filter = value
+        selection = []
+    }
+    private func resetFilter() {
+        setFilter("All")
     }
     private var countLabel: some View {
-        Text("\(visible.count.formatted()) \(visible.count == 1 ? "Snap" : "Snaps")").font(.subheadline.weight(.semibold)).monospacedDigit()
+        let count = "\(visible.count.formatted()) \(visible.count == 1 ? "Snap" : "Snaps")"
+        return Text(filteringUnfiledSnaps ? "\(count) Without Albums" : count).font(.subheadline.weight(.semibold)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
     }
     private var filterButtons: some View {
         HStack(spacing: 12) {
             ForEach(["Photos", "Videos", "Favorites"], id: \.self) { value in
-                Button { filter = filter == value ? "All" : value; selection = [] } label: {
+                Button { setFilter(filter == value ? "All" : value) } label: {
                     Text(value == "Favorites" ? "Favs" : value).font(.subheadline.weight(filter == value ? .bold : .medium))
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(ArithenPalette.color(filter == value ? .accent : .muted, theme: theme))
@@ -393,36 +494,6 @@ private struct LibraryPane: View {
                 }.accessibilityAddTraits(filter == value ? .isSelected : [])
             }
         }
-    }
-    private var navigationBar: some View {
-        HStack(spacing: 4) {
-            navButton("Library", symbol: "photo.on.rectangle", active: pageTab == .library) { navigation.select(.library) }
-            navButton("Albums", symbol: "rectangle.stack", active: showingAlbums) { navigation.select(.albums) }
-            navButton("Search", symbol: "magnifyingglass", active: searching) { navigation.select(.search) }
-            if style == .contactSheet {
-                navButton("Add", symbol: "plus", active: false) { adding = true }
-            }
-        }.animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.08), value: navigationSelection)
-    }
-    private func navButton(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 21, weight: active ? .semibold : .regular))
-                Text(title).font(.caption2.weight(active ? .semibold : .regular))
-                    .lineLimit(1)
-            }.frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(ArithenPalette.color(active ? .accent : .muted, theme: theme))
-                .background {
-                    if active && style == .clearGlass {
-                        Capsule().fill(ArithenPalette.color(.accent, theme: theme).opacity(0.1))
-                            .matchedGeometryEffect(id: "library-navigation-selection", in: navigationMotion)
-                    }
-                }
-        // Tab chrome stays compact so the library retains usable space. The
-        // native large-content viewer exposes the full label at accessibility sizes.
-        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
-            .accessibilityAddTraits(active ? .isSelected : [])
     }
     private var addSheet: some View {
         NavigationStack {
@@ -501,9 +572,15 @@ private struct LibraryPane: View {
 private struct AdaptiveLibraryBar: ViewModifier {
     @Environment(\.dynamicTypeSize) private var textSize
     func body(content: Content) -> some View {
-        if textSize.isAccessibilitySize {
-            content.modifier(ArithenGlass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
-        } else { content.modifier(FloatingLibraryBar()) }
+        Group {
+            if textSize.isAccessibilitySize {
+                content.modifier(ArithenGlass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
+            } else {
+                content.modifier(FloatingLibraryBar())
+            }
+        }
+        .padding(.horizontal, textSize.isAccessibilitySize ? 14 : 30)
+        .padding(.vertical, 8)
     }
 }
 #endif

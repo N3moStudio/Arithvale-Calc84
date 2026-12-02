@@ -33,31 +33,45 @@ final class BackupInputModel: ObservableObject {
     private var preparation: Task<Void, Never>?
 
     func choose(_ kind: Kind) {
-        guard request == nil, !working else { return }
+        guard !isChoosing, !working else { return }
         error = nil; notice = nil
         request = Request(kind: kind)
         isChoosing = true
     }
     func picked(_ result: Result<[URL], Error>, for presented: Request) {
         guard request?.id == presented.id else { return }
+        isChoosing = false
         request = nil
         switch result {
         case .success(let urls):
             guard let url = urls.first else { selectionCancelled(); return }
-            let access = BackupSelection(url)
-            if presented.kind == .folder { browse(access) }
-            else { prepare(url, scope: access) }
+            if presented.kind == .folder { browse(BackupSelection(url)) }
+            else { prepare(url) }
         case .failure(let failure):
             error = failure.localizedDescription
         }
     }
+    func pickedCopy(_ selection: BackupSelection?, for presented: Request) {
+        guard request?.id == presented.id else { return }
+        isChoosing = false
+        guard let selection else { selectionCancelled(); return }
+        request = nil
+        prepare(selection.url, scope: selection)
+    }
     func selectionCancelled() {
+        isChoosing = false
         request = nil
         notice = "No file selected."
     }
+    func fileSheetClosed() {
+        // UIKit can dismiss its sheet before delivering the delegate result. Retain the
+        // request identity until the result arrives, or the user starts a newer request.
+        if request?.kind == .file && !isChoosing { notice = "No file selected." }
+    }
     func cancelPreparation() { preparation?.cancel() }
     func clearSelection() {
-        guard !working, request == nil else { return }
+        guard !working, !isChoosing else { return }
+        request = nil
         backup = nil; folder = nil; entries = []; error = nil; notice = nil
     }
 
@@ -159,14 +173,26 @@ private struct BackupPickerPresentation: ViewModifier {
     @ObservedObject var input: BackupInputModel
     func body(content: Content) -> some View {
         let request = input.request
-        let types = request?.kind == .folder ? [UTType.folder] : BackupImportTypes.files
-        content.fileImporter(isPresented: $input.isChoosing, allowedContentTypes: types,
+        let folder = Binding(get: { input.isChoosing && input.request?.kind == .folder },
+                             set: { if input.request?.kind == .folder { input.isChoosing = $0 } })
+        let file = Binding<BackupInputModel.Request?>(get: {
+            input.isChoosing && input.request?.kind == .file ? input.request : nil
+        }, set: { value in
+            if value == nil, let request, input.request?.id == request.id { input.isChoosing = false }
+        })
+        content.fileImporter(isPresented: folder, allowedContentTypes: [.folder],
                              allowsMultipleSelection: false) { result in
             if let request { input.picked(result, for: request) }
         } onCancellation: {
             if let request, input.request?.id == request.id { input.selectionCancelled() }
         }
         .fileDialogBrowserOptions(.displayFileExtensions)
+        .sheet(item: file, onDismiss: input.fileSheetClosed) { presented in
+            FilesImportPicker(allowsMultipleSelection: false) { copies in
+                input.pickedCopy(copies.first, for: presented)
+            }
+            .ignoresSafeArea()
+        }
         .onDisappear { input.cancelPreparation() }
     }
 }

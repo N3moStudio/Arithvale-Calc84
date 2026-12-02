@@ -490,7 +490,7 @@ public final class VaultRepository {
         return manifest.items.filter(\.visible).count
     }
 
-    public func exportBackup(to url: URL) throws {
+    public func exportBackup(to url: URL, progress: @Sendable (BackupProgress) -> Void = { _ in }) throws {
         guard let header, let key, let manifest else { throw VaultError.locked }
         // Authenticate the committed index before blessing a new backup. Media
         // can remain readable in memory even if its on-disk index was damaged.
@@ -500,14 +500,16 @@ public final class VaultRepository {
               committed.cloudPreferences == manifest.cloudPreferences,
               committed.albumPreferences == manifest.albumPreferences else { throw VaultError.changed }
         var resources: [UUID: URL] = [:]
-        for item in items {
+        progress(.init(stage: .checkingItems, completed: 0, total: Int64(items.count)))
+        for (offset, item) in items.enumerated() {
             try Task.checkCancellation()
             try authenticateResource(item, at: assetURL(item.id), key: key, header: header)
             resources[item.id] = assetURL(item.id)
+            progress(.init(stage: .checkingItems, completed: Int64(offset + 1), total: Int64(items.count)))
         }
         let prepared = try ArithenBackupArchive.prepare(header: JSONEncoder().encode(header),
-            index: index, resources: resources, orderedIDs: items.map(\.id), key: key)
-        try ArithenBackupArchive.write(prepared, sources: resources, to: url)
+            index: index, resources: resources, orderedIDs: items.map(\.id), key: key, progress: progress)
+        try ArithenBackupArchive.write(prepared, sources: resources, to: url, progress: progress)
     }
 
     // Kept for interoperability fixtures; all app exports use the new container.

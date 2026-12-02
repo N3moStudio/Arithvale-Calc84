@@ -3,6 +3,19 @@ import SwiftUI
 import CalcCore
 import UniformTypeIdentifiers
 
+struct BackupCodeToggle: View {
+    @Binding var enabled: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Use Original Code as Backup", isOn: $enabled)
+                .accessibilityIdentifier("access.backup-code")
+            Text("Use \(VaultCode.starter) and hold = if you forget your code. Anyone who knows this code can open your library while this is on.")
+                .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct ChangeCodeView: View {
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +25,11 @@ struct ChangeCodeView: View {
     var body: some View {
         ThemedForm {
             Section { Label("Change Calculator Code", systemImage: "lock.rotation").font(.title3.bold()) }.listRowBackground(Color.clear)
-            Section("Current Code") { SecureField("Current calculator code", text: $old).keyboardType(.numberPad) }
+            if vault.mayResetCalculatorCode {
+                Section { Text("You opened the library with your backup code. Choose a new personal code.") }
+            } else {
+                Section("Current Code") { SecureField("Current calculator code", text: $old).keyboardType(.numberPad) }
+            }
             Section("New Code") {
                 SecureField("6–12 digits", text: $new).keyboardType(.numberPad)
                 SecureField("Repeat new code", text: $confirmation).keyboardType(.numberPad)
@@ -20,7 +37,7 @@ struct ChangeCodeView: View {
             Section {
                 Button("Save New Code") { Task { if await vault.changeCode(old: old, new: new) { dismiss() } } }
                     .buttonStyle(ImportButtonStyle())
-                    .disabled(vault.busy || !VaultCode.valid(new) || new != confirmation || old.isEmpty)
+                    .disabled(vault.busy || !VaultCode.valid(new) || new != confirmation || (!vault.mayResetCalculatorCode && old.isEmpty))
             } footer: { Text("Your photos and backups stay unchanged.") }
         }.navigationTitle("Change Code")
             .onDisappear { old = ""; new = ""; confirmation = "" }
@@ -43,6 +60,10 @@ struct RecoveryTestView: View {
                     if let backup = backupInput.backup { Task { passed = await vault.verifyBackup(url: backup.url, recovery: secret); secret = "" } }
                 }.disabled(backupInput.backup == nil || secret.isEmpty || vault.busy || backupInput.working)
                 if vault.busy { ProgressView("Authenticating backup…") }
+                if vault.canCancelBackup {
+                    Button("Cancel Backup", role: .cancel) { vault.cancelBackup() }
+                        .disabled(vault.backupActivity?.cancelling == true)
+                }
                 if passed {
                     Label("Recovery test passed", systemImage: "checkmark.shield.fill")
                     Text(vault.status).font(.footnote).fixedSize(horizontal: false, vertical: true)

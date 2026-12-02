@@ -105,3 +105,17 @@ November 12 integration: Check a Backup stays in main Backups; shared-file guida
 ## November 21 reliability refinements
 
 No setting/action moved or removed. Existing cloud connections and recovery copies remain; status is now library-specific. Received Files adds explicit confirmed removal of unreadable received copies (SharedFileInbox UUID folders), leaving originals and vault untouched. Check/Import picker cancellation remains retryable; failed replacements cannot act on old selected archives. Appearance defaults and saved controls unchanged.
+
+## December 1 optional backup calculator code
+
+| Action | Owner and storage | Location and behavior |
+| --- | --- | --- |
+| Use Original Code as Backup | DeviceAccess installation Keychain record, optional `backupCodeEnabled` field | Choice alongside calculator-code setup and below Change Calculator Code in Privacy & Access. Explicit enabled choice allows starter `160160` to unlock. Older records decode with the option disabled. |
+| Replace a forgotten personal code | VaultModel authenticated session and DeviceAccess credential check | Change Calculator Code permits replacement after a successful backup-code unlock. The authority ends on lock or after replacement. Ordinary personal-code sessions still supply their current code. |
+
+## Backup operation feedback (December 2026)
+
+- Backups keeps one short Files destination hint and an estimate; Space Details expands the working-space explanation. LiveContainer destination guidance lives in Backup Help.
+- Backup Activity is scoped to the current backup operation. It reports checked items, archive payload bytes, digest bytes and destination readback, with Cancel Backup while work is active.
+- The model owns backup preparation. Help, Status and Done leave it running; a prepared archive is offered by the visible Backups page on return. Lock cancels the worker and keeps the operation gate held until cleanup ends.
+- Files cancellation never records backup success. A saved provider copy is marked verified only after readback; interrupted readback directs the person to Check a Backup.

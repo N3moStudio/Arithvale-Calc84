@@ -23,6 +23,8 @@ final class VaultModel: ObservableObject {
     @Published var cloudPreferences = CloudPreferences()
     @Published var albumPreferences: [String: AlbumPreference] = [:]
     @Published var unlocked = false
+    @Published private(set) var backupCodeEnabled = false
+    @Published private(set) var mayResetCalculatorCode = false
     @Published var exists = false
     @Published private(set) var busy = false
     private var operationGate = VaultOperationGate()
@@ -47,10 +49,15 @@ final class VaultModel: ObservableObject {
     let engine: VaultEngine
     let cloud = CloudBackupModel()
     let textSearch = LibraryTextSearch()
-    private let deviceAccess = DeviceAccess()
+    private let deviceAccess: DeviceAccess
     private(set) var generation = UUID()
     private var lockTask: Task<Void, Never>?
-    private var pendingBackup: PreparedBackup?
+    @Published private(set) var pendingBackup: PreparedBackup?
+    @Published private(set) var backupActivity: BackupActivity?
+    private var backupPreparation: Task<Void, Never>?
+    private var backupVerification: Task<Void, Never>?
+    private var backupCheck: Task<Bool, Never>?
+    private var manualBackupTask: Task<Void, Never>?
 
     /// Keep ownership through cancellation until the operation has unwound. A
     /// privacy lock hides content immediately, but must not allow overlapping writes.
@@ -64,9 +71,10 @@ final class VaultModel: ObservableObject {
         if operationGate.end(token) { busy = false }
     }
 
-    init(engine: VaultEngine? = nil) {
+    init(engine: VaultEngine? = nil, deviceAccess: DeviceAccess = DeviceAccess()) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         self.engine = engine ?? VaultEngine(root: base.appendingPathComponent("Calc84Library", isDirectory: true))
+        self.deviceAccess = deviceAccess
         Publishers.CombineLatest3($busy, $photoImportReview, $fileImportReview)
             .receive(on: RunLoop.main).sink { [weak self] _ in
                 guard let self else { return }
@@ -103,22 +111,25 @@ final class VaultModel: ObservableObject {
             let id = try await engine.identifier()
             let configured = try await deviceAccess.configured(for: id)
             guard ticket == generation else { return false }
-            // Hidden recovery entry presents the locked recovery form, never decrypted
-            // items. Recovering access still requires the original recovery secret.
-            if !configured || code == VaultCode.starter { return code == VaultCode.starter }
+            if !configured { return code == VaultCode.starter }
+            let allowsBackupCode = try await deviceAccess.backupCodeEnabled(for: id)
+            guard ticket == generation else { return false }
+            if code == VaultCode.starter && !allowsBackupCode { return true }
             guard let credential = try await deviceAccess.unlock(code: code, id: id), ticket == generation else { return false }
             let result = try await engine.unlock(credential: credential)
             guard ticket == generation else { await engine.lock(); return false }
             let preferences = try await engine.cloudPreferences()
             let libraryIdentifier = try await engine.identifier()
             guard ticket == generation else { await engine.lock(); return false }
+            backupCodeEnabled = allowsBackupCode
+            mayResetCalculatorCode = code == VaultCode.starter
             cloudPreferences = preferences; items = result; cloud.setLibrary(libraryIdentifier); unlocked = true; scheduleAutomaticBackup(); return true
         } catch {
             if ticket == generation { message = error.localizedDescription }
             return false
         }
     }
-    func open(password: String, code: String, creating: Bool, backups: [QueuedSetupBackup] = []) {
+    func open(password: String, code: String, creating: Bool, backups: [QueuedSetupBackup] = [], backupCodeEnabled: Bool = false) {
         guard !busy, VaultCode.valid(code) else { message = VaultError.invalidCode.localizedDescription; return }
         let operationToken = beginOperation(); let ticket = generation
         setupTask = Task {
@@ -145,11 +156,13 @@ final class VaultModel: ObservableObject {
                 // Creation/restore commits before enrollment. A failed Keychain save is recoverable with the saved recovery secret.
                 exists = await engine.exists()
                 guard ticket == generation else { await engine.lock(); return }
-                try await deviceAccess.enroll(code: code, credential: engine.credential())
+                try await deviceAccess.enroll(code: code, credential: engine.credential(), backupCodeEnabled: backupCodeEnabled)
                 guard ticket == generation else { await engine.lock(); return }
                 let preferences = try await engine.cloudPreferences()
                 let libraryIdentifier = try await engine.identifier()
                 guard ticket == generation else { await engine.lock(); return }
+                self.backupCodeEnabled = backupCodeEnabled
+                mayResetCalculatorCode = false
                 cloudPreferences = preferences; items = result; cloud.setLibrary(libraryIdentifier); unlocked = true; changed()
             } catch {
                 await engine.lock()
@@ -163,13 +176,37 @@ final class VaultModel: ObservableObject {
         let operationToken = beginOperation(); defer { endOperation(operationToken) }
         let ticket = generation
         do {
-            try await deviceAccess.change(old: old, new: new, id: engine.identifier())
+            let credential = try await engine.credential()
+            guard ticket == generation, unlocked else { return false }
+            if mayResetCalculatorCode {
+                try await deviceAccess.replaceCode(new: new, credential: credential)
+            } else {
+                try await deviceAccess.change(old: old, new: new, id: credential.id)
+            }
             guard ticket == generation else { return false }
+            mayResetCalculatorCode = false
             status = "Calculator code changed. Your recovery key and backups still work."
             return true
         } catch { if ticket == generation { message = error.localizedDescription }; return false }
     }
+    func setBackupCodeEnabled(_ enabled: Bool) async {
+        guard unlocked, !busy, enabled != backupCodeEnabled else { return }
+        let operationToken = beginOperation(); defer { endOperation(operationToken) }
+        let ticket = generation
+        do {
+            let credential = try await engine.credential()
+            guard ticket == generation, unlocked else { return }
+            try await deviceAccess.setBackupCodeEnabled(enabled, credential: credential)
+            guard ticket == generation else { return }
+            backupCodeEnabled = enabled
+        } catch {
+            if ticket == generation { message = error.localizedDescription }
+        }
+    }
     func lock() {
+        backupPreparation?.cancel(); backupVerification?.cancel(); manualBackupTask?.cancel(); backupCheck?.cancel()
+        backupActivity = nil
+        backupCodeEnabled = false; mayResetCalculatorCode = false
         automaticBackupPending = false
         setupTask?.cancel(); importTask?.cancel(); automaticBackupTask?.cancel(); automaticFolderWakeTask?.cancel()
         folderBackupWork?.cancel(); folderBackupWork = nil; fileDeletionTask?.cancel()
@@ -388,6 +425,7 @@ final class VaultModel: ObservableObject {
         importTask = Task {
             var completed = 0
             var originals: [ImportedOriginal] = []
+            var retainedReasons: [PhotoOriginalRetentionReason] = []
             var failures: [PhotosPickerItem] = []
             var errors: [String] = []
             var latestItems = items
@@ -399,7 +437,7 @@ final class VaultModel: ObservableObject {
             let assets = MediaBridge.selectedAssets(selections.compactMap(\.itemIdentifier))
             for (position, selection) in selections.enumerated() {
                 guard ticket == generation, !Task.isCancelled else { failures += selections.dropFirst(position); break }
-                status = "Importing photo or video \(position + 1) of \(selections.count)…"
+                status = "Importing \(position + 1) of \(selections.count)…"
                 do {
                     let media = try await MediaBridge.prepare(selection, asset: selection.itemIdentifier.flatMap { assets[$0] })
                     defer { media.clean() }
@@ -415,8 +453,14 @@ final class VaultModel: ObservableObject {
                     completed += 1
                     guard ticket == generation else { break }
                     if let added = result.first(where: { $0.visible && !knownIDs.contains($0.id) }) {
-                        if let source = media.original { originals.append(ImportedOriginal(vaultID: added.id, source: source)) }
+                        if let source = media.original {
+                            originals.append(ImportedOriginal(vaultID: added.id, source: source))
+                        } else {
+                            retainedReasons.append(media.retentionReason ?? .sourceUnavailable)
+                        }
                         knownIDs.insert(added.id)
+                    } else {
+                        retainedReasons.append(.copyUnavailable)
                     }
                     latestItems = result
                     let now = ProcessInfo.processInfo.systemUptime
@@ -435,6 +479,7 @@ final class VaultModel: ObservableObject {
             failedPhotos = failures; failedImportCount = failures.count
             status = "Imported \(completed) of \(selections.count). Originals remain in Photos."
             photoImportReview = PhotoImportReview(imported: completed, requested: selections.count, originals: originals,
+                retainedReasons: retainedReasons,
                 importError: errors.isEmpty ? nil : errors.prefix(3).joined(separator: "\n"))
             // Show review immediately. Automatic backups wait until it is dismissed.
             if completed > 0 { scheduleAutomaticBackup() }
@@ -447,10 +492,12 @@ final class VaultModel: ObservableObject {
         let operationToken = beginOperation(); let ticket = generation
         defer { endOperation(operationToken) }
         do {
+            status = "Checking imported copies…"
             try await engine.verifyImportedCopies(review.originals.map(\.vaultID))
             guard ticket == generation, unlocked else { return nil }
             let assets = try MediaBridge.originalsForDeletion(review.originals.map(\.source))
             guard ticket == generation, unlocked else { return nil }
+            status = "Confirm deletion in Photos."
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets(assets as NSArray) }
             guard ticket == generation else { return nil }
             photoImportReview = nil
@@ -542,18 +589,19 @@ final class VaultModel: ObservableObject {
             self.scheduleAutomaticBackup()
         }
     }
-    func finishCloudRestore(_ archive: URL, recovery: String, newRecovery: String, code: String) async throws {
+    func finishCloudRestore(_ archive: URL, recovery: String, newRecovery: String, code: String, backupCodeEnabled: Bool = false) async throws {
         guard !exists, VaultCode.valid(code) else { throw VaultError.exists }
         let ticket = generation
         let result = try await engine.initializeFromBackups([.init(url: archive, recovery: recovery)], recovery: newRecovery)
         exists = await engine.exists()
         guard ticket == generation, !Task.isCancelled else { await engine.lock(); throw CancellationError() }
-        do { try await deviceAccess.enroll(code: code, credential: engine.credential()) }
+        do { try await deviceAccess.enroll(code: code, credential: engine.credential(), backupCodeEnabled: backupCodeEnabled) }
         catch { await engine.lock(); throw error }
         guard ticket == generation, !Task.isCancelled else { await engine.lock(); throw CancellationError() }
         let preferences = try await engine.cloudPreferences()
         let libraryIdentifier = try await engine.identifier()
         guard ticket == generation, !Task.isCancelled else { await engine.lock(); throw CancellationError() }
+        self.backupCodeEnabled = backupCodeEnabled; mayResetCalculatorCode = false
         cloudPreferences = preferences; items = result; cloud.setLibrary(libraryIdentifier); unlocked = true; changed()
     }
     func updateMany(_ chosen: [VaultItem], album: String? = nil, deleted: Bool? = nil, permanently: Bool = false) async {
@@ -573,6 +621,66 @@ final class VaultModel: ObservableObject {
             scheduleAutomaticBackup()
         } catch { if ticket == generation { message = error.localizedDescription } }
     }
+    func startBackupForFiles() {
+        guard unlocked, !busy, backupPreparation == nil else { return }
+        backupPreparation = Task {
+            defer { backupPreparation = nil }
+            _ = await prepareBackupForFiles()
+        }
+    }
+
+    func startFolderBackup() {
+        guard unlocked, !busy, manualBackupTask == nil else { return }
+        manualBackupTask = Task {
+            defer { manualBackupTask = nil }
+            await backup()
+        }
+    }
+
+    var canCancelBackup: Bool {
+        backupActivity?.running == true && backupActivity?.cancellable == true && pendingBackup == nil
+    }
+
+    func cancelBackup() {
+        guard canCancelBackup else { return }
+        backupActivity?.cancelling = true
+        backupActivity?.progress = nil
+        backupActivity?.title = "Cancelling…"
+        backupPreparation?.cancel(); backupVerification?.cancel(); manualBackupTask?.cancel(); backupCheck?.cancel()
+        automaticBackupTask?.cancel(); folderBackupWork?.cancel()
+    }
+
+    private func finishBackupActivity(_ token: UUID, title: String, error: String? = nil) {
+        guard backupActivity?.id == token else { return }
+        backupActivity?.title = title
+        backupActivity?.running = false
+        backupActivity?.acceptsProgress = false
+        backupActivity?.error = error
+        status = title
+    }
+
+    private func backupProgressHandler(_ token: UUID, generation ticket: UUID) -> @Sendable (BackupProgress) -> Void {
+        { [weak self] value in
+            Task { @MainActor in
+                guard let self, self.generation == ticket,
+                      self.backupActivity?.id == token, self.backupActivity?.running == true,
+                      self.backupActivity?.acceptsProgress == true, self.backupActivity?.cancelling == false else { return }
+                if let previous = self.backupActivity?.progress {
+                    guard value.stage.rawValue > previous.stage.rawValue ||
+                        (value.stage == previous.stage && value.completed >= previous.completed) else { return }
+                }
+                self.backupActivity?.progress = value
+                switch value.stage {
+                case .checkingItems: self.backupActivity?.title = "Checking items"
+                case .preparingArchive: self.backupActivity?.title = "Preparing backup"
+                case .writingArchive: self.backupActivity?.title = "Creating backup"
+                case .checkingArchive: self.backupActivity?.title = "Checking backup"
+                case .checkingSavedCopy: self.backupActivity?.title = "Checking saved copy"
+                }
+            }
+        }
+    }
+
     func backup(automatic: Bool = false) async {
         guard unlocked, !busy else { return }
         let operationToken = beginOperation(); progress = 0; let ticket = generation
@@ -594,32 +702,31 @@ final class VaultModel: ObservableObject {
             }
             let source = try TemporaryFiles.fresh(extension: "c84backup")
             defer { try? FileManager.default.removeItem(at: source) }
-            status = "Checking and preparing encrypted backup…"
+            backupActivity = BackupActivity(id: operationToken, title: "Checking items", cancellable: true)
             try StoragePreflight.require(bytes: items.reduce(Int64(0)) { $0 + Int64($1.byteCount) } * 2)
-            try await engine.export(to: source)
+            try await engine.export(to: source, progress: backupProgressHandler(operationToken, generation: ticket))
             try Task.checkCancellation()
             guard ticket == generation, unlocked else { return }
-            status = "Saving encrypted copy…"
+            backupActivity?.title = "Saving encrypted copy"
+            backupActivity?.progress = nil; backupActivity?.acceptsProgress = false
             let work = Task.detached(priority: .utility) { try BackupFolder.save(source, library: libraryID, automatic: automatic) }
             folderBackupWork = work
-            // Detached file coordination must receive cancellation on privacy lock or
-            // backgrounding; otherwise cleanup could outlive the operation that owns it.
             let saved = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            try Task.checkCancellation()
             guard ticket == generation else { return }
             recordBackup(saved.url, digest: saved.digest.map { String(format: "%02x", $0) }.joined(), libraryID: libraryID)
-            status = saved.cleanupDeferred
+            let title = saved.cleanupDeferred
                 ? "Backup saved and checked. Some older automatic copies were kept because cleanup could not finish."
                 : "Backup saved and checked. Check Files for cloud upload status."
-            message = saved.cleanupDeferred
-                ? "Older copies will be checked again after the next automatic backup. Check Files for cloud upload status." : nil
+            finishBackupActivity(operationToken, title: title, error: saved.cleanupDeferred
+                ? "Older copies will be checked again after the next automatic backup." : nil)
         } catch { if ticket == generation {
-            if Task.isCancelled { status = "Backup paused. Changes still need a backup."; return }
-            message = "Couldn’t save to the connected folder. Use Save Backup to Files, or reconnect the folder.\n\n" + error.localizedDescription
-            status = "Backup not completed. Your local library is unchanged."
+            if Task.isCancelled { finishBackupActivity(operationToken, title: "Backup cancelled. Changes still need a backup."); return }
+            finishBackupActivity(operationToken, title: "Backup not completed. Your local library is unchanged.",
+                error: "Couldn't save to the connected folder. Use Create Backup, or reconnect the folder.\n\n" + error.localizedDescription)
             if automatic { wakeAutomaticFolderBackup(after: 60 * 60) }
         } }
     }
-
     private var readyForAutomaticFolderWork: Bool {
         unlocked && allowsOptionalWork && UserDefaults.standard.bool(forKey: "automaticFolderBackup") && BackupFolder.configured
     }
@@ -637,45 +744,53 @@ final class VaultModel: ObservableObject {
         guard unlocked, !busy else { return }
         let access = url.startAccessingSecurityScopedResource()
         let ticket = generation
-        let operationToken = beginOperation(); progress = 0; status = "Checking folder access…"
+        let operationToken = beginOperation()
+        backupActivity = BackupActivity(id: operationToken, title: "Checking folder access")
         Task {
             defer { if access { url.stopAccessingSecurityScopedResource() }; endOperation(operationToken) }
             do {
                 try await Task.detached(priority: .utility) { try BackupFolder.remember(url) }.value
-                if ticket == generation { status = "Folder connected. Tap Back Up to Connected Folder to save your library." }
+                if ticket == generation { finishBackupActivity(operationToken, title: "Folder connected. Tap Back Up to Connected Folder to save your library.") }
             } catch { if ticket == generation {
-                message = "Couldn’t connect this folder. You can still use Save Backup to Files.\n\n" + error.localizedDescription
-                status = "Folder connection failed. Your files are unchanged."
+                finishBackupActivity(operationToken, title: "Folder connection failed. Your files are unchanged.",
+                    error: "Couldn't connect this folder. You can still use Create Backup.\n\n" + error.localizedDescription)
             } }
         }
     }
-
     /// Hold the operation open until the Files picker returns. No changes may race
     /// this snapshot, and dismissing the picker must not set a false 'backed up' state.
     func prepareBackupForFiles() async -> PreparedBackup? {
         guard unlocked, !busy else { return nil }
         let operationToken = beginOperation(); progress = 0; let ticket = generation
+        backupActivity = BackupActivity(id: operationToken, title: "Checking items", cancellable: true)
+        let report = backupProgressHandler(operationToken, generation: ticket)
         var source: URL?
         do {
             _ = try TemporaryFiles.fresh(extension: "c84backup")
             let url = TemporaryFiles.directory.appendingPathComponent(BackupFolder.filename())
-            source = url; status = "Preparing encrypted backup…"
+            source = url
             try StoragePreflight.require(bytes: items.reduce(Int64(0)) { $0 + Int64($1.byteCount) } * 2)
-            try await engine.export(to: url)
+            try await engine.export(to: url, progress: report)
             try Task.checkCancellation()
-            let digest = try await Task.detached(priority: .utility) { try BackupCopy.digest(url) }.value
+            let work = Task.detached(priority: .utility) {
+                try BackupCopy.digest(url) { completed, total in
+                    report(.init(stage: .checkingArchive, completed: completed, total: total))
+                }
+            }
+            let digest = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
             try Task.checkCancellation()
             guard ticket == generation, unlocked else { throw VaultError.locked }
             let request = PreparedBackup(url: url, digest: digest, generation: ticket, operationToken: operationToken)
+            backupActivity?.title = "Ready to save. Return to Backups to choose a destination."
+            backupActivity?.progress = nil; backupActivity?.running = false; backupActivity?.acceptsProgress = false
             pendingBackup = request
-            status = "Choose where to save, then tap Export or Save in Files."
             return request
         } catch {
             if let source { try? FileManager.default.removeItem(at: source) }
             endOperation(operationToken)
             if ticket == generation {
-                if !Task.isCancelled { message = error.localizedDescription }
-                status = Task.isCancelled ? "Backup preparation cancelled." : "Backup not completed."
+                finishBackupActivity(operationToken, title: Task.isCancelled ? "Backup preparation cancelled." : "Backup not completed.",
+                    error: Task.isCancelled ? nil : error.localizedDescription)
             }
             return nil
         }
@@ -685,32 +800,43 @@ final class VaultModel: ObservableObject {
         guard pendingBackup?.id == request.id else { return }
         pendingBackup = nil
         let access = destination?.startAccessingSecurityScopedResource() ?? false
-        Task {
+        backupVerification = Task {
             defer {
+                backupVerification = nil
                 if access { destination?.stopAccessingSecurityScopedResource() }
                 try? FileManager.default.removeItem(at: request.url)
                 endOperation(request.operationToken)
             }
             guard request.generation == generation, unlocked else { return }
-            guard let destination else { status = "Save cancelled. No new backup was confirmed."; return }
-            status = "Checking the saved copy…"
+            guard let destination else {
+                finishBackupActivity(request.operationToken, title: "Save cancelled. No new backup was confirmed.")
+                return
+            }
+            backupActivity = BackupActivity(id: request.operationToken, title: "Checking saved copy", cancellable: true)
+            let report = backupProgressHandler(request.operationToken, generation: request.generation)
             do {
-                try await Task.detached(priority: .utility) {
-                    try BackupFolder.verifyExport(destination, expected: request.digest)
-                }.value
+                let work = Task.detached(priority: .utility) {
+                    try BackupFolder.verifyExport(destination, expected: request.digest) { completed, total in
+                        report(.init(stage: .checkingSavedCopy, completed: completed, total: total))
+                    }
+                }
+                try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+                try Task.checkCancellation()
                 guard request.generation == generation else { return }
                 let libraryID = try await engine.identifier()
+                try Task.checkCancellation()
                 guard request.generation == generation else { return }
                 recordBackup(destination, digest: request.digest.map { String(format: "%02x", $0) }.joined(), libraryID: libraryID)
-                status = "Backup saved and checked. Keep its recovery key separately."
+                finishBackupActivity(request.operationToken, title: "Backup saved and checked. Keep its recovery key separately.")
             } catch { if request.generation == generation {
-                // A provider's save callback is not proof that our read-back succeeded.
-                // Never discard the user's exported copy or mark the library safe here.
-                status = "Files reported a save, but this copy still needs checking."
-                message = "Choose Test a Backup and select \(destination.lastPathComponent). Keep this app and your originals until the test passes.\n\n" + error.localizedDescription
+                // A provider callback does not prove read-back succeeded. Preserve its copy.
+                finishBackupActivity(request.operationToken, title: "Files reported a save, but this copy still needs checking.",
+                    error: "Open Check a Backup and select \(destination.lastPathComponent) to confirm the file."
+                        + (Task.isCancelled ? " Verification was cancelled." : "\n\n" + error.localizedDescription))
             } }
         }
     }
+
     func recordRecoveryTest(source: String, snapshot: String, library: String) {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastRecoveryTest")
         UserDefaults.standard.set(source + " · " + snapshot + " · Library " + library, forKey: "lastRecoveryTestIdentity")
@@ -722,8 +848,17 @@ final class VaultModel: ObservableObject {
         RecoveryEvidenceStore.save(Array(records.suffix(40)))
     }
     func verifyBackup(url: URL, recovery: String) async -> Bool {
+        guard unlocked, !busy, backupCheck == nil else { return false }
+        let work = Task { await performBackupCheck(url: url, recovery: recovery) }
+        backupCheck = work
+        defer { backupCheck = nil }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    }
+
+    private func performBackupCheck(url: URL, recovery: String) async -> Bool {
         guard unlocked, !busy else { return false }
         let operationToken = beginOperation(); let ticket = generation
+        backupActivity = BackupActivity(id: operationToken, title: "Checking backup", cancellable: true)
         defer { endOperation(operationToken) }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -731,17 +866,27 @@ final class VaultModel: ObservableObject {
             let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
             try StoragePreflight.require(bytes: bytes * 2)
             let verification = try await engine.verifyBackupDetails(from: url, password: recovery)
+            try Task.checkCancellation()
             let count = verification.itemCount
             guard ticket == generation else { return false }
-            let digest = try await Task.detached(priority: .utility) { try CloudBackup.hash(url) }.value
+            let work = Task.detached(priority: .utility) { try CloudBackup.hash(url) }
+            let digest = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            try Task.checkCancellation()
             guard ticket == generation else { return false }
             recordRecoveryTest(source: "Files", snapshot: url.lastPathComponent + " · SHA-256 " + digest, library: "Contained in the tested archive")
             recordRecoveryEvidence(source: "Files", snapshotID: digest, items: count)
             status = verification.metadataRecovered
                 ? "\(count) items verified using the spare recovery catalog. Create a fresh backup to replace this damaged copy."
                 : "\(count) items verified. Your current library is unchanged."
+            finishBackupActivity(operationToken, title: status)
             return true
-        } catch { if ticket == generation { message = error.localizedDescription }; return false }
+        } catch {
+            if ticket == generation {
+                message = error.localizedDescription
+                finishBackupActivity(operationToken, title: "Backup check not completed.", error: message)
+            }
+            return false
+        }
     }
 }
 #endif

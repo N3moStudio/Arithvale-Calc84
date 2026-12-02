@@ -60,7 +60,9 @@ public actor VaultEngine {
         try repository.remove(id: id)
         return repository.items
     }
-    public func export(to: URL) throws { try repository.exportBackup(to: to) }
+    public func export(to: URL, progress: @Sendable (BackupProgress) -> Void = { _ in }) throws {
+        try repository.exportBackup(to: to, progress: progress)
+    }
     public func cloudPreferences() throws -> CloudPreferences { try repository.cloudPreferences() }
     public func setCloudPolicy(_ policy: CloudBackupPolicy, provider: CloudProvider) throws {
         try repository.setCloudPolicy(policy, provider: provider)

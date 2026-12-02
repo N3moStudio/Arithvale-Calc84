@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import CalcCore
 
 enum CalcTheme {
@@ -12,6 +13,8 @@ private struct CalculationRecord: Identifiable {
     let id = UUID()
     let expression: String
     let result: String
+    let degrees: Bool
+    let scientific: Bool
 }
 
 struct CalculatorView: View {
@@ -21,9 +24,11 @@ struct CalculatorView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .largeTitle) private var displaySize: CGFloat = 52
     @AppStorage("calculatorGlassTint") private var glassTintValue = GlassTint.plum.rawValue
     @Environment(\.arithenTheme) private var theme
     @State private var expression = ""
+    @State private var entrySelection: NSRange?
     @State private var result = "0"
     @State private var degrees = true
     @State private var scientific = false
@@ -38,6 +43,16 @@ struct CalculatorView: View {
     @State private var history: [CalculationRecord] = []
     private var ink: Color { ArithenPalette.color(.text, theme: theme) }
     private var glassTint: GlassTint { GlassTint(rawValue: glassTintValue) ?? .plum }
+    private var displayValue: String { calculationError ?? (didEvaluate || expression.isEmpty ? result : expression) }
+    private var isEditingEntry: Bool { !didEvaluate && calculationError == nil && !expression.isEmpty }
+    private var selection: NSRange {
+        let length = expression.utf16.count
+        if let entrySelection, (0...length).contains(entrySelection.location),
+           (0...(length - entrySelection.location)).contains(entrySelection.length) {
+            return entrySelection
+        }
+        return NSRange(location: length, length: 0)
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -46,9 +61,7 @@ struct CalculatorView: View {
             let panel = ArithenGlassGroup {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        Button("History", systemImage: "clock.arrow.circlepath") { showingHistory = true }
-                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                            .modifier(ArithenGlass(tint: glassTint, shape: Circle()))
+                        toolbarButton("History", symbol: "clock.arrow.circlepath") { showingHistory = true }
                         Spacer(minLength: 2)
                         if !textSize.isAccessibilitySize { calculatorTitle }
                         Spacer(minLength: 2)
@@ -58,20 +71,11 @@ struct CalculatorView: View {
                         } label: {
                             Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44).modifier(ArithenGlass(tint: glassTint, shape: Circle()))
                         }.accessibilityLabel("Calculator mode")
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                            .modifier(ArithenGlass(tint: glassTint, shape: Circle()))
+                        toolbarButton("Settings", symbol: "gearshape") { showingSettings = true }
                     }.font(.system(size: 22)).padding(.top, 6)
                     if textSize.isAccessibilitySize { calculatorTitle.padding(.top, 8) }
                     Spacer(minLength: 32)
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Text(expression.isEmpty ? " " : expression).font(.title3).foregroundStyle(ink.opacity(0.52))
-                            .lineLimit(2).minimumScaleFactor(0.65)
-                        Text(calculationError ?? (didEvaluate || expression.isEmpty ? result : expression))
-                            .font(.system(size: 52, weight: .regular, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.3)
-                    }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 6).padding(.bottom, 16)
-                        .accessibilityElement(children: .combine).accessibilityLabel("Calculator display")
-                        .accessibilityValue(calculationError ?? (didEvaluate || expression.isEmpty ? result : expression))
+                    calculatorDisplay(width: availableWidth - 12)
                     if scientific {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
                             ForEach(["sin", "cos", "tan", "sqrt", "ln", "log", "π", "^", "(", ")", "e", degrees ? "DEG" : "RAD"], id: \.self) { key in
@@ -89,7 +93,7 @@ struct CalculatorView: View {
                         HStack(spacing: 7) {
                             HStack(spacing: 0) {
                                 Button { press("⌫") } label: { Image(systemName: "delete.left").font(.system(size: min(27, side * 0.34))).frame(width: side, height: side) }
-                                    .accessibilityLabel("Delete last character")
+                                    .accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
                                 Button { press("AC") } label: {
                                     Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
                                         .frame(width: side + 7, height: side)
@@ -132,12 +136,23 @@ struct CalculatorView: View {
                     ThemedList {
                         if history.isEmpty { Text("Your calculations appear here.").foregroundStyle(ArithenPalette.color(.muted, theme: theme)) }
                         ForEach(history) { item in
-                            Button { expression = item.result; result = item.result; didEvaluate = true; directCodeEntry = false; calculationError = nil; showingHistory = false } label: {
+                            Button {
+                                expression = item.result; result = item.result; didEvaluate = true
+                                entrySelection = nil; directCodeEntry = false; calculationError = nil; showingHistory = false
+                            } label: {
                                 VStack(alignment: .trailing, spacing: 6) {
                                     Text(item.expression).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
                                     Text(item.result).font(.title2).foregroundStyle(ArithenPalette.color(.text, theme: theme))
-                                }.frame(maxWidth: .infinity, alignment: .trailing)
+                                }.multilineTextAlignment(.trailing)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                             }
+                            .contextMenu {
+                                Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
+                                Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
+                            }
+                            .accessibilityAction(named: Text("Edit Expression")) { editHistoryExpression(item) }
+                            .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
                         }
                     }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -156,8 +171,110 @@ struct CalculatorView: View {
                 if phase == .background {
                     vault.lock(); access = false; showingHistory = false; showingSettings = false
                     expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true; calculationError = nil; history = []
+                    entrySelection = nil
                 }
             }
+    }
+
+    private func editHistoryExpression(_ item: CalculationRecord) {
+        expression = item.expression
+        result = item.result
+        degrees = item.degrees
+        scientific = item.scientific
+        didEvaluate = false
+        directCodeEntry = false
+        calculationError = nil
+        entrySelection = NSRange(location: expression.utf16.count, length: 0)
+        showingHistory = false
+    }
+
+    private func copyHistoryResult(_ value: String) {
+        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]], options: [.localOnly: true])
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Result copied"))
+    }
+
+    private func calculatorDisplay(width: CGFloat) -> some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            Text((didEvaluate || calculationError != nil) && expression != displayValue ? expression : " ")
+                .font(.title3).foregroundStyle(ink.opacity(0.52))
+                .lineLimit(2)
+            primaryDisplay(width: width)
+        }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 6).padding(.bottom, 16)
+    }
+
+    private func primaryDisplay(width: CGFloat) -> some View {
+        Group {
+            if let calculationError {
+                Text(calculationError).font(.title).multilineTextAlignment(.trailing)
+            } else if isEditingEntry {
+                let largeFont = entryFont(size: displaySize)
+                let largeWidth = (expression as NSString).size(withAttributes: [.font: largeFont]).width
+                let font = largeWidth + 2 <= width ? largeFont : entryFont(size: displaySize * 34 / 52)
+                CalculatorEntryView(expression: expression, width: width, font: font, ink: UIColor(ink), range: selection,
+                                    selection: $entrySelection)
+                    .frame(width: width, height: ceil(font.lineHeight) + 2)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    Text(displayValue).font(.system(size: displaySize, design: .rounded)).fixedSize()
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 0) {
+                                Text(displayValue).font(.system(size: displaySize * 34 / 52, design: .rounded)).fixedSize()
+                                Color.clear.frame(width: 1).id("resultEnd")
+                            }
+                        }.defaultScrollAnchor(.trailing)
+                            .onChange(of: displayValue) { _, _ in reader.scrollTo("resultEnd", anchor: .trailing) }
+                    }.fixedSize(horizontal: false, vertical: true)
+                }.monospacedDigit()
+            }
+        }.accessibilityElement(children: .ignore)
+            .accessibilityLabel("Calculator display")
+            .accessibilityValue(displayValue)
+            .accessibilityActions {
+                if isEditingEntry {
+                    Button("Move caret left") { moveCaret(forward: false) }
+                    Button("Move caret right") { moveCaret(forward: true) }
+                }
+            }
+    }
+
+    private func entryFont(size: CGFloat) -> UIFont {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
+        return UIFont(descriptor: font.fontDescriptor.withDesign(.rounded) ?? font.fontDescriptor, size: size)
+    }
+
+    private func moveCaret(forward: Bool) {
+        let text = expression as NSString
+        let range = selection
+        let edge = forward ? NSMaxRange(range) : range.location
+        let offset: Int
+        if range.length > 0 || (forward ? edge == text.length : edge == 0) {
+            offset = edge
+        } else {
+            let character = text.rangeOfComposedCharacterSequence(at: forward ? edge : edge - 1)
+            offset = forward ? NSMaxRange(character) : character.location
+        }
+        entrySelection = NSRange(location: offset, length: 0)
+        if offset == 0 {
+            UIAccessibility.post(notification: .announcement, argument: "Start of expression")
+        } else {
+            let previous = text.rangeOfComposedCharacterSequence(at: offset - 1)
+            UIAccessibility.post(notification: .announcement, argument: "After \(text.substring(with: previous)), position \(offset) of \(text.length)")
+        }
+    }
+
+    private func replaceEntry(_ range: NSRange, with replacement: String) {
+        expression = (expression as NSString).replacingCharacters(in: range, with: replacement)
+        if entrySelection != nil {
+            entrySelection = expression.isEmpty ? nil : NSRange(location: range.location + replacement.utf16.count, length: 0)
+        }
+    }
+
+    private func toolbarButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel(title)
+            .modifier(ArithenGlass(tint: glassTint, shape: Circle()))
     }
     private var calculatorTitle: some View {
         Text(AppBrand.name).font(.subheadline.weight(.semibold))
@@ -192,6 +309,7 @@ struct CalculatorView: View {
             if await vault.enter(code: code) {
                 guard expression == code, directCodeEntry, !didEvaluate, scenePhase == .active else { vault.lock(); return }
                 expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true; calculationError = nil
+                entrySelection = nil
                 // Authentication stays unchanged; only the successful reveal skips the modal slide.
                 var reveal = Transaction(animation: nil)
                 reveal.disablesAnimations = true
@@ -202,25 +320,36 @@ struct CalculatorView: View {
     private func press(_ value: String) {
         calculationError = nil
         switch value {
-        case "AC": expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true
+        case "AC":
+            expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true; entrySelection = nil
         case "C":
             expression = Calculator.clearEntry(expression)
-            result = "0"; didEvaluate = false
+            result = "0"; didEvaluate = false; entrySelection = nil
             if expression.isEmpty { directCodeEntry = true }
         case "⌫":
-            if !expression.isEmpty { expression.removeLast() }
+            let range = selection
+            if range.length > 0 {
+                replaceEntry(range, with: "")
+            } else if range.location > 0 {
+                let previous = (expression as NSString).rangeOfComposedCharacterSequence(at: range.location - 1)
+                replaceEntry(previous, with: "")
+            }
             didEvaluate = false
-            if expression.isEmpty { directCodeEntry = true }
+            if expression.isEmpty {
+                result = "0"
+                directCodeEntry = true
+            }
         case "2nd": scientific.toggle()
         case "=":
             directCodeEntry = false
             do {
                 result = Calculator.display(try Calculator.evaluate(expression, degrees: degrees))
                 if !VaultCode.isDirectEntry(expression, evaluated: false) {
-                    history.insert(CalculationRecord(expression: expression, result: result), at: 0)
+                    let record = CalculationRecord(expression: expression, result: result, degrees: degrees, scientific: scientific)
+                    history.insert(record, at: 0)
                     history = Array(history.prefix(30))
                 }
-                didEvaluate = true
+                didEvaluate = true; entrySelection = nil
             }
             catch {
                 calculationError = error.localizedDescription; didEvaluate = false
@@ -229,7 +358,7 @@ struct CalculatorView: View {
         case "+/−":
             guard !expression.isEmpty, expression.count < 252 else { return }
             directCodeEntry = false
-            expression = Calculator.toggleSign(didEvaluate ? result : expression); didEvaluate = false
+            expression = Calculator.toggleSign(didEvaluate ? result : expression); didEvaluate = false; entrySelection = nil
         default:
             guard expression.count < 248 else { return }
             if didEvaluate {
@@ -239,7 +368,8 @@ struct CalculatorView: View {
                 didEvaluate = false
             }
             directCodeEntry = directCodeEntry && value.count == 1 && "0123456789".contains(value)
-            expression += ["sin", "cos", "tan", "sqrt", "ln", "log"].contains(value) ? value + "(" : value
+            let token = ["sin", "cos", "tan", "sqrt", "ln", "log"].contains(value) ? value + "(" : value
+            replaceEntry(selection, with: token)
         }
     }
 
@@ -247,6 +377,115 @@ struct CalculatorView: View {
         ["2nd": "Scientific functions", "⌫": "Delete last character", "AC": "Clear all", "C": "Clear current entry", "+/−": "Change sign",
          "÷": "Divide", "×": "Multiply", "−": "Subtract", "+": "Add", "=": "Equals",
          "^": "Power", "sqrt": "Square root", "π": "Pi", "%": "Percent" ][key] ?? key
+    }
+}
+
+private struct CalculatorEntryView: UIViewRepresentable {
+    let expression: String
+    let width: CGFloat
+    let font: UIFont
+    let ink: UIColor
+    let range: NSRange
+    @Binding var selection: NSRange?
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    func makeUIView(context: Context) -> EntryTextView {
+        let view = EntryTextView(usingTextLayoutManager: false)
+        view.delegate = context.coordinator
+        let caretTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.placeCaret(_:)))
+        caretTap.cancelsTouchesInView = false
+        caretTap.delegate = context.coordinator
+        view.addGestureRecognizer(caretTap)
+        view.inputView = UIView(frame: .zero)
+        if let drop = view.textDropInteraction { view.removeInteraction(drop) }
+        view.textDragInteraction?.isEnabled = false
+        view.backgroundColor = .clear
+        view.textAlignment = .right
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainer.widthTracksTextView = false
+        view.contentInsetAdjustmentBehavior = .never
+        view.showsVerticalScrollIndicator = false
+        view.isDirectionalLockEnabled = true
+        return view
+    }
+
+    func updateUIView(_ view: EntryTextView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.selection = $selection
+        coordinator.isUpdating = true
+        defer { coordinator.isUpdating = false }
+
+        let fontChanged = view.font != font
+        if fontChanged { view.font = font }
+        if view.textColor != ink {
+            view.textColor = ink
+            view.tintColor = ink
+        }
+        let textWidth = (expression as NSString).size(withAttributes: [.font: font]).width
+        let containerSize = CGSize(width: max(width, ceil(textWidth) + 2), height: .greatestFiniteMagnitude)
+        let sizeChanged = view.textContainer.size != containerSize
+        if sizeChanged { view.textContainer.size = containerSize }
+
+        let textChanged = view.text != expression
+        if textChanged { view.text = expression }
+        let selectionChanged = view.selectedRange != range
+        if selectionChanged { view.selectedRange = range }
+        if selection != nil, !view.isFirstResponder {
+            view.becomeFirstResponder()
+            view.selectedRange = range
+        }
+        if textChanged || selectionChanged || sizeChanged || fontChanged {
+            view.layoutManager.ensureLayout(for: view.textContainer)
+            view.scrollRangeToVisible(range)
+        }
+    }
+
+    final class EntryTextView: UITextView {
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            (action == #selector(select(_:)) || action == #selector(selectAll(_:))) &&
+                super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        var selection: Binding<NSRange?>
+        var isUpdating = false
+
+        init(selection: Binding<NSRange?>) { self.selection = selection }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+
+        @objc func placeCaret(_ tap: UITapGestureRecognizer) {
+            guard let view = tap.view as? UITextView,
+                  let position = view.closestPosition(to: tap.location(in: view)) else { return }
+            let range = NSRange(location: view.offset(from: view.beginningOfDocument, to: position), length: 0)
+            let original = view.text
+            // Apply after UIKit's word-level first-tap placement. Double-tap and long-press
+            // selection still use the native text interactions.
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, view.window != nil, view.text == original,
+                      view.selectedRange.length == 0 else { return }
+                view.becomeFirstResponder()
+                view.selectedRange = range
+                self.selection.wrappedValue = range
+                view.scrollRangeToVisible(range)
+            }
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isUpdating, textView.isFirstResponder else { return }
+            let range = textView.selectedRange
+            guard Range(range, in: textView.text) != nil else { return }
+            selection.wrappedValue = range
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            // All mutations go through the calculator keypad and its direct-entry checks.
+            false
+        }
     }
 }
 

@@ -35,6 +35,10 @@ struct PrivacyAccessView: View {
         ThemedList {
             Section {
                 NavigationLink { ChangeCodeView() } label: { SettingsRow("Change Calculator Code", symbol: "lock.rotation") }
+                BackupCodeToggle(enabled: Binding(get: { vault.backupCodeEnabled }, set: { enabled in
+                    Task { await vault.setBackupCodeEnabled(enabled) }
+                })).disabled(vault.busy)
+                NavigationLink { RecoveryKeyHelpView() } label: { SettingsRow("Forgot Your Calculator Code?", symbol: "key") }
                 NavigationLink { PrivateSearchSettings(search: vault.textSearch) } label: { SettingsRow("Photo Indexing", symbol: "text.viewfinder") }
             }
             Section("Private storage") {
@@ -46,8 +50,20 @@ struct PrivacyAccessView: View {
     }
 }
 struct RecoveryKeyHelpView: View {
+    @EnvironmentObject private var vault: VaultModel
     var body: some View {
         ThemedList {
+            Section("Recover access on this installation") {
+                Text("Return to the calculator and clear the entry. Type \(VaultCode.starter), then hold Equals for half a second. With VoiceOver, use the Equals button’s Hold Equals action.")
+                if vault.backupCodeEnabled {
+                    Text("Your original code is enabled as a backup. It opens the library, where Change Calculator Code lets you set a new personal code.")
+                } else {
+                    Text("Enter this library’s recovery key or its original password. Choose and confirm a new calculator code, then tap Recover Access.")
+                }
+            }
+            Section("Restore after reinstalling") {
+                Text("To restore your library after reinstalling, you need an encrypted backup and the recovery key or original password for that backup.")
+            }
             Section("Keep your key") {
                 Text("Use the recovery key saved during this library’s setup. Starting a new library from a backup in version 0.7.0 or later gives it a new key. Earlier restored libraries keep their original key. Updates do not change existing keys.")
                 Text("The app does not keep a viewable copy of your recovery key. The old key for a source backup cannot open a newer library created with a different key.")
@@ -71,16 +87,12 @@ struct BackupSettingsView: View {
     @State private var sheet: BackupSheet?
     @State private var activeExport: PreparedBackup?
     @State private var picked: BackupSelection?
-    @State private var preparation: Task<Void, Never>?
+    @State private var visible = false
     var body: some View {
         ThemedList {
             Section {
                 Button {
-                    preparation = Task {
-                        if let request = await vault.prepareBackupForFiles() {
-                            activeExport = request; sheet = .save(request)
-                        }
-                    }
+                    vault.startBackupForFiles()
                 } label: { SettingsRow("Create Backup", symbol: "square.and.arrow.down", detail: "Save an encrypted copy to Files") }
                 .disabled(vault.busy)
                 NavigationLink { BackupImportView() } label: { SettingsRow("Import Backup", symbol: "externaldrive.badge.plus", detail: "Add items to this library") }
@@ -89,7 +101,7 @@ struct BackupSettingsView: View {
                     .disabled(vault.busy)
             } footer: {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Choose a location outside \(AppBrand.name) / LiveContainer. No folder connection is required for this save.")
+                    Text("Save to a separate folder in Files.")
                     StorageEstimateView(bytes: vault.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, copies: 2)
                 }
             }
@@ -110,7 +122,9 @@ struct BackupSettingsView: View {
             }
         }
         .navigationTitle("Backups").navigationBarTitleDisplayMode(.inline)
-        .onDisappear { if activeExport == nil { preparation?.cancel() } }
+        .onAppear { visible = true; presentReadyBackup() }
+        .onDisappear { visible = false }
+        .onChange(of: vault.pendingBackup?.id) { _, _ in presentReadyBackup() }
         .sheet(item: $sheet, onDismiss: {
             if let activeExport { vault.finishBackupExport(activeExport, destination: picked?.url) }
             activeExport = nil; picked = nil
@@ -124,6 +138,12 @@ struct BackupSettingsView: View {
                 }
             }
         }
+    }
+
+    private func presentReadyBackup() {
+        guard visible, vault.unlocked, sheet == nil, activeExport == nil,
+              let request = vault.pendingBackup else { return }
+        activeExport = request; sheet = .save(request)
     }
 }
 #endif

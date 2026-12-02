@@ -25,6 +25,7 @@ struct PreparedMedia {
     let companion: URL?
     let thumbnail: Data?
     let original: PhotoOriginal?
+    let retentionReason: PhotoOriginalRetentionReason?
     func clean() {
         try? FileManager.default.removeItem(at: url)
         if let companion { try? FileManager.default.removeItem(at: companion) }
@@ -50,7 +51,11 @@ enum MediaBridge {
             let completeOriginal = resources.filter { $0.type == wanted }.count == 1
                 && resources.allSatisfy { $0.type == wanted || ($0.type == .pairedVideo && asset.mediaSubtypes.contains(.photoLive)) }
                 && resources.filter { $0.type == .pairedVideo }.count == (asset.mediaSubtypes.contains(.photoLive) ? 1 : 0)
-            let original = completeOriginal && asset.canPerform(.delete)
+            let retentionReason: PhotoOriginalRetentionReason?
+            if !completeOriginal { retentionReason = .additionalResources }
+            else if !asset.canPerform(.delete) { retentionReason = .removalUnavailable }
+            else { retentionReason = nil }
+            let original = retentionReason == nil
                 ? PhotoOriginal(identifier: asset.localIdentifier, modified: asset.modificationDate) : nil
             guard let main = resources.first(where: { $0.type == wanted }) else { throw VaultError.missing }
             let url = try await extract(main)
@@ -65,7 +70,8 @@ enum MediaBridge {
                 let details = MediaDetails(captured: asset.creationDate, duration: asset.mediaType == .video ? asset.duration : nil,
                     latitude: asset.location?.coordinate.latitude, longitude: asset.location?.coordinate.longitude)
                 return PreparedMedia(url: url, name: main.originalFilename, type: main.uniformTypeIdentifier,
-                    details: details, companion: companion, thumbnail: await thumbnail(url, type: main.uniformTypeIdentifier), original: original)
+                    details: details, companion: companion, thumbnail: await thumbnail(url, type: main.uniformTypeIdentifier),
+                    original: original, retentionReason: retentionReason)
             } catch {
                 try? FileManager.default.removeItem(at: url)
                 if let companion { try? FileManager.default.removeItem(at: companion) }
@@ -80,7 +86,7 @@ enum MediaBridge {
         let type = UTType(filenameExtension: media.url.pathExtension)?.identifier
             ?? selection.supportedContentTypes.first?.identifier ?? UTType.data.identifier
         return PreparedMedia(url: media.url, name: media.name, type: type, details: await metadata(media.url, type: type),
-            companion: nil, thumbnail: await thumbnail(media.url, type: type), original: nil)
+            companion: nil, thumbnail: await thumbnail(media.url, type: type), original: nil, retentionReason: .sourceUnavailable)
     }
     /// Exact library identifiers only. Never match sources by name, date, or thumbnail.
     static func originalsForDeletion(_ originals: [PhotoOriginal]) throws -> [PHAsset] {
