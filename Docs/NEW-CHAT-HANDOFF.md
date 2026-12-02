@@ -2,6 +2,16 @@
 
 **Start in the working copy** at `C:/Users/naith/OneDrive/Documents/ChatGPT/iOS Apps/Arithvale-Calc84`. Arithvale is the repo name. **Arithen** is the app on the phone, bundle `studio.n3mo.calc84`. It opens as a functioning calculator. Entering the private code and holding Equals leads to an encrypted, local library for photos, videos and ordinary files. Users can organize and preview items, export ordinary copies, and create, check or recover encrypted backups.
 
+## December 2 continuation
+
+Start with [PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current checkpoint, recovered requests and exact test evidence. The original checkout mentioned above was preserved; continuation uses the isolated `codex/recovered-requests-2026-12-01` checkout and remote `codex/screenshot-fixes-2026-12-01` branch. Do not reset the original working changes or claim the complete old conversation was recovered.
+
+Verified source is `0c7d17eaaeae3f5c512262c3853a82ee699f7866`: direct Largest Items replaces the Storage/duplicate UI, Check/Import no longer offers Choose Backup Folder, and prepared backups can be cancelled before choosing a destination. Late callbacks from older exports are rejected. The first native attempt found a compiler type-inference timeout in the size sort; this revision uses explicit intermediate types.
+
+[Focused rerun 46842585730](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46842585730) passed core/recovery, native compilation and all 17 selected simulator tests, with zero failures or skips, finishing December 2 around 1:13 a.m. Pacific. All 28 local independent recovery tests also passed against existing Swift-produced fixtures. The simulator run covers the setup/library/backup/Files journey and backup/grid tests, not the entire media-capacity suite.
+
+The disabled starter-code entry behavior still needs clarification; background backup continuation remains a [researched follow-up](BACKGROUND-BACKUP-NEXT.md). No IPA or release was requested. The Windows workspace disconnected after local source commit `aee2131`; newer status documentation is saved on the remote branch.
+
 ## December 1 implementation update
 
 This section supersedes the historical state and deferred-work notes below. The user authorized implementation and simulator verification of the screenshot fixes and earlier calculator, Files, media and navigation work.
