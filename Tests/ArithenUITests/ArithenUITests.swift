@@ -333,6 +333,12 @@ final class ArithenUITests: XCTestCase {
         assertLibraryTabSelected("Albums")
         libraryTab.tap(); tap("Settings")
         capture("04-settings")
+        XCTAssertFalse(app.buttons["Storage"].exists)
+        tap("Largest Items")
+        XCTAssertTrue(app.staticTexts["No Items"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Find Exact Duplicates"].exists)
+        capture("largest-items-empty")
+        back()
         tap("Privacy & Access"); tap("Photo Indexing")
         let indexing = app.switches["Photo Indexing"]
         XCTAssertTrue(indexing.waitForExistence(timeout: 5))
@@ -350,6 +356,7 @@ final class ArithenUITests: XCTestCase {
         tap("Close")
         tap("Check a Backup")
         XCTAssertTrue(app.buttons["Choose Backup File"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Choose Backup Folder"].exists)
         capture("06-backup-check")
         checkFilesPickerAndCancel()
         back(); back(); tap("Done")
@@ -402,6 +409,23 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add to Library"].isHittable,
                       "Dismissing a system alert must restore usable library controls")
         capture("populated-library")
+        tap("Settings"); tap("Largest Items")
+        let largestItem = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "largest.select.")).firstMatch
+        XCTAssertTrue(largestItem.waitForExistence(timeout: 10))
+        let largestToggle = largestItem.switches.firstMatch.exists ? largestItem.switches.firstMatch : largestItem
+        largestToggle.tap()
+        tap("Move Selected to Recently Deleted")
+        let moveAlert = app.alerts["Move 1 item to Recently Deleted?"]
+        XCTAssertTrue(moveAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(moveAlert.buttons["Cancel"].isHittable)
+        capture("largest-items-cancel-confirmation")
+        moveAlert.buttons["Cancel"].tap()
+        XCTAssertEqual(largestItem.value as? String, "1")
+        tap("Clear Selection")
+        XCTAssertEqual(largestItem.value as? String, "0")
+        capture("largest-items-populated")
+        back(); tap("Done")
+        XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 10))
         let importedPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
         XCTAssertTrue(importedPhoto.waitForExistence(timeout: 10))
         try verifyPreviewReturnsToPhoto(importedPhoto)

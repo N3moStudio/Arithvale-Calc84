@@ -11,7 +11,7 @@ struct VaultSettingsView: View {
             Section("Library") {
                 NavigationLink { BackupSettingsView() } label: { SettingsRow("Backups", symbol: "externaldrive") }
                 NavigationLink { CloudBackupView() } label: { SettingsRow("Cloud Copies", symbol: "icloud") }
-                NavigationLink { LibraryStorageView() } label: { SettingsRow("Storage", symbol: "internaldrive") }
+                NavigationLink { LargestItemsView() } label: { SettingsRow("Largest Items", symbol: "arrow.down.to.line", detail: "Review your largest photos, videos and files") }
                 NavigationLink { PrivacyAccessView() } label: { SettingsRow("Privacy & Access", symbol: "lock") }
             }
             Section("Help") {
@@ -132,7 +132,8 @@ struct BackupSettingsView: View {
             switch request {
             case .save(let backup):
                 BackupDocumentPicker(purpose: .save(backup.url)) { url in
-                    guard sheet != nil else { return }
+                    guard sheet?.id == backup.id.uuidString, activeExport?.id == backup.id,
+                          vault.pendingBackup?.id == backup.id else { return }
                     picked = url.map { BackupSelection($0) }
                     sheet = nil
                 }

@@ -133,8 +133,6 @@ struct BackupInputSection: View {
         Section {
             Button("Choose Backup File", systemImage: "doc") { input.choose(.file) }
                 .accessibilityIdentifier("backup.chooseFile")
-            Button("Choose Backup Folder", systemImage: "folder") { input.choose(.folder) }
-                .accessibilityIdentifier("backup.chooseFolder")
             if let backup = input.backup {
                 Label(backup.displayName, systemImage: "doc.badge.checkmark")
                     .font(.subheadline).textSelection(.enabled)
@@ -142,26 +140,12 @@ struct BackupInputSection: View {
                     .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                 StorageEstimateView(bytes: Int64((try? backup.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
             }
-            if let folder = input.folder {
-                Text("Files in \(folder.displayName)").font(.headline)
-                Text("Tap the backup filename here to select it.").font(.footnote)
-                if input.entries.isEmpty && !input.working {
-                    Text("No files found. Choose the folder containing your backup, or download it in Files first.")
-                        .foregroundStyle(ArithenPalette.color(.muted))
-                }
-                ForEach(input.entries, id: \.self) { url in
-                    Button { input.prepare(url) } label: {
-                        Label(url.lastPathComponent, systemImage: "doc")
-                            .lineLimit(3).frame(minHeight: 44, alignment: .leading)
-                    }.buttonStyle(.borderless)
-                }
-            }
             if input.working { ProgressView("Preparing backup…") }
             if let error = input.error { Text(error).foregroundStyle(ArithenPalette.color(.muted)).accessibilityIdentifier("backup.error") }
             if let notice = input.notice { Text(notice).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)).accessibilityIdentifier("backup.pickerNotice") }
         } header: { Text("Encrypted Backup") } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Choose a backup file or browse its folder.")
+                Text("Choose a backup file from Files.")
                 Text("Sharing from Files is also available.")
             }
         }.disabled(input.working || !enabled)

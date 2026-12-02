@@ -1,4 +1,16 @@
-# Native Settings Kit adoption — Arithen
+# Native Settings Kit adoption - Arithen
+
+## Recovered December 1 requirements: follow-up
+
+This section supersedes the older Storage and duplicate-review routes below.
+
+| Action | Owner and storage | Updated location and behavior |
+| --- | --- | --- |
+| Largest Items | VaultModel items and VaultEngine.storageReport | Direct Settings destination. Show previews, names and measured sizes in descending order, with selection, explicit Cancel/Move confirmation and Recently Deleted recovery. No separate Storage overview or duplicate scanner. |
+| Choose a backup | BackupInputModel and existing Files picker | Keep Choose Backup File; remove the separate Choose Backup Folder shortcut and its in-app folder listing from the form. Existing connected-folder backup preferences and exports are a separate feature and remain intact. |
+| Cancel a prepared backup | VaultModel pendingBackup and operation gate | Cancel Backup remains available after preparation while awaiting the Files destination. Clear only the owned staged archive, retain the operation gate through cleanup, and ignore stale picker results. |
+
+The recovered background-backup request is still open: ordinary settings navigation continues work, while actual library lock currently cancels it. Do not claim indefinite background execution or weaken privacy locking as part of this presentation pass.
 
 ## November 22 backup recovery additions
 

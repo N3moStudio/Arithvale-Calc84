@@ -638,11 +638,16 @@ final class VaultModel: ObservableObject {
     }
 
     var canCancelBackup: Bool {
-        backupActivity?.running == true && backupActivity?.cancellable == true && pendingBackup == nil
+        pendingBackup != nil || (backupActivity?.running == true && backupActivity?.cancellable == true)
     }
 
     func cancelBackup() {
         guard canCancelBackup else { return }
+        if let pendingBackup {
+            backupActivity?.cancelling = true
+            finishBackupExport(pendingBackup, destination: nil)
+            return
+        }
         backupActivity?.cancelling = true
         backupActivity?.progress = nil
         backupActivity?.title = "Cancelling…"

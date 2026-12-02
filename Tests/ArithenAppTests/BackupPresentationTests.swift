@@ -168,6 +168,48 @@ final class BackupPresentationTests: XCTestCase {
         XCTAssertEqual(contents.count, 1)
     }
 
+    func testPreparedBackupCancellationDrainsAndRejectsTheOldSaveCallbackAfterRetry() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("cancel-ready"))
+        _ = try await engine.create(password: secret)
+        _ = try await engine.add(data: Data("keep the original".utf8), name: "keep.txt", contentType: "public.plain-text")
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        let firstResult = await vault.prepareBackupForFiles()
+        let first = try XCTUnwrap(firstResult)
+        XCTAssertTrue(vault.canCancelBackup, "A ready archive must remain cancellable while another settings page is visible")
+        vault.cancelBackup()
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertTrue(vault.busy, "Cancellation retains ownership until staged-file cleanup finishes")
+        for _ in 0..<400 {
+            if !vault.busy { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertFalse(vault.canCancelBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.url.path))
+        XCTAssertNil(vault.backupActivity?.error)
+
+        let nextResult = await vault.prepareBackupForFiles()
+        let next = try XCTUnwrap(nextResult)
+        vault.finishBackupExport(first, destination: root.appendingPathComponent("obsolete-provider-result.arithenbackup"))
+        XCTAssertEqual(vault.pendingBackup?.id, next.id)
+        XCTAssertTrue(vault.busy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: next.url.path))
+        vault.cancelBackup()
+        vault.cancelBackup()
+        for _ in 0..<400 {
+            if !vault.busy { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.url.path))
+        let items = try await engine.unlock(password: secret)
+        let original = try XCTUnwrap(items.first)
+        let contents = try await engine.contents(id: original.id)
+        XCTAssertEqual(contents, Data("keep the original".utf8))
+    }
+
     func testCancelledBackupCheckDrainsAndCanBeRetriedWithoutFailureAlert() async throws {
         let source = try archive()
         let vault = VaultModel(engine: VaultEngine(root: root.appendingPathComponent("check-cancellation")))
