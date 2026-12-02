@@ -711,6 +711,7 @@ final class VaultModel: ObservableObject {
                 case .preparingArchive: self.backupActivity?.title = "Preparing backup"
                 case .writingArchive: self.backupActivity?.title = "Creating backup"
                 case .checkingArchive: self.backupActivity?.title = "Checking backup"
+                case .savingCopy: self.backupActivity?.title = "Saving encrypted copy"
                 case .checkingSavedCopy: self.backupActivity?.title = "Checking saved copy"
                 }
             }
@@ -905,10 +906,11 @@ final class VaultModel: ObservableObject {
             try requireCurrent(run)
             if unlocked {
                 backupActivity?.title = "Saving encrypted copy"
-                backupActivity?.progress = nil; backupActivity?.acceptsProgress = false
+                backupActivity?.progress = nil
             }
+            let report = manualProgress(run)
             let work = Task.detached(priority: .utility) {
-                try BackupFolder.save(archive.url, library: archive.libraryID, automatic: false)
+                try BackupFolder.save(archive.url, library: archive.libraryID, automatic: false, expected: archive.digest, progress: report)
             }
             run.cancelWork = { work.cancel() }
             let saved = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }

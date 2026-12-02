@@ -302,7 +302,7 @@ public enum ArithenBackupArchive {
         guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize, size >= 0 else { throw VaultError.invalidBackup }
         return UInt64(size)
     }
-    private static func createExclusive(_ url: URL) throws -> FileHandle {
+    static func createExclusive(_ url: URL) throws -> FileHandle {
         // O_EXCL also rejects dangling symlinks; never truncate a user's existing file.
         let descriptor = url.path.withCString { open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode_t(0o600)) }
         guard descriptor >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }

@@ -133,7 +133,8 @@ enum BackupFolder {
         defer { if access { folder.stopAccessingSecurityScopedResource() } }
         return try managedBackups(folder: folder, library: library).delay()
     }
-    static func save(_ source: URL, library: UUID, automatic: Bool) throws -> SaveResult {
+    static func save(_ source: URL, library: UUID, automatic: Bool, expected: Data? = nil,
+                     progress: @Sendable (BackupProgress) -> Void = { _ in }) throws -> SaveResult {
         let folder = try resolve()
         let access = folder.startAccessingSecurityScopedResource()
         defer { if access { folder.stopAccessingSecurityScopedResource() } }
@@ -144,8 +145,11 @@ enum BackupFolder {
         }
         // Explicit saves remain outside the automatic retention journal.
         let destination = folder.appendingPathComponent(filename())
-        try coordinatedWrite(destination) { try BackupCopy.copy(source, to: $0) }
-        return SaveResult(url: destination, digest: try BackupCopy.digest(source), cleanupDeferred: false)
+        let digest = try expected ?? BackupCopy.digest(source)
+        try coordinatedWrite(destination) {
+            try BackupCopy.copyCancellable(source, to: $0, expected: digest, progress: progress)
+        }
+        return SaveResult(url: destination, digest: digest, cleanupDeferred: false)
     }
     static func verifyExport(_ destination: URL, expected: Data, progress: @Sendable (Int64, Int64) -> Void = { _, _ in }) throws {
         try requireExternalLocation(destination)

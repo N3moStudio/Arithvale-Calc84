@@ -378,6 +378,29 @@ final class BackupPresentationTests: XCTestCase {
         XCTAssertTrue(identifiers?.contains((Bundle.main.bundleIdentifier ?? "") + ".file-export.*") == true)
     }
 
+    func testRetainedArchiveCannotBeOfferedToAReplacementLibrary() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("replacement"))
+        _ = try await engine.create(password: secret)
+        let oldID = try await engine.identifier()
+        let access = DeviceAccess(service: "test.backup." + UUID().uuidString)
+        let vault = VaultModel(engine: engine, deviceAccess: access, backupRuntime: { ForegroundBackupRuntime() })
+        vault.unlocked = true
+        let result = await vault.prepareBackupForFiles()
+        let old = try XCTUnwrap(result)
+        vault.lock(forBackground: true)
+        await engine.lock()
+        // Simulate a different authenticated library through real core operations.
+        // Production erase additionally discards retained archives before replacing it.
+        try await engine.erase(expectedID: oldID)
+        _ = try await engine.create(password: secret)
+        let credential = try await engine.credential()
+        try await access.enroll(code: "876543", credential: credential)
+        let entered = await vault.enter(code: "876543")
+        XCTAssertTrue(entered); XCTAssertNil(vault.pendingBackup); XCTAssertFalse(vault.busy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.url.path))
+        try await access.forget(for: credential.id)
+    }
+
     private func waitForIdle(_ vault: VaultModel) async throws {
         for _ in 0..<400 {
             if !vault.busy { return }

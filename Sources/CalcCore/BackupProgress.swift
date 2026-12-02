@@ -2,7 +2,7 @@ import Foundation
 
 public struct BackupProgress: Equatable, Sendable {
     public enum Stage: Int, Sendable {
-        case copyingSnapshot, checkingItems, preparingArchive, writingArchive, checkingArchive, checkingSavedCopy
+        case copyingSnapshot, checkingItems, preparingArchive, writingArchive, checkingArchive, savingCopy, checkingSavedCopy
     }
 
     public let stage: Stage

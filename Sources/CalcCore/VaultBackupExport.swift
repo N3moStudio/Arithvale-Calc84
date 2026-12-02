@@ -63,7 +63,7 @@ public struct VaultBackupExport: Sendable {
     private static func copyCiphertext(_ source: URL, to destination: URL, progress: (Int64) -> Void) throws {
         let input = try FileHandle(forReadingFrom: source)
         defer { try? input.close() }
-        let output = try VaultStream.newFile(destination)
+        let output = try ArithenBackupArchive.createExclusive(destination)
         defer { try? output.close() }
         var copied: Int64 = 0
         var ended = false

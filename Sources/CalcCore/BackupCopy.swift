@@ -40,6 +40,50 @@ public enum BackupCopy {
     }
 
     /// Never replaces an earlier snapshot. Removes only a copy created by this operation.
+    /// Used by explicit continued operations so copying itself is cancellable,
+    /// rather than waiting until an opaque provider copy finishes to observe Stop.
+    public static func copyCancellable(_ source: URL, to destination: URL, expected: Data,
+                                       progress: @Sendable (BackupProgress) -> Void = { _ in }) throws {
+        try Task.checkCancellation()
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        let size = try input.seekToEnd()
+        guard size <= UInt64(VaultLimits.backupBytes) else { throw VaultError.limit }
+        try input.seek(toOffset: 0)
+        let output = try ArithenBackupArchive.createExclusive(destination)
+        var succeeded = false
+        defer {
+            try? output.close()
+            if !succeeded { try? FileManager.default.removeItem(at: destination) }
+        }
+        var copied: Int64 = 0
+        let total = Int64(size)
+        var lastReport = ProcessInfo.processInfo.systemUptime
+        progress(.init(stage: .savingCopy, completed: 0, total: total))
+        while copied < total {
+            try Task.checkCancellation()
+            try VaultStream.withChunkPool {
+                let count = min(VaultLimits.chunkBytes, Int(total - copied))
+                guard let bytes = try input.read(upToCount: count), !bytes.isEmpty else { throw VaultError.changed }
+                try output.write(contentsOf: bytes)
+                copied += Int64(bytes.count)
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            if copied == total || now - lastReport >= 0.1 {
+                progress(.init(stage: .savingCopy, completed: copied, total: total)); lastReport = now
+            }
+        }
+        guard (try input.read(upToCount: 1) ?? Data()).isEmpty else { throw VaultError.changed }
+        try Task.checkCancellation()
+        try output.synchronize(); try output.close()
+        try verify(destination, expected: expected) { completed, total in
+            progress(.init(stage: .checkingSavedCopy, completed: completed, total: total))
+        }
+        try Task.checkCancellation()
+        succeeded = true
+    }
+
+    /// Existing automatic and import copy policy remains unchanged.
     public static func copy(_ source: URL, to destination: URL, expected: Data? = nil) throws {
         let expected = try expected ?? digest(source)
         try FileManager.default.copyItem(at: source, to: destination)

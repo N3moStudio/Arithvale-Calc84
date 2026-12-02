@@ -47,7 +47,7 @@ private final class ContinuedBackupRuntime: ManualBackupRuntime {
                     incoming.setTaskCompleted(success: false); return
                 }
                 self.task = job
-                job.progress.totalUnitCount = 6_000
+                job.progress.totalUnitCount = Int64(BackupProgress.Stage.checkingSavedCopy.rawValue + 1) * 1_000
                 job.expirationHandler = { [weak self] in
                     Task { @MainActor in
                         guard let self, !self.ended else { return }
@@ -69,7 +69,7 @@ private final class ContinuedBackupRuntime: ManualBackupRuntime {
         guard let task, !ended, !expired else { return }
         let fraction = progress.total > 0 ? min(1, max(0, Double(progress.completed) / Double(progress.total))) : 0
         let units = Int64(progress.stage.rawValue) * 1_000 + Int64(fraction * 1_000)
-        task.progress.completedUnitCount = max(task.progress.completedUnitCount, min(5_999, units))
+        task.progress.completedUnitCount = max(task.progress.completedUnitCount, min(task.progress.totalUnitCount - 1, units))
     }
 
     func finish(success: Bool) {

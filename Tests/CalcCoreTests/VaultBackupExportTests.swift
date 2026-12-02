@@ -93,4 +93,44 @@ final class VaultBackupExportTests: XCTestCase {
         repository.lock()
         XCTAssertThrowsError(try repository.backupExport()) { XCTAssertEqual($0 as? VaultError, .locked) }
     }
+
+    func testProviderCopyCancellationDrainsAtWritingAndReadbackWithoutChangingSource() async throws {
+        let source = root.appendingPathComponent("source-file")
+        let bytes = Data(repeating: 25, count: VaultLimits.chunkBytes + 7)
+        try bytes.write(to: source)
+        let digest = try BackupCopy.digest(source)
+        for stage in [BackupProgress.Stage.savingCopy, .checkingSavedCopy] {
+            let target = root.appendingPathComponent("cancel-copy-\(stage.rawValue)")
+            let cancelled = await Task.detached {
+                do {
+                    try BackupCopy.copyCancellable(source, to: target, expected: digest) { value in
+                        if value.stage == stage { withUnsafeCurrentTask { $0?.cancel() } }
+                    }
+                    return false
+                } catch { return error is CancellationError }
+            }.value
+            XCTAssertTrue(cancelled)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+            XCTAssertEqual(try Data(contentsOf: source), bytes)
+        }
+        let successful = root.appendingPathComponent("successful-copy")
+        try BackupCopy.copyCancellable(source, to: successful, expected: digest)
+        XCTAssertEqual(try Data(contentsOf: successful), bytes)
+    }
+
+    func testProviderCopyPreservesExistingFileAndRejectsUnexpectedSourceDigest() throws {
+        let source = root.appendingPathComponent("source-file")
+        let bytes = Data("unchanged source".utf8)
+        try bytes.write(to: source)
+        let existing = root.appendingPathComponent("existing-copy")
+        let saved = Data("keep the previous backup".utf8)
+        try saved.write(to: existing)
+        let digest = try BackupCopy.digest(source)
+        XCTAssertThrowsError(try BackupCopy.copyCancellable(source, to: existing, expected: digest))
+        XCTAssertEqual(try Data(contentsOf: existing), saved)
+        let invalid = root.appendingPathComponent("invalid-copy")
+        XCTAssertThrowsError(try BackupCopy.copyCancellable(source, to: invalid, expected: Data(repeating: 0, count: 32)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalid.path))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
 }
