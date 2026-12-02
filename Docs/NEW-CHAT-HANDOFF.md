@@ -4,6 +4,8 @@
 
 ## December 2 continuation
 
+Latest follow-up implements manual backup continuation with detached ciphertext staging, restricted worker key lifetime, real iOS 26 scheduling adapter, explicit lock/expiration cancellation, same-library reauthentication before offering a retained archive, and stale-callback protection. Verification is pending for this new change; the green `0c7d17e` run below is the prior checkpoint. Physical-device and LiveContainer background acceptance remain outstanding. See `BACKGROUND-BACKUP-NEXT.md`. The active checkout is the isolated `Documents/Codex/2026-12-01/can-u-connect-to-my-calc84/work/Arithvale-Calc84` copy; preserve the original OneDrive checkout.
+
 Start with [PROJECT_STATUS.md](../PROJECT_STATUS.md) for the current checkpoint, recovered requests and exact test evidence. The original checkout mentioned above was preserved; continuation uses the isolated `codex/recovered-requests-2026-12-01` checkout and remote `codex/screenshot-fixes-2026-12-01` branch. Do not reset the original working changes or claim the complete old conversation was recovered.
 
 Verified source is `0c7d17eaaeae3f5c512262c3853a82ee699f7866`: direct Largest Items replaces the Storage/duplicate UI, Check/Import no longer offers Choose Backup Folder, and prepared backups can be cancelled before choosing a destination. Late callbacks from older exports are rejected. The first native attempt found a compiler type-inference timeout in the size sort; this revision uses explicit intermediate types.

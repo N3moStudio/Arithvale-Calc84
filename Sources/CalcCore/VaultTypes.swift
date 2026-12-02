@@ -126,7 +126,7 @@ struct VaultManifest: Codable {
     var albumPreferences: [String: AlbumPreference]? = nil
 }
 
-struct VaultHeader: Codable {
+struct VaultHeader: Codable, Sendable {
     var version = 1
     var id: UUID
     var salt: Data

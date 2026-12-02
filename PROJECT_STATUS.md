@@ -4,6 +4,8 @@ Updated December 2, 2026 (Pacific time). App: Arithen; repository: N3moStudio/Ar
 
 ## Resume here
 
+**Active December 2 follow-up:** manual backup continuation now has a detached encrypted snapshot worker, iOS 26 continued-task adapter, cancellation/drain ownership, and authenticated re-offer of ready archives. New native/core tests and independent recovery are being run; do not apply the previous green result to these changes. See `Docs/BACKGROUND-BACKUP-NEXT.md` for key lifetime, storage and device-acceptance boundaries. No IPA or release requested.
+
 The original Calc84/Arithvale conversation stopped loading. Recovery used conversation-search excerpts, the existing working copy, Docs/NEW-CHAT-HANDOFF.md, Docs/RESEARCH-PREP-2026-12-01.md, and GitHub source/test evidence. The complete voice-to-text transcript and all original screenshots have not been recovered. Do not claim every historical request is captured or completed.
 
 The original checkout is on main at dc3f643 with intentional working changes. Those changes were preserved in an isolated local continuation branch, codex/recovered-requests-2026-12-01, with checkpoint a6a24ee. Do not reset the original checkout to main. Remote continuation uses codex/screenshot-fixes-2026-12-01; its starting head is 137676f43e8c07cdd1a6eda98fc5cfd7f7070b9a. Touched source/test files were checked against that remote version before editing.

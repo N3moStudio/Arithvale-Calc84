@@ -21,7 +21,9 @@ final class ArithenRecoveryFixtureTests: XCTestCase {
                                    details: MediaDetails(captured: captured, duration: 2.5, latitude: 34.05, longitude: -118.25))
         let empty = try source.add(data: Data(), name: "empty.bin", contentType: "public.data")
         let archive = folder.appendingPathComponent("v3.c84backup")
-        try source.exportBackup(to: archive)
+        // Exercise the detached manual-export writer with the independent Python
+        // recovery suite as well as Swift's decoder.
+        try source.backupExport().write(to: archive)
         let bytes = try Data(contentsOf: archive)
         XCTAssertEqual(bytes.prefix(8), Data("ARITHB03".utf8))
         XCTAssertEqual(bytes.suffix(8), Data("ARITHEND".utf8))

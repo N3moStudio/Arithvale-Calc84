@@ -1,5 +1,9 @@
 # Native Settings Kit adoption - Arithen
 
+## December 2 manual backup continuation
+
+No controls move. Manual backup progress adds a foreground/background availability hint. Create Backup's temporary-space estimate includes the encrypted snapshot, archive, and possible provider copy (three copies). Automatic backup scheduling and all stored settings remain unchanged. Files selection is foreground-only; a retained encrypted archive is offered only after authenticating the same library again. Explicit Lock and Cancel stop active manual work.
+
 ## Recovered December 1 requirements: follow-up
 
 This section supersedes the older Storage and duplicate-review routes below.

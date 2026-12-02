@@ -1,6 +1,20 @@
 # Background backup continuation
 
-Research checkpoint: December 2, 2026. This is a proposed follow-up, not implemented behavior. Source reviewed: 78e79d1.
+Implementation checkpoint: December 2, 2026. Manual continuation is implemented in the development checkout; native and independent-recovery verification for this change is pending. Physical-device and LiveContainer acceptance remain unverified.
+
+## Implemented boundary
+
+- Manual Create Backup, connected-folder save, and explicit Files save read-back use an operation-owned runtime. iOS 26 continuation is permitted only after the actual scheduler launch callback; unsupported or rejected requests remain foreground-only. Requests use the immediate-failure strategy, generic system labels, real progress, and expiration cancellation. Automatic backups retain their existing behavior.
+- The main engine and private UI lock when the app backgrounds. A manual export has read-only, immutable metadata and restricted export authority containing a copy of the key. That authority lives only in the active export worker; it cannot unlock or mutate the repository. It is released before the model receives the completed encrypted archive. This deliberately extends the worker's key lifetime while retaining immediate UI/engine locking. No key is persisted, and file protection remains Complete; screen lock may therefore prevent completion and must be tested on a device.
+- The worker copies ciphertext in cancellable chunks into a unique owned directory, authenticates the copies, then uses the existing archive format. The mutation gate stays held until writers drain. Disk budgeting includes three copies and the existing reserve. Cancellation/failure cleans only owned staging files.
+- A ready encrypted archive can survive a background lock in memory, without a success receipt. The next successful authentication must identify the same library before a new picker request is issued. Old picker callbacks cannot consume or delete the replacement request. Explicit Lock discards retained files and cancels work.
+- Connected-folder and Files receipts are recorded only after read-back while the same operation still owns the library gate. Files security-scoped access survives until verification drains. A failed read-back preserves the provider's copy. Process termination is not resumable; existing startup temporary-file cleanup removes orphaned staging.
+
+## Verification being run
+
+Core tests cover post-lock exact recovery, cancellation at each export stage, ciphertext corruption, existing destination protection, and locked/damaged metadata rejection. The independent Python recovery fixture now comes from this new export path. Native tests cover granted/rejected runtime, explicit lock, expiration, authenticated re-offer, obsolete callbacks, provider failure, and built-app identifier declarations. Runtime tests control the OS grant at its protocol boundary; they do not establish actual device scheduling, screen-lock, or LiveContainer support.
+
+The original investigation follows for context.
 
 ## Current behavior
 

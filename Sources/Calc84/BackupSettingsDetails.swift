@@ -11,6 +11,7 @@ struct BackupActivity {
     var cancellable = false
     var acceptsProgress = true
     var error: String?
+    var continuationHint: String?
 
     var detail: String? {
         guard let progress, progress.total > 0 else { return nil }
@@ -39,6 +40,10 @@ struct BackupActivitySection: View {
                     }
                     if activity.running, let detail = activity.detail {
                         Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if activity.running, let hint = activity.continuationHint {
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if let message = activity.error {

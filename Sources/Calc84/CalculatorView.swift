@@ -37,6 +37,7 @@ struct CalculatorView: View {
     // Editing a computed/history value must never turn it into an access code.
     @State private var directCodeEntry = true
     @State private var access = false
+    @State private var dismissingForBackground = false
     @State private var unlockInFlight = false
     @State private var showingHistory = false
     @State private var showingSettings = false
@@ -161,7 +162,10 @@ struct CalculatorView: View {
                         }
                 }
             }
-            .fullScreenCover(isPresented: $access, onDismiss: { vault.lock() }) {
+            .fullScreenCover(isPresented: $access, onDismiss: {
+                if !dismissingForBackground { vault.lock() }
+                dismissingForBackground = false
+            }) {
                 PrivateSpaceView { vault.lock(); access = false }.environmentObject(vault)
             }
             .alert("Couldn’t Complete", isPresented: Binding(get: { !access && vault.message != nil }, set: { if !$0 { vault.message = nil } })) {
@@ -169,7 +173,8 @@ struct CalculatorView: View {
             } message: { Text(vault.message ?? "") }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
-                    vault.lock(); access = false; showingHistory = false; showingSettings = false
+                    if access { dismissingForBackground = true }
+                    vault.lock(forBackground: true); access = false; showingHistory = false; showingSettings = false
                     expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true; calculationError = nil; history = []
                     entrySelection = nil
                 }

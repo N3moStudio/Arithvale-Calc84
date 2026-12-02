@@ -503,13 +503,26 @@ public final class VaultRepository {
         progress(.init(stage: .checkingItems, completed: 0, total: Int64(items.count)))
         for (offset, item) in items.enumerated() {
             try Task.checkCancellation()
-            try authenticateResource(item, at: assetURL(item.id), key: key, header: header)
+            try Self.authenticateResource(item, at: assetURL(item.id), key: key, header: header)
             resources[item.id] = assetURL(item.id)
             progress(.init(stage: .checkingItems, completed: Int64(offset + 1), total: Int64(items.count)))
         }
         let prepared = try ArithenBackupArchive.prepare(header: JSONEncoder().encode(header),
             index: index, resources: resources, orderedIDs: items.map(\.id), key: key, progress: progress)
         try ArithenBackupArchive.write(prepared, sources: resources, to: url, progress: progress)
+    }
+
+    /// Capture authenticated metadata and read-only export authority without
+    /// keeping this repository unlocked while the background worker runs.
+    public func backupExport() throws -> VaultBackupExport {
+        guard let header, let key, let manifest else { throw VaultError.locked }
+        let index = try Self.read(root.appendingPathComponent("index.enc"), limit: VaultLimits.manifestBytes)
+        let committed = try Self.decodeManifest(index, header: header, key: key)
+        guard committed.version == manifest.version, committed.items == manifest.items,
+              committed.cloudPreferences == manifest.cloudPreferences,
+              committed.albumPreferences == manifest.albumPreferences else { throw VaultError.changed }
+        let resources = Dictionary(uniqueKeysWithValues: manifest.items.map { ($0.id, assetURL($0.id)) })
+        return VaultBackupExport(header: header, key: key, index: index, items: manifest.items, resources: resources)
     }
 
     // Kept for interoperability fixtures; all app exports use the new container.
@@ -617,7 +630,7 @@ public final class VaultRepository {
             let destination = stage.appendingPathComponent(record.id.uuidString + ".enc")
             do {
                 try ArithenBackupArchive.copyResource(from: backup, opened: opened, record: record, to: destination)
-                try authenticateResource(lookup[record.id]!, at: destination, key: opened.key, header: candidate)
+                try Self.authenticateResource(lookup[record.id]!, at: destination, key: opened.key, header: candidate)
                 intact.insert(record.id)
             } catch let error as VaultError where allowDamagedResources &&
                 (error == .invalidBackup || error == .wrongPasswordOrDamaged) {
@@ -667,7 +680,7 @@ public final class VaultRepository {
             damagedResourceCount: damaged, metadataRecovered: opened.metadataRecovered)
     }
 
-    private func authenticateResource(_ item: VaultItem, at url: URL, key: SymmetricKey, header: VaultHeader) throws {
+    static func authenticateResource(_ item: VaultItem, at url: URL, key: SymmetricKey, header: VaultHeader) throws {
         if item.storageVersion == 2 {
             try VaultStream.decrypt(url, to: nil, size: item.byteCount, key: key,
                                     context: Self.context(header, item.id.uuidString))

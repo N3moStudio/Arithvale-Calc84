@@ -15,6 +15,7 @@ struct PreparedBackup: Identifiable {
     let digest: Data
     let generation: UUID
     let operationToken: UUID
+    let archive: OwnedBackupArchive
 }
 
 @MainActor
@@ -58,6 +59,9 @@ final class VaultModel: ObservableObject {
     private var backupVerification: Task<Void, Never>?
     private var backupCheck: Task<Bool, Never>?
     private var manualBackupTask: Task<Void, Never>?
+    private var manualRun: ManualBackupRun?
+    private var retainedBackup: OwnedBackupArchive?
+    private let backupRuntime: @MainActor () -> any ManualBackupRuntime
 
     /// Keep ownership through cancellation until the operation has unwound. A
     /// privacy lock hides content immediately, but must not allow overlapping writes.
@@ -71,10 +75,12 @@ final class VaultModel: ObservableObject {
         if operationGate.end(token) { busy = false }
     }
 
-    init(engine: VaultEngine? = nil, deviceAccess: DeviceAccess = DeviceAccess()) {
+    init(engine: VaultEngine? = nil, deviceAccess: DeviceAccess = DeviceAccess(),
+         backupRuntime: @escaping @MainActor () -> any ManualBackupRuntime = makeManualBackupRuntime) {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         self.engine = engine ?? VaultEngine(root: base.appendingPathComponent("Calc84Library", isDirectory: true))
         self.deviceAccess = deviceAccess
+        self.backupRuntime = backupRuntime
         Publishers.CombineLatest3($busy, $photoImportReview, $fileImportReview)
             .receive(on: RunLoop.main).sink { [weak self] _ in
                 guard let self else { return }
@@ -101,7 +107,12 @@ final class VaultModel: ObservableObject {
     /// True means show the library or first-run setup. Wrong codes leave a normal calculator.
     func enter(code: String) async -> Bool {
         guard !busy else { message = "Finishing the previous operation. Try again in a moment."; return false }
-        let operationToken = beginOperation(); defer { endOperation(operationToken) }
+        var authenticatedLibrary: UUID?
+        let operationToken = beginOperation()
+        defer {
+            endOperation(operationToken)
+            if let authenticatedLibrary { offerRetainedBackup(for: authenticatedLibrary) }
+        }
         let ticket = generation
         await lockTask?.value
         guard ticket == generation else { return false }
@@ -123,6 +134,7 @@ final class VaultModel: ObservableObject {
             guard ticket == generation else { await engine.lock(); return false }
             backupCodeEnabled = allowsBackupCode
             mayResetCalculatorCode = code == VaultCode.starter
+            authenticatedLibrary = libraryIdentifier
             cloudPreferences = preferences; items = result; cloud.setLibrary(libraryIdentifier); unlocked = true; scheduleAutomaticBackup(); return true
         } catch {
             if ticket == generation { message = error.localizedDescription }
@@ -133,7 +145,11 @@ final class VaultModel: ObservableObject {
         guard !busy, VaultCode.valid(code) else { message = VaultError.invalidCode.localizedDescription; return }
         let operationToken = beginOperation(); let ticket = generation
         setupTask = Task {
-            defer { endOperation(operationToken); setupTask = nil; withExtendedLifetime(backups) {} }
+            var authenticatedLibrary: UUID?
+            defer {
+                endOperation(operationToken); setupTask = nil; withExtendedLifetime(backups) {}
+                if let authenticatedLibrary { offerRetainedBackup(for: authenticatedLibrary) }
+            }
             await lockTask?.value
             guard ticket == generation else { return }
             do {
@@ -163,6 +179,7 @@ final class VaultModel: ObservableObject {
                 guard ticket == generation else { await engine.lock(); return }
                 self.backupCodeEnabled = backupCodeEnabled
                 mayResetCalculatorCode = false
+                authenticatedLibrary = libraryIdentifier
                 cloudPreferences = preferences; items = result; cloud.setLibrary(libraryIdentifier); unlocked = true; changed()
             } catch {
                 await engine.lock()
@@ -203,8 +220,20 @@ final class VaultModel: ObservableObject {
             if ticket == generation { message = error.localizedDescription }
         }
     }
-    func lock() {
-        backupPreparation?.cancel(); backupVerification?.cancel(); manualBackupTask?.cancel(); backupCheck?.cancel()
+    func lock(forBackground: Bool = false) {
+        let continuing = forBackground && manualRun?.runtime.canContinue == true && manualRun?.cancelled == false
+        if !continuing {
+            manualRun?.cancel()
+            backupPreparation?.cancel(); backupVerification?.cancel(); manualBackupTask?.cancel()
+        }
+        backupCheck?.cancel()
+        if forBackground, let request = pendingBackup {
+            // Only ciphertext survives the session. Old picker callbacks lose their ID.
+            retainedBackup = request.archive; pendingBackup = nil
+            endOperation(request.operationToken)
+        } else if !forBackground {
+            retainedBackup?.discard(); retainedBackup = nil
+        }
         backupActivity = nil
         backupCodeEnabled = false; mayResetCalculatorCode = false
         automaticBackupPending = false
@@ -643,6 +672,7 @@ final class VaultModel: ObservableObject {
 
     func cancelBackup() {
         guard canCancelBackup else { return }
+        manualRun?.cancel()
         if let pendingBackup {
             backupActivity?.cancelling = true
             finishBackupExport(pendingBackup, destination: nil)
@@ -676,6 +706,7 @@ final class VaultModel: ObservableObject {
                 }
                 self.backupActivity?.progress = value
                 switch value.stage {
+                case .copyingSnapshot: self.backupActivity?.title = "Copying encrypted snapshot"
                 case .checkingItems: self.backupActivity?.title = "Checking items"
                 case .preparingArchive: self.backupActivity?.title = "Preparing backup"
                 case .writingArchive: self.backupActivity?.title = "Creating backup"
@@ -687,6 +718,7 @@ final class VaultModel: ObservableObject {
     }
 
     func backup(automatic: Bool = false) async {
+        if !automatic { await manualFolderBackup(); return }
         guard unlocked, !busy else { return }
         let operationToken = beginOperation(); progress = 0; let ticket = generation
         backupActivity = BackupActivity(id: operationToken, title: "Checking backup destination", cancellable: true)
@@ -772,83 +804,167 @@ final class VaultModel: ObservableObject {
             } }
         }
     }
-    /// Hold the operation open until the Files picker returns. No changes may race
-    /// this snapshot, and dismissing the picker must not set a false 'backed up' state.
-    func prepareBackupForFiles() async -> PreparedBackup? {
-        guard unlocked, !busy else { return nil }
-        let operationToken = beginOperation(); progress = 0; let ticket = generation
-        backupActivity = BackupActivity(id: operationToken, title: "Checking items", cancellable: true)
-        let report = backupProgressHandler(operationToken, generation: ticket)
-        var source: URL?
-        do {
-            _ = try TemporaryFiles.fresh(extension: "c84backup")
-            let url = TemporaryFiles.directory.appendingPathComponent(BackupFolder.filename())
-            source = url
-            try StoragePreflight.require(bytes: items.reduce(Int64(0)) { $0 + Int64($1.byteCount) } * 2)
-            try await engine.export(to: url, progress: report)
-            try Task.checkCancellation()
-            let work = Task.detached(priority: .utility) {
-                try BackupCopy.digest(url) { completed, total in
-                    report(.init(stage: .checkingArchive, completed: completed, total: total))
+    private func beginManualBackup(token: UUID? = nil) -> ManualBackupRun {
+        let run = ManualBackupRun(token: token ?? beginOperation(), runtime: backupRuntime())
+        manualRun = run
+        backupActivity = BackupActivity(id: run.token, title: "Preparing backup", cancellable: true)
+        backupActivity?.continuationHint = "Keep Arithen open until iOS allows this task to continue in the background."
+        run.runtime.begin { [weak run] in run?.cancel() }
+        return run
+    }
+
+    private func manualProgress(_ run: ManualBackupRun) -> @Sendable (BackupProgress) -> Void {
+        let display = backupProgressHandler(run.token, generation: generation)
+        return { [weak self, weak run] value in
+            display(value)
+            Task { @MainActor in
+                guard let self, let run, self.manualRun === run, !run.cancelled else { return }
+                run.runtime.report(value)
+                if self.unlocked, self.backupActivity?.id == run.token {
+                    self.backupActivity?.continuationHint = run.runtime.canContinue
+                        ? "You can switch apps. The library will lock; iOS may stop the task."
+                        : "Keep Arithen open to finish this task."
                 }
             }
-            let digest = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-            try Task.checkCancellation()
-            guard ticket == generation, unlocked else { throw VaultError.locked }
-            let request = PreparedBackup(url: url, digest: digest, generation: ticket, operationToken: operationToken)
-            backupActivity?.title = "Ready to save. Return to Backups to choose a destination."
-            backupActivity?.progress = nil; backupActivity?.running = false; backupActivity?.acceptsProgress = false
-            pendingBackup = request
-            return request
-        } catch {
-            if let source { try? FileManager.default.removeItem(at: source) }
-            endOperation(operationToken)
-            if ticket == generation {
-                finishBackupActivity(operationToken, title: Task.isCancelled ? "Backup preparation cancelled." : "Backup not completed.",
-                    error: Task.isCancelled ? nil : error.localizedDescription)
+        }
+    }
+
+    private func requireCurrent(_ run: ManualBackupRun) throws {
+        try Task.checkCancellation()
+        guard manualRun === run, !run.cancelled else { throw CancellationError() }
+    }
+
+    private func endManualBackup(_ run: ManualBackupRun, success: Bool, releaseGate: Bool = true) {
+        run.cancelWork = nil
+        run.runtime.finish(success: success)
+        if manualRun === run { manualRun = nil }
+        if releaseGate { endOperation(run.token) }
+    }
+
+    private func createManualArchive(_ run: ManualBackupRun) async throws -> OwnedBackupArchive {
+        try requireCurrent(run)
+        // Snapshot + archive + a possible provider copy, plus fixed metadata room.
+        try StoragePreflight.require(bytes: items.reduce(Int64(0)) { $0 + Int64($1.byteCount) } * 3)
+        let report = manualProgress(run)
+        let work = Task { try await OwnedBackupArchive.create(engine: engine, progress: report) }
+        run.cancelWork = { work.cancel() }
+        let archive = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        try requireCurrent(run)
+        return archive
+    }
+
+    private func offerArchive(_ archive: OwnedBackupArchive, token: UUID) -> PreparedBackup {
+        let request = PreparedBackup(url: archive.url, digest: archive.digest, generation: generation,
+                                     operationToken: token, archive: archive)
+        backupActivity = BackupActivity(id: token, title: "Ready to save. Return to Backups to choose a destination.")
+        backupActivity?.running = false; backupActivity?.acceptsProgress = false
+        pendingBackup = request
+        return request
+    }
+
+    /// Called synchronously after the authentication gate releases. Never unlocks
+    /// the engine itself and never attaches a prior library's file to a new one.
+    private func offerRetainedBackup(for libraryID: UUID) {
+        guard unlocked, !busy, let archive = retainedBackup else { return }
+        retainedBackup = nil
+        guard archive.libraryID == libraryID else { archive.discard(); return }
+        _ = offerArchive(archive, token: beginOperation())
+    }
+
+    /// The operation gate prevents library changes until a ready file is saved,
+    /// cancelled, or hidden for the next authenticated session.
+    func prepareBackupForFiles() async -> PreparedBackup? {
+        guard unlocked, !busy else { return nil }
+        let run = beginManualBackup()
+        do {
+            let archive = try await createManualArchive(run)
+            try requireCurrent(run)
+            if unlocked {
+                endManualBackup(run, success: true, releaseGate: false)
+                return offerArchive(archive, token: run.token)
             }
-            return nil
+            retainedBackup = archive
+            endManualBackup(run, success: true)
+        } catch {
+            let cancelled = run.cancelled || Task.isCancelled || error is CancellationError
+            finishBackupActivity(run.token, title: cancelled ? "Backup preparation cancelled." : "Backup not completed.",
+                error: cancelled ? nil : error.localizedDescription)
+            endManualBackup(run, success: false)
+        }
+        return nil
+    }
+
+    private func manualFolderBackup() async {
+        guard unlocked, !busy else { return }
+        let run = beginManualBackup()
+        var succeeded = false
+        defer { endManualBackup(run, success: succeeded) }
+        do {
+            let archive = try await createManualArchive(run)
+            defer { archive.discard() }
+            try requireCurrent(run)
+            if unlocked {
+                backupActivity?.title = "Saving encrypted copy"
+                backupActivity?.progress = nil; backupActivity?.acceptsProgress = false
+            }
+            let work = Task.detached(priority: .utility) {
+                try BackupFolder.save(archive.url, library: archive.libraryID, automatic: false)
+            }
+            run.cancelWork = { work.cancel() }
+            let saved = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            try requireCurrent(run)
+            // Gate still owns this unchanged library, even if its UI is locked.
+            recordBackup(saved.url, digest: saved.digest.map { String(format: "%02x", $0) }.joined(), libraryID: archive.libraryID)
+            succeeded = true
+            finishBackupActivity(run.token, title: "Backup saved and checked. Check Files for cloud upload status.")
+        } catch {
+            let cancelled = run.cancelled || Task.isCancelled || error is CancellationError
+            finishBackupActivity(run.token, title: cancelled ? "Backup cancelled. Changes still need a backup." : "Backup not completed.",
+                error: cancelled ? nil : error.localizedDescription)
         }
     }
 
     func finishBackupExport(_ request: PreparedBackup, destination: URL?) {
         guard pendingBackup?.id == request.id else { return }
         pendingBackup = nil
-        let access = destination?.startAccessingSecurityScopedResource() ?? false
+        // Acquire provider access before returning to the picker callback.
+        let selection = destination.map { BackupSelection($0) }
+        let valid = request.generation == generation && unlocked
+        let run = valid && destination != nil ? beginManualBackup(token: request.operationToken) : nil
         backupVerification = Task {
+            var succeeded = false
             defer {
+                withExtendedLifetime(selection) {}
+                request.archive.discard()
                 backupVerification = nil
-                if access { destination?.stopAccessingSecurityScopedResource() }
-                try? FileManager.default.removeItem(at: request.url)
-                endOperation(request.operationToken)
+                if let run { endManualBackup(run, success: succeeded) }
+                else { endOperation(request.operationToken) }
             }
-            guard request.generation == generation, unlocked else { return }
-            guard let destination else {
+            guard valid else { return }
+            guard let destination, let run else {
                 finishBackupActivity(request.operationToken, title: "Save cancelled. No new backup was confirmed.")
                 return
             }
-            backupActivity = BackupActivity(id: request.operationToken, title: "Checking saved copy", cancellable: true)
-            let report = backupProgressHandler(request.operationToken, generation: request.generation)
             do {
+                try requireCurrent(run)
+                let report = manualProgress(run)
                 let work = Task.detached(priority: .utility) {
                     try BackupFolder.verifyExport(destination, expected: request.digest) { completed, total in
                         report(.init(stage: .checkingSavedCopy, completed: completed, total: total))
                     }
                 }
+                run.cancelWork = { work.cancel() }
                 try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-                try Task.checkCancellation()
-                guard request.generation == generation else { return }
-                let libraryID = try await engine.identifier()
-                try Task.checkCancellation()
-                guard request.generation == generation else { return }
-                recordBackup(destination, digest: request.digest.map { String(format: "%02x", $0) }.joined(), libraryID: libraryID)
-                finishBackupActivity(request.operationToken, title: "Backup saved and checked. Keep its recovery key separately.")
-            } catch { if request.generation == generation {
-                // A provider callback does not prove read-back succeeded. Preserve its copy.
-                finishBackupActivity(request.operationToken, title: "Files reported a save, but this copy still needs checking.",
-                    error: "Open Check a Backup and select \(destination.lastPathComponent) to confirm the file."
-                        + (Task.isCancelled ? " Verification was cancelled." : "\n\n" + error.localizedDescription))
-            } }
+                try requireCurrent(run)
+                recordBackup(destination, digest: request.digest.map { String(format: "%02x", $0) }.joined(), libraryID: request.archive.libraryID)
+                succeeded = true
+                finishBackupActivity(run.token, title: "Backup saved and checked. Keep its recovery key separately.")
+            } catch {
+                // A provider callback is not proof of read-back. Never delete its copy.
+                finishBackupActivity(run.token, title: "Files reported a save, but this copy still needs checking.",
+                    error: "Use Check a Backup to confirm the saved file."
+                        + (run.cancelled || Task.isCancelled ? " Verification was cancelled." : "\n\n" + error.localizedDescription))
+            }
         }
     }
 

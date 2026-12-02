@@ -102,7 +102,7 @@ struct BackupSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Save to a separate folder in Files.")
-                    StorageEstimateView(bytes: vault.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, copies: 2)
+                    StorageEstimateView(bytes: vault.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) }, copies: 3)
                 }
             }
             BackupActivitySection()
