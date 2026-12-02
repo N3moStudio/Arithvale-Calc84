@@ -9,10 +9,12 @@ private final class ControlledBackupRuntime: ManualBackupRuntime {
     private var expiration: (@MainActor () -> Void)?
     private(set) var canContinue = false
     private(set) var completions: [Bool] = []
+    var onBegin: (() -> Void)?
     var onProgress: ((BackupProgress) -> Void)?
     init(granted: Bool) { self.granted = granted }
     func begin(expiration: @escaping @MainActor () -> Void) {
         self.expiration = expiration; canContinue = granted
+        onBegin?(); onBegin = nil
     }
     func report(_ progress: BackupProgress) { onProgress?(progress) }
     func finish(success: Bool) {
@@ -315,11 +317,11 @@ final class BackupPresentationTests: XCTestCase {
         let runtime = ControlledBackupRuntime(granted: false)
         let vault = VaultModel(engine: engine, backupRuntime: { runtime })
         vault.unlocked = true
-        let work = Task { await vault.prepareBackupForFiles() }
-        while !vault.busy { await Task.yield() }
-        vault.lock(forBackground: true)
-        XCTAssertTrue(vault.busy)
-        let result = await work.value
+        runtime.onBegin = {
+            vault.lock(forBackground: true)
+            XCTAssertTrue(vault.busy)
+        }
+        let result = await vault.prepareBackupForFiles()
         XCTAssertNil(result); XCTAssertNil(vault.pendingBackup); XCTAssertFalse(vault.busy)
         XCTAssertEqual(runtime.completions, [false])
         let original = try await engine.unlock(password: secret)

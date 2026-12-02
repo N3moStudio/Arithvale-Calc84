@@ -235,6 +235,77 @@ final class ArithenUITests: XCTestCase {
         XCTAssertEqual(display.value as? String, "0")
     }
 
+    private func createDisposableLibrary() {
+        // Create only this disposable simulator's vault through ordinary setup.
+        let key = app.staticTexts["setup.newRecoveryKey"]
+        reveal(key)
+        let tail = String(key.label.filter { $0.isHexDigit }.suffix(8))
+        XCTAssertEqual(tail.count, 8)
+        let saved = app.switches["setup.savedRecoveryKey"]
+        reveal(saved)
+        // SwiftUI exposes a labelled row and its native switch separately.
+        // Tap the actual switch instead of the row's non-interactive label.
+        let toggle = saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved
+        toggle.tap()
+        XCTAssertEqual(saved.value as? String, "1")
+        let confirm = app.textFields["setup.confirmRecoveryKey"]
+        reveal(confirm); confirm.tap(); confirm.typeText(tail)
+        for label in ["New calculator code", "Confirm calculator code"] {
+            let field = app.secureTextFields[label]
+            reveal(field); field.tap(); field.typeText("963852")
+        }
+        tap("Create Library")
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
+    }
+
+    private func verifyPreparedBackupSurvivesBackground() {
+        // Exercise the real scene and both presentation-dismissal callbacks. A
+        // model-only lock test cannot catch a view accidentally locking twice.
+        tap("Create Backup")
+        let exportCancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(exportCancel.waitForExistence(timeout: 20), "Prepared archive must open the system Save picker")
+        capture("backup-before-background")
+        XCUIDevice.shared.press(.home)
+        let backgrounded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.app.state == .runningBackground || self.app.state == .runningBackgroundSuspended
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [backgrounded], timeout: 10), .completed)
+        app.activate()
+        let calculatorReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["Equals"])
+        XCTAssertEqual(XCTWaiter.wait(for: [calculatorReady], timeout: 15), .completed, "Backgrounding must hide the private library")
+        enter("963852"); holdEquals()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
+        tap("Settings"); tap("Backups")
+        XCTAssertTrue(exportCancel.waitForExistence(timeout: 15), "The encrypted archive must survive dismissal and be offered after authentication")
+        capture("backup-after-background-reauthentication")
+        exportCancel.tap()
+        let createBackup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Create Backup")).firstMatch
+        let retryReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: createBackup)
+        XCTAssertEqual(XCTWaiter.wait(for: [retryReady], timeout: 10), .completed)
+    }
+
+    func testManualBackupAcrossBackground() {
+        app.launch()
+        XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 15))
+        // A fresh focused run creates a disposable library; the full suite may
+        // already have created this same test library through its setup journey.
+        enter("963852"); holdEquals()
+        if !app.buttons["Add to Library"].waitForExistence(timeout: 3) {
+            enter("160160"); holdEquals()
+            XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
+            createDisposableLibrary()
+        }
+        tap("Settings"); tap("Backups")
+        verifyPreparedBackupSurvivesBackground()
+        back(); tap("Done")
+        tap("Lock & Return to Calculator")
+        let locked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["Equals"])
+        XCTAssertEqual(XCTWaiter.wait(for: [locked], timeout: 10), .completed)
+        enter("963852"); holdEquals()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Add to Library"].isEnabled)
+    }
+
     func testCalculatorSetupLibraryAndBackupJourneys() throws {
         saveSamples()
         app.launch()
@@ -275,26 +346,7 @@ final class ArithenUITests: XCTestCase {
         holdEquals()
         XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
 
-        // Create only this disposable simulator's vault through ordinary setup.
-        let key = app.staticTexts["setup.newRecoveryKey"]
-        reveal(key)
-        let tail = String(key.label.filter { $0.isHexDigit }.suffix(8))
-        XCTAssertEqual(tail.count, 8)
-        let saved = app.switches["setup.savedRecoveryKey"]
-        reveal(saved)
-        // SwiftUI exposes a labelled row and its native switch separately.
-        // Tap the actual switch instead of the row's non-interactive label.
-        let toggle = saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved
-        toggle.tap()
-        XCTAssertEqual(saved.value as? String, "1")
-        let confirm = app.textFields["setup.confirmRecoveryKey"]
-        reveal(confirm); confirm.tap(); confirm.typeText(tail)
-        for label in ["New calculator code", "Confirm calculator code"] {
-            let field = app.secureTextFields[label]
-            reveal(field); field.tap(); field.typeText("963852")
-        }
-        tap("Create Library")
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
+        createDisposableLibrary()
         assertLibraryTabSelected("Library")
         let libraryTab = libraryTabBar.buttons["Library"]
         let albumsTab = libraryTabBar.buttons["Albums"]
@@ -347,6 +399,7 @@ final class ArithenUITests: XCTestCase {
         back(); back()
         tap("Backups")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Create Backup")).firstMatch.exists)
+        verifyPreparedBackupSurvivesBackground()
         tap("Import Backup")
         XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Review Backup"].isEnabled)

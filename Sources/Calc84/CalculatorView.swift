@@ -166,7 +166,9 @@ struct CalculatorView: View {
                 if !dismissingForBackground { vault.lock() }
                 dismissingForBackground = false
             }) {
-                PrivateSpaceView { vault.lock(); access = false }.environmentObject(vault)
+                // PrivateSpaceView also closes in response to the model locking.
+                // That notification is a dismissal, not a second explicit Lock.
+                PrivateSpaceView { access = false }.environmentObject(vault)
             }
             .alert("Couldn’t Complete", isPresented: Binding(get: { !access && vault.message != nil }, set: { if !$0 { vault.message = nil } })) {
                 Button("Close", role: .cancel) { vault.message = nil }
@@ -312,7 +314,9 @@ struct CalculatorView: View {
         Task {
             defer { unlockInFlight = false }
             if await vault.enter(code: code) {
-                guard expression == code, directCodeEntry, !didEvaluate, scenePhase == .active else { vault.lock(); return }
+                guard expression == code, directCodeEntry, !didEvaluate, scenePhase == .active else {
+                    vault.lock(forBackground: scenePhase == .background); return
+                }
                 expression = ""; result = "0"; didEvaluate = false; directCodeEntry = true; calculationError = nil
                 entrySelection = nil
                 // Authentication stays unchanged; only the successful reveal skips the modal slide.

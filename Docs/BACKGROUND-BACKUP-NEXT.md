@@ -12,11 +12,17 @@ Implementation checkpoint: December 2, 2026. Manual continuation is implemented 
 
 ## Verification being run
 
+Worker/copy checkpoint: `ee6e555ab90af385a636bb0cf49b2988cee7a9b3`, [QA run 46934261836](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46934261836). Storage and independent recovery passed; native compilation/simulator steps were still running at this checkpoint. The preceding `8a4e405` run also passed core/recovery; it predates the cancellable provider-copy follow-up.
+
+Further review found that `PrivateSpaceView` closes itself when `unlocked` changes, and its parent callback was calling explicit Lock again. The parent now only dismisses; explicit actions still lock, and the full-screen dismissal preserves a background operation. The UI suite now exercises Home, calculator-only foreground return, same-library authentication, automatic re-offer in Backups, cancellation, and explicit Lock. `[background-qa]` selects this focused real-UI journey while retaining the backup/grid native suites; the broader setup journey also calls the same regression helper.
+
+The connected-folder path now reports separate saving/read-back stages and copies in bounded, cancellable chunks with exclusive destination creation. It reuses the prepared archive digest, removes only its own incomplete copy, and keeps the mutation gate until file/provider work returns. A stalled provider or blocked OS file operation may still delay cancellation; the gate is not released early.
+
 Core tests cover post-lock exact recovery, cancellation at each export stage, ciphertext corruption, existing destination protection, and locked/damaged metadata rejection. The independent Python recovery fixture now comes from this new export path. Native tests cover granted/rejected runtime, explicit lock, expiration, authenticated re-offer, obsolete callbacks, provider failure, and built-app identifier declarations. Runtime tests control the OS grant at its protocol boundary; they do not establish actual device scheduling, screen-lock, or LiveContainer support.
 
 The original investigation follows for context.
 
-## Current behavior
+## Original behavior before this change
 
 Leaving the Backups settings page does not cancel preparation. Entering the background calls `VaultModel.lock()` from `CalculatorView`. Lock cancels preparation, read-back verification and connected-folder work; clears private UI state; changes the generation; and queues `VaultEngine.lock()`. The repository then drops its key, header and manifest.
 

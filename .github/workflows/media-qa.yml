@@ -15,6 +15,7 @@ jobs:
       ARITHEN_CAPACITY_QA: ${{ github.ref_name == 'codex/media-capacity-qa' && '1' || '0' }}
       # Follow-up commits can rerun the failed journey and changed backup/grid code.
       ARITHEN_FOCUSED_QA: ${{ contains(github.event.head_commit.message, '[focused-qa]') && '1' || '0' }}
+      ARITHEN_BACKGROUND_QA: ${{ contains(github.event.head_commit.message, '[background-qa]') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify storage and independent recovery first
@@ -83,6 +84,7 @@ jobs:
           ui_status=0
           ui_target=ArithenUITests
           if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then ui_target=ArithenUITests/ArithenUITests/testCalculatorSetupLibraryAndBackupJourneys; fi
+          if [ "$ARITHEN_BACKGROUND_QA" = 1 ]; then ui_target=ArithenUITests/ArithenUITests/testManualBackupAcrossBackground; fi
           xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
             -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath .build/simulator/DerivedData \
