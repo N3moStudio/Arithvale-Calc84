@@ -57,8 +57,10 @@ def main():
             assert prompt.encode() in binary, 'Missing expected motion/progress UI: '+prompt
         for prompt in ('Reset Appearance', 'Import from Files'):
             assert prompt.encode() in binary, 'Missing expected appearance UI: '+prompt
+        # Largest Items' short title is exercised by simulator UI tests. Its
+        # longer accessibility label survives optimized small-string encoding.
         for prompt in ('Your backup copies', 'No recovery check recorded for this backup',
-                       'Index New Photos', 'Largest Items',
+                       'Index New Photos', 'Move Selected to Recently Deleted',
                        'Tags, separated by commas'):
             assert prompt.encode() in binary, 'Missing expected library UI: '+prompt
         for prompt in ('Receive Backup from Files', 'Receive without the Picker', 'Or share from Files'):
