@@ -27,7 +27,10 @@ final class CodexMediaBenchmarks: XCTestCase {
               let movie60 = bundle.url(forResource: "qa-60", withExtension: "mp4") else {
             throw XCTSkip("Generate the 4K fixtures with the media QA workflow.")
         }
-        XCTAssertEqual(PHPhotoLibrary.authorizationStatus(for: .readWrite), .authorized)
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+            XCTFail("The preceding UI journey must grant Photos full access before the media benchmark.")
+            return
+        }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
