@@ -131,11 +131,22 @@ final class ArithenUITests: XCTestCase {
 
     private func checkFilesPickerAndCancel(_ title: String = "Choose Backup File") {
         tap(title)
-        let cancel = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 15), "System Files picker must remain presented")
+        XCTAssertTrue(app.otherElements["Browse View (Picker)"].waitForExistence(timeout: 15), "System Files picker must remain presented")
         capture("files-picker-presented")
-        cancel.tap()
+        cancelFilesPicker()
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
+    }
+
+    private func cancelFilesPicker() {
+        // iOS 26.2 exposes the Files Cancel control as an Other element in
+        // its glass header, not always as a Button. Keep the exact label and
+        // require a hittable control and actual dismissal.
+        let cancel = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Cancel")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.otherElements["Browse View (Picker)"])
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 10), .completed)
     }
 
     private func verifyBackupCodePreference() {
@@ -262,8 +273,9 @@ final class ArithenUITests: XCTestCase {
         // Exercise the real scene and both presentation-dismissal callbacks. A
         // model-only lock test cannot catch a view accidentally locking twice.
         tap("Create Backup")
-        let exportCancel = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(exportCancel.waitForExistence(timeout: 20), "Prepared archive must open the system Save picker")
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "Prepared archive must open the system Save picker")
+        XCTAssertTrue(save.isHittable)
         capture("backup-before-background")
         XCUIDevice.shared.press(.home)
         let backgrounded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -276,9 +288,10 @@ final class ArithenUITests: XCTestCase {
         enter("963852"); holdEquals()
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 15))
         tap("Settings"); tap("Backups")
-        XCTAssertTrue(exportCancel.waitForExistence(timeout: 15), "The encrypted archive must survive dismissal and be offered after authentication")
+        XCTAssertTrue(save.waitForExistence(timeout: 15), "The encrypted archive must survive dismissal and be offered after authentication")
+        XCTAssertTrue(save.isHittable)
         capture("backup-after-background-reauthentication")
-        exportCancel.tap()
+        cancelFilesPicker()
         let createBackup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Create Backup")).firstMatch
         let retryReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: createBackup)
         XCTAssertEqual(XCTWaiter.wait(for: [retryReady], timeout: 10), .completed)
