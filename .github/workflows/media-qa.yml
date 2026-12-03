@@ -97,6 +97,10 @@ jobs:
             grep -E 'Test Case .* failed|error:|Attempt to present|already presenting|not in the window hierarchy|only presenting a single sheet' .build/simulator/xcodebuild.log | tail -40 || true
             tail -n 200 .build/simulator/xcodebuild.log
             xcrun simctl spawn "$device" log show --last 35m --style compact --predicate 'subsystem == "studio.n3mo.calc84" AND category == "ViewerNavigation"' || true
+            # The full native Photos suite requires the UI journey's real
+            # permission grant. Do not leave it waiting on a system prompt
+            # after a failed prerequisite. Focused native tests are independent.
+            if [ "$ARITHEN_FOCUSED_QA" != 1 ]; then exit "$ui_status"; fi
           fi
           # Generate a real coded stream over 4 GiB without encoding 108,000 distinct frames.
           free_kib=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')

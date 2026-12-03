@@ -138,14 +138,20 @@ final class ArithenUITests: XCTestCase {
     }
 
     private func cancelFilesPicker() {
-        // iOS 26.2 exposes the Files Cancel control as an Other element in
-        // its glass header, not always as a Button. Keep the exact label and
-        // require a hittable control and actual dismissal.
-        let cancel = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Cancel")).firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
-        XCTAssertTrue(cancel.isHittable)
-        cancel.tap()
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.otherElements["Browse View (Picker)"])
+        let picker = app.otherElements["Browse View (Picker)"]
+        XCTAssertTrue(picker.exists)
+        // The export sheet has no hittable Cancel button on iOS 26.2; an
+        // unrelated hidden Other element retains that label over the More
+        // button. Exercise the real interactive dismissal in that layout.
+        if let cancel = app.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+            cancel.tap()
+        } else {
+            XCTAssertTrue(picker.isHittable)
+            let start = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
+            let end = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: picker)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 10), .completed)
     }
 
