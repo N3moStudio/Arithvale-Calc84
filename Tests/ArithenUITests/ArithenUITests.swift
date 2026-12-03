@@ -131,14 +131,16 @@ final class ArithenUITests: XCTestCase {
 
     private func checkFilesPickerAndCancel(_ title: String = "Choose Backup File") {
         tap(title)
-        XCTAssertTrue(app.otherElements["Browse View (Picker)"].waitForExistence(timeout: 15), "System Files picker must remain presented")
+        XCTAssertTrue(app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].waitForExistence(timeout: 15), "System Files picker must remain presented")
         capture("files-picker-presented")
         cancelFilesPicker()
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
     }
 
     private func cancelFilesPicker() {
-        let picker = app.otherElements["Browse View (Picker)"]
+        // The navigation bar is shared by Recents, Browse, and Save. The
+        // Browse root is absent when an opening picker starts in Recents.
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
         XCTAssertTrue(picker.exists)
         // The export sheet has no hittable Cancel button on iOS 26.2; an
         // unrelated hidden Other element retains that label over the More
@@ -146,9 +148,10 @@ final class ArithenUITests: XCTestCase {
         if let cancel = app.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).allElementsBoundByIndex.first(where: { $0.isHittable }) {
             cancel.tap()
         } else {
-            XCTAssertTrue(picker.isHittable)
-            let start = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
-            let end = picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+            let sheet = app.otherElements["Browse View (Picker)"]
+            XCTAssertTrue(sheet.isHittable)
+            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02))
+            let end = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
             start.press(forDuration: 0.1, thenDragTo: end)
         }
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: picker)
