@@ -1,26 +1,47 @@
 # Arithen project status
 
-Updated December 2, 2026 (Pacific time). App: Arithen; repository: N3moStudio/Arithvale-Calc84.
+Updated December 3, 2026 (Pacific time). Repository: N3moStudio/Arithvale-Calc84.
 
 ## Resume here
 
-**Confirmed user correction, December 2:** "Remove Share -> Arithen; keep the Files picker." This explicit clarification supersedes both earlier interpretations. Remove external Share/Open In registration and URL routing, remove share instructions/empty receiving sections, and keep in-app Files import/backup selection. Preserve access to already-staged copies; no inbox data is erased by this change. Native verification of this follow-up is pending.
+The user requested continued fixes, complete automated verification, and an IPA. Version **0.15.1, build 30**, tested app source **5710a750f24b1d787eb80b0815d089fdc36de812** on `codex/screenshot-fixes-2026-12-01`.
 
-**Active December 2 follow-up:** manual backup continuation has a detached encrypted snapshot worker, iOS 26 continued-task adapter, cancellation/drain ownership, and authenticated re-offer of ready archives. Source `ee6e555` passed core/recovery and all 24 selected simulator tests in [run 46934261836](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46934261836), around 10:15 a.m. Pacific. The later dismissal-fix source `fa3ddd6` passed native compilation, core/recovery and all 23 backup/grid native tests in [run 46935465631](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46935465631), ending around 10:34 a.m. Pacific, but its UI journey failed: the archive was ready and the Save picker had not appeared. This is not a fully passing run.
+**Complete: automated native verification, release compilation and package validation passed. Latest verified unsigned IPA is ready for delivery.**
 
-The follow-up makes picker presentation respond to screen visibility and the pending request together in a view task. It keeps the actual Save-dialog assertion, adds ordinary/backup Files picker cancellation checks and absent-share-control assertions, and includes existing FilesImportModelTests in focused QA. Verification of this correction and the share-flow removal is pending. The user explicitly approved pushing these changes to the public development branch and running native tests. Local access has returned; all local changes are preserved. No IPA or release was requested. See `Docs/BACKGROUND-BACKUP-NEXT.md` for key lifetime, storage and remaining physical-device/LiveContainer acceptance.
+- [Full verification run 47099846077](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/47099846077), native job 144230406984: core and independent recovery passed; simulator **63 passed, 0 failed, 1 skipped**, 64 total. The skipped case is the opt-in greater-than-4-GiB capacity fixture. Full UI, integration and Reduce Motion suites completed December 3 around 4:51 a.m. Pacific.
+- [Focused verification run 47099862125](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/47099862125): **27 passed, 0 failed, 0 skipped** with identical app/test code. Covers actual background lock, authentication and ready-archive re-offer, Save-sheet cancellation/retry, backup and ordinary Files pickers, removed-share controls, and native backup/grid/Files tests.
+- [Successful IPA build 47123645600](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/47123645600), job **144314013100**, completed December 3 at **6:16 a.m. Pacific**, source **ff72232c8b33e5ef1435b18bc5b397f3921c52b7** on `codex/verified-ipa-2026-12-03`: macOS 15 Arm / Xcode 26.2. Workflow compares every changed path against native-tested source 5710a750 and allows only the packaging checker and this workflow to differ. All app/test inputs matched the successful native run. Fresh **192 core tests passed, 0 failed, 1 optional capacity test skipped; 28 recovery tests passed, 0 failed**. Native arm64 release compilation and package validation both passed.
+- Prior Arm build 47118745432 / 144307383357 passed core, recovery and native release compilation, then rejected packaging because the short title `Largest Items` is absent as contiguous bytes in the optimized executable. The title/screen already passed native UI tests. Checker now requires its long `Move Selected to Recently Deleted` label instead, consistent with existing small-string handling. Do not deliver the rejected artifact 15730684369.
+- The earlier Intel IPA job 144265414634 failed without retrievable logs or an artifact; exact cause unconfirmed. Do not use that attempt as build evidence.
 
-The original Calc84/Arithvale conversation stopped loading. Recovery used conversation-search excerpts, the existing working copy, Docs/NEW-CHAT-HANDOFF.md, Docs/RESEARCH-PREP-2026-12-01.md, and GitHub source/test evidence. The complete voice-to-text transcript and all original screenshots have not been recovered. Do not claim every historical request is captured or completed.
+## Verified IPA delivery
 
-The original checkout is on main at dc3f643 with intentional working changes. Those changes were preserved in an isolated local continuation branch, codex/recovered-requests-2026-12-01, with checkpoint a6a24ee. Do not reset the original checkout to main. Remote continuation uses codex/screenshot-fixes-2026-12-01; its starting head is 137676f43e8c07cdd1a6eda98fc5cfd7f7070b9a. Touched source/test files were checked against that remote version before editing.
+[Download Arithen 0.15.1 build 30 bundle](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/47123645600/artifacts/15732440847). Unzip and use `Releases/Arithen-0.15.1-test-7065950f/Arithen-0.15.1-test.ipa`. It is unsigned; update using the existing installer/signing identity and data container. Do not uninstall the current library.
 
-## Last verified baseline
+IPA SHA-256: `7065950fa3f2c6736df4d68bf0de5288ee9a06b5a7d3c6272edbf5427656418f`.
+Artifact ZIP SHA-256: `3bc94fca8c8378fa82eb138a36b5b50e31eccd8a714e0ab3e80883640b5d48a1`; size 16,621,615 bytes; artifact 15732440847, expires March 3, 2027. Bundle contains BUILD-RESULT.json, source snapshot, logs and device checks. Local network materialization is unavailable, so delivery uses the verified GitHub artifact URL. No public release or main merge was requested.
 
-- Simulator-tested source: 5750ea7c53d91a7309304652c81ef3f613102bc5.
-- [Run 46808292539](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46808292539) completed December 1 at approximately 8:56 p.m. Pacific (December 2 04:56 UTC). Core/recovery stages succeeded; 16 selected simulator tests passed with no failures or skips.
-- 137676f is the subsequent documentation-only handoff commit. It does not change that tested app.
-- Earlier broad run 46796530124 recorded 52 passes, one test-control failure, and one opt-in capacity skip. The follow-up corrected the UI selectors and checked the affected setup, Files, backup and grid flows. Do not describe 16 selected tests as a fresh full-suite run.
-- No new IPA is requested or built in this continuation.
+## Implemented changes
+
+- **User's explicit correction: remove Share -> Arithen; keep the Files picker.** Incoming Share/Open In registration, external URL routing and share instructions are removed. In-app file selection and access to previously staged encrypted copies remain. No staged data is erased by this change.
+- Manual backups use a detached encrypted snapshot worker and iOS 26 continued-processing adapter. Private UI and engine lock immediately on background. A finished encrypted archive can be offered after authentication to the same library. Explicit Lock cancels/discards; cancellation and expiration retain operation ownership until the worker drains.
+- Save presentation responds to both visibility and pending request. Prepared backups can be cancelled while awaiting a destination; stale save callbacks cannot finish a newer request.
+- Largest Items replaces Storage/duplicate review, retaining previews, measured sizes, retry/empty states and explicit Cancel/Move confirmation.
+- Choose Backup Folder shortcut is removed; ordinary Files selection and connected-folder automatic backups remain.
+- About uses the packaged version/build. Current candidate is 0.15.1 (30).
+- UI tests now recognize native Files navigation in both Recents and Browse and dismiss the actual Save sheet. Earlier selector failures did not prove missing Save presentation. Workflow stops promptly on failed prerequisites.
+
+## Verification limits
+
+Actual iPhone/LiveContainer scheduling of long background tasks and live MEGA/Blomp transfers remain unverified. The simulator verifies background lock and authenticated archive re-offer; native model tests exercise grant, cancellation and drain behavior. Physical touch, VoiceOver, provider behavior and the user's exact media workload remain device acceptance items.
+
+The full simulator benchmark imported 150/150/150/250 synthetic items in 7.31/8.01/7.62/16.07 seconds and verified original bytes/capture dates for an image and two 30-minute 4K movies. These are simulator measurements, not phone performance guarantees.
+
+## Recovery provenance and workspace
+
+The original conversation stopped loading. Recovery used available conversation excerpts, existing source, Docs/NEW-CHAT-HANDOFF.md, Docs/RESEARCH-PREP-2026-12-01.md and source-bound GitHub evidence. The complete voice-to-text transcript and original screenshots were not recovered. Do not claim every historical request is captured or finished.
+
+Original checkout: `C:\Users\naith\OneDrive\Documents\ChatGPT\iOS Apps\Arithvale-Calc84`. Preserve its intentional changes; do not reset it. Active isolated checkout: `work/Arithvale-Calc84`, local branch `codex/recovered-requests-2026-12-01`. Local and remote histories differ; transfer reviewed files rather than force-pushing the local branch. Earlier failed runs and superseded candidates remain in Git history.
 
 ## Recovered requests and disposition
 
@@ -37,30 +58,3 @@ The original checkout is on main at dc3f643 with intentional working changes. Th
 | Continue backups in the background | Manual continuation is implemented with an iOS 26 scheduler adapter, immediate private UI/engine lock, restricted export authority, cancellation and authenticated archive re-offer. Current source verification is recorded above; real-device scheduling and LiveContainer acceptance remain open. |
 | Remove "pickerless revive" | Explicitly clarified December 2: remove Share -> Arithen; keep the Files picker. Incoming document registration/URL handling and share instructions are removed. Existing staged copies remain usable until imported/discarded. |
 | Calculator middle editing/history, native tabs, Files retry and media gestures | Existing baseline work is retained. Use its source-bound tests; real-device touch/glass/VoiceOver and provider behavior remain separate acceptance. |
-
-## Current continuation changes
-
-- Replace the Storage overview/duplicate UI with LargestItemsView. Retain original previews and the existing soft-delete operation. Measurements are tied to view lifetime; stale/cancelled work cannot publish after lock, and missing measurements are not displayed as zero bytes.
-- Remove the Choose Backup Folder shortcut from BackupInputSection without changing archive decoding, file staging or connected-folder preferences.
-- Allow Cancel Backup while a prepared archive waits for its save destination. Hold the busy gate until owned-file cleanup finishes. Ignore completion from an older export request.
-- Add native regression coverage for prepared cancellation/retry/stale completion and UI checks for Largest Items, cancel-preserves-content, and the simpler file chooser.
-
-## Earlier continuation validation
-
-Verified source is `0c7d17eaaeae3f5c512262c3853a82ee699f7866` on `codex/screenshot-fixes-2026-12-01`; the matching isolated local source commit is `aee2131`. The initial change was remote `78e79d1` / local `365676f`. Before publication, 181 baseline source/test/build files were compared byte-for-byte with the remote baseline using Git blob identities. Local diff/consistency checks passed.
-
-All 28 independent Python recovery tests passed locally against the existing Swift-produced audited fixtures (207.358 seconds). Windows has no Swift/Xcode runtime; this result is not native compilation.
-
-[Focused native run 46839921380](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46839921380) started December 2 at 12:17 a.m. Pacific for source `78e79d1`. Its core/recovery stages passed, but native compilation failed before UI tests: Swift could not type-check the chained size-sorting expression in LargestItemsView.swift:15 within its limit. Saved compiler evidence was extracted by [diagnostic run 46842281316](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46842281316), without rebuilding.
-
-The correction splits filtering, measurement, sorting and projection into typed expressions. The QA workflow now prints compiler errors before the log tail and avoids a secondary measurement error when compilation did not produce an installed app. [Focused native rerun 46842585730](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46842585730) passed on source `0c7d17e`, finishing December 2 at approximately 1:13 a.m. Pacific (09:13 UTC). Core/recovery, native compilation and all 17 selected simulator tests passed, with zero failures or skips. Its scope was the setup/library/backup/Files UI journey, BackupPresentationTests and MemoryGridTests. This is a focused rerun, not a new full media-capacity run. GitHub stores evidence artifacts with the exact source SHA.
-
-The Windows workspace briefly disconnected after local source commit `aee2131`; the saved remote checkpoint was reconciled on return. Four screenshots from that successful run were visually reviewed through [evidence run 46849146781](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/46849146781): Largest Items empty, populated and cancellation-confirmation states, plus Check a Backup. The captured layout shows readable size/name labels, clear Cancel/Move choices and no Choose Backup Folder action. This evidence is for the standard simulator layout, not a broad device/VoiceOver audit. Do not claim device/LiveContainer acceptance from simulator checks. Do not build an IPA, merge main or publish a release without a request.
-
-The [background backup continuation record](Docs/BACKGROUND-BACKUP-NEXT.md) now describes the implementation, key lifetime, cancellation, source-bound evidence and remaining device checks. Its original investigation remains as historical context.
-
-Next acceptance work is actual device/LiveContainer scheduling, screen lock, long exports and the user's Files provider. The disabled starter-code question is unanswered; leave existing behavior unchanged. Reuse existing recovery/media fixtures and already-passed results. Keep all seven themes, Bloom default, native glass/accessibility fallbacks, archive compatibility and operation ownership intact.
-
-## Published continuation checkpoint
-
-Source `9e48fff28d817d07372b699b148a742124ac1738` is published on `codex/screenshot-fixes-2026-12-01`; local source commit is `f0349ae`. All 18 transferred file blobs matched the reviewed local content. Plist structure, package-script Python syntax and diff checks passed locally. The user explicitly approved publication and native tests. GitHub had not created an Actions run for this push as of December 2, 11:08 a.m. Pacific. This documentation update retries the normal focused QA trigger with app source unchanged. Do not claim native verification until a source-bound run completes.
