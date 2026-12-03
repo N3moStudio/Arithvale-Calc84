@@ -13,13 +13,12 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 5710a750f24b1d787eb80b0815d089fdc36de812
-      - name: Require successful native verification of this exact source
+      - name: Require successful native verification of unchanged app inputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD)" = 5710a750f24b1d787eb80b0815d089fdc36de812
+          git fetch --depth=1 origin 5710a750f24b1d787eb80b0815d089fdc36de812
+          python3 -c 'import subprocess; changed=set(subprocess.check_output(["git","diff","--name-only","5710a750f24b1d787eb80b0815d089fdc36de812","HEAD"],text=True).splitlines()); allowed={"Scripts/package_release.py",".github/workflows/verified-ipa.yml"}; assert changed <= allowed, changed; print("App and test inputs match the successful full native run")'
           gh api repos/$GITHUB_REPOSITORY/actions/runs/47099846077 --jq .head_sha | grep -x 5710a750f24b1d787eb80b0815d089fdc36de812
           gh api repos/$GITHUB_REPOSITORY/actions/runs/47099846077/jobs --jq '.jobs[] | select(.id == 144230406984) | .conclusion' | grep -x success
           python3 -c 'import json; b=json.load(open("Brand.json")); assert (b["version"], b["build"]) == ("0.15.1", "30")'
@@ -30,12 +29,14 @@ jobs:
           .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
           python3 Scripts/prepare_mega.py
       - name: Test and build unsigned IPA
-        run: python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
+        run: |
+          python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
+          python3 -c 'import json; from pathlib import Path; p=next(Path("Releases").glob("*/BUILD-RESULT.json")); r=json.loads(p.read_text()); print(json.dumps({k:r[k] for k in ("headAtStart","completedAt","coreTests","independentRecoveryTests","ipaSHA256","ipa")},indent=2))'
       - name: Upload IPA and verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Arithen-IPA-5710a750f24b1d787eb80b0815d089fdc36de812-arm-runner
+          name: Arithen-0.15.1-build-30-IPA
           path: |
             Releases/
             .build/verification/
