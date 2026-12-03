@@ -1,0 +1,195 @@
+name: Arithen focused backup verification
+on:
+  push:
+    branches: [codex/ipa-backup-check-2026-12-03]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core-and-simulator:
+    # Keep the allocated Arm Mac for both suites. A second runner may never be assigned.
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      # Keep large disk benchmarks opt-in; screenshot fixes run all functional suites.
+      ARITHEN_CAPACITY_QA: ${{ github.ref_name == 'codex/media-capacity-qa' && '1' || '0' }}
+      # Follow-up commits can rerun the failed journey and changed backup/grid code.
+      ARITHEN_FOCUSED_QA: ${{ contains(github.event.head_commit.message, '[focused-qa]') && '1' || '0' }}
+      ARITHEN_BACKGROUND_QA: ${{ contains(github.event.head_commit.message, '[background-qa]') && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify storage and independent recovery first
+        run: |
+          python3 -m venv .build/core-python
+          .build/core-python/bin/pip install -r Scripts/recovery-requirements.txt
+          python3 Scripts/verify_release.py --python "$PWD/.build/core-python/bin/python"
+      - name: Report completed storage stages
+        if: always()
+        run: grep 'MEDIA_QA' .build/verification/*/core-tests.log || true
+      - name: Upload core evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arithen-Core-${{ github.sha }}
+          path: .build/verification/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Prepare real app simulator host
+        id: prepare_simulator
+        if: ${{ !cancelled() }}
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+          ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+        run: |
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+          if [ "$ARITHEN_FOCUSED_QA" != 1 ]; then
+            command -v ffmpeg >/dev/null || brew install ffmpeg
+            for rate in 30 60; do
+            ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=blue:s=3840x2160:r=$rate" -t 1 -c:v libx264 -threads 2 -preset ultrafast -crf 34 -pix_fmt yuv420p -g "$rate" "$RUNNER_TEMP/clip-$rate.mp4"
+            ffmpeg -hide_banner -loglevel error -stream_loop -1 -i "$RUNNER_TEMP/clip-$rate.mp4" -t 1800 -c copy -movflags +faststart "Tests/ArithenAppTests/qa-$rate.mp4"
+            ffprobe -v error -show_entries stream=width,height,r_frame_rate,duration -of json "Tests/ArithenAppTests/qa-$rate.mp4"
+            done
+          fi
+          python3 Scripts/prepare_simulator.py
+      - name: Run simulator journeys and capture screenshots
+        if: ${{ !cancelled() && steps.prepare_simulator.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          device=$(cat .build/simulator/device-id.txt)
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          # A public app icon is disposable media, not a fixture/unlock hook in the app.
+          xcrun simctl launch "$device" com.apple.DocumentsApp
+          xcrun simctl addmedia "$device" AppIcon.png
+          xcodebuild build-for-testing -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath .build/simulator/DerivedData \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            > .build/simulator/xcodebuild.log 2>&1 || {
+              grep -n -B 3 -A 8 -E 'error:|failed with|signal' .build/simulator/xcodebuild.log | tail -n 200 || true
+              tail -n 100 .build/simulator/xcodebuild.log
+              exit 1
+            }
+          app=.build/simulator/DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app
+          plutil -convert xml1 -o .build/simulator/built-app-info.plist "$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = studio.n3mo.calc84
+          codesign --verify "$app"
+          xcrun simctl install "$device" .build/simulator/DerivedData/Build/Products/Debug-iphonesimulator/FilesSampleExporter.app
+          # Run the real permission/import journey first. On this iOS 26 runtime,
+          # simctl's successful Photos grant did not authorize PhotoKit read/write.
+          # The journey accepts the system dialog; native tests verify that actual
+          # authorization before saving synthetic restored media into Photos.
+          ui_status=0
+          ui_target=ArithenUITests
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then ui_target=ArithenUITests/ArithenUITests/testCalculatorSetupLibraryAndBackupJourneys; fi
+          if [ "$ARITHEN_BACKGROUND_QA" = 1 ]; then ui_target=ArithenUITests/ArithenUITests/testManualBackupAcrossBackground; fi
+          xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath .build/simulator/DerivedData \
+            -only-testing:"$ui_target" -resultBundlePath .build/simulator/UI.xcresult \
+            -skip-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
+            -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
+          # Report the first failure and still collect the independent integration and motion results.
+          if [ "$ui_status" -ne 0 ]; then
+            grep -E 'Test Case .* failed|error:|Attempt to present|already presenting|not in the window hierarchy|only presenting a single sheet' .build/simulator/xcodebuild.log | tail -40 || true
+            tail -n 200 .build/simulator/xcodebuild.log
+            xcrun simctl spawn "$device" log show --last 35m --style compact --predicate 'subsystem == "studio.n3mo.calc84" AND category == "ViewerNavigation"' || true
+          fi
+          # Generate a real coded stream over 4 GiB without encoding 108,000 distinct frames.
+          free_kib=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
+          if [ "$ARITHEN_CAPACITY_QA" = 1 ] && [ "$free_kib" -gt 29360128 ]; then
+            ffmpeg -hide_banner -loglevel error -f lavfi -i 'color=c=green:s=3840x2160:r=30' -t 2 -c:v libx264 -threads 2 -preset ultrafast -pix_fmt yuv420p -b:v 22M -minrate 22M -maxrate 22M -bufsize 3M -x264-params 'nal-hrd=cbr:force-cfr=1' -g 30 "$RUNNER_TEMP/heavy-seed.mp4"
+            heavy="$RUNNER_TEMP/arithen-qa-heavy-4k30.mp4"
+            ffmpeg -hide_banner -loglevel error -stream_loop -1 -i "$RUNNER_TEMP/heavy-seed.mp4" -t 1800 -c copy -metadata creation_time=2025-11-17T04:05:06Z "$heavy"
+            info=$(xcrun simctl get_app_container "$device" studio.n3mo.calc84 data)/Documents/qa-heavy.txt
+            shasum -a 256 "$heavy" | cut -d ' ' -f 1 > "$info"
+            stat -f %z "$heavy" >> "$info"
+            ffprobe -v error -show_entries stream=width,height,r_frame_rate,duration -of json "$heavy"
+            xcrun simctl addmedia "$device" "$heavy"
+            rm "$heavy"
+          else
+            echo "MEDIA_QA high-bitrate capacity fixture not requested or insufficient space ($free_kib KiB free)"
+          fi
+          integration_status=0
+          integration_targets=(-only-testing:ArithenAppTests)
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then
+            integration_targets=(-only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/MemoryGridTests -only-testing:ArithenAppTests/FilesImportModelTests)
+          fi
+          xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath .build/simulator/DerivedData \
+            "${integration_targets[@]}" -resultBundlePath .build/simulator/Integration.xcresult \
+            -skip-testing:ArithenAppTests/NativeSelectionAccessibilityTests \
+            -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            >> .build/simulator/xcodebuild.log 2>&1 || integration_status=$?
+          if [ "$ARITHEN_FOCUSED_QA" = 1 ]; then
+            xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult --output-path .build/simulator/Journeys.xcresult
+            if [ "$ui_status" -ne 0 ] || [ "$integration_status" -ne 0 ]; then
+              tail -n 100 .build/simulator/xcodebuild.log
+              exit 1
+            fi
+            exit 0
+          fi
+          # Set the simulated system preference, then start a fresh accessibility session.
+          # The hosted test checks UIKit's runtime value on the same simulator as the tab journey.
+          xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          test "$(xcrun simctl spawn "$device" defaults read com.apple.Accessibility ReduceMotionEnabled)" = 1
+          motion_status=0
+          export TEST_RUNNER_ARITHEN_MOTION_QA=1
+          xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath .build/simulator/DerivedData \
+            -only-testing:ArithenAppTests/NativeSelectionAccessibilityTests \
+            -only-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
+            -resultBundlePath .build/simulator/ReduceMotion.xcresult \
+            -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            >> .build/simulator/xcodebuild.log 2>&1 || motion_status=$?
+          xcrun xcresulttool get test-results summary --path .build/simulator/ReduceMotion.xcresult | jq -e '.passedTests == 2 and .skippedTests == 0' || motion_status=1
+          xcrun xcresulttool merge .build/simulator/UI.xcresult .build/simulator/Integration.xcresult .build/simulator/ReduceMotion.xcresult \
+            --output-path .build/simulator/Journeys.xcresult
+          if [ "$ui_status" -ne 0 ] || [ "$integration_status" -ne 0 ] || [ "$motion_status" -ne 0 ]; then
+            tail -n 100 .build/simulator/xcodebuild.log
+            exit 1
+          fi
+      - name: Report benchmark measurements
+        if: always()
+        run: |
+          device=$(cat .build/simulator/device-id.txt)
+          data=$(xcrun simctl get_app_container "$device" studio.n3mo.calc84 data 2>/dev/null) || exit 0
+          if [ -f "$data/Documents/qa-measurements.txt" ]; then
+            cp "$data/Documents/qa-measurements.txt" .build/simulator/
+            cat .build/simulator/qa-measurements.txt
+          fi
+      - name: Export simulator evidence
+        if: always()
+        run: |
+          result=.build/simulator/Journeys.xcresult
+          if [ ! -d "$result" ]; then result=.build/simulator/UI.xcresult; fi
+          if [ -d "$result" ]; then
+            xcrun xcresulttool export attachments --path "$result" --output-path .build/simulator/screenshots
+            xcrun xcresulttool get test-results summary --path "$result" | tee .build/simulator/test-summary.json
+          fi
+      - name: Upload simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arithen-Simulator-${{ github.sha }}
+          path: |
+            .build/simulator/qa-measurements.txt
+            .build/simulator/device.json
+            .build/simulator/built-app-info.plist
+            .build/simulator/xcodebuild.log
+            .build/simulator/test-summary.json
+            .build/simulator/screenshots/
+            .build/simulator/Journeys.xcresult/
+            .build/simulator/UI.xcresult/
+            .build/simulator/Integration.xcresult/
+            .build/simulator/ReduceMotion.xcresult/
+          include-hidden-files: true
+          if-no-files-found: error
