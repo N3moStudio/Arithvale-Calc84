@@ -1,7 +1,7 @@
 name: Arithen setup fix verification
 on:
   push:
-    branches: [codex/setup-keyboard-2026-12-03, codex/screenshot-fixes-2026-12-01]
+    branches: [codex/screenshot-fixes-2026-12-01]
 permissions:
   contents: read
 jobs:
