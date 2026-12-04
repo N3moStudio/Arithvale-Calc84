@@ -255,6 +255,101 @@ final class ArithenUITests: XCTestCase {
         XCTAssertEqual(display.value as? String, "0")
     }
 
+    func testSetupKeyboardAndValidation() { exerciseSetupKeyboardAndValidation() }
+
+    func testSetupKeyboardAndValidationAtLargeText() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        exerciseSetupKeyboardAndValidation()
+    }
+
+    private func exerciseSetupKeyboardAndValidation() {
+        // CI runs each setup case in a freshly installed disposable simulator app.
+        app.launch()
+        XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 15))
+        enter("160160"); holdEquals()
+        XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
+        let key = app.staticTexts["setup.newRecoveryKey"]
+        reveal(key)
+        let originalKey = key.label
+        let tail = String(originalKey.filter { $0.isHexDigit }.suffix(8))
+        XCTAssertEqual(tail.count, 8)
+        let saved = app.switches["setup.savedRecoveryKey"]
+        reveal(saved)
+        (saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved).tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: saved)], timeout: 5), .completed)
+        let confirm = app.textFields["setup.confirmRecoveryKey"]
+        func dismissKeyboard() {
+            let done = app.buttons["setup.dismissKeyboard"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        func requirement(_ text: String) {
+            let hint = app.staticTexts["setup.remainingRequirement"]
+            reveal(hint)
+            XCTAssertTrue(hint.label.contains(text), hint.label)
+            XCTAssertFalse(app.buttons["Create Library"].isEnabled)
+        }
+        reveal(confirm); confirm.tap(); confirm.typeText(String(tail.prefix(6)))
+        dismissKeyboard()
+        requirement("exactly 8")
+        reveal(confirm); confirm.tap(); confirm.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "ZZZZZZZZ")
+        dismissKeyboard()
+        requirement("does not match")
+        reveal(confirm); confirm.tap(); confirm.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + tail)
+        dismissKeyboard()
+        requirement("new calculator code")
+        let code = app.secureTextFields["New calculator code"]
+        reveal(code); code.tap(); code.typeText("96385274")
+        dismissKeyboard()
+        requirement("again")
+        let repeatCode = app.secureTextFields["Confirm calculator code"]
+        reveal(repeatCode); repeatCode.tap(); repeatCode.typeText("963852")
+        dismissKeyboard()
+        requirement("do not match")
+        reveal(repeatCode); repeatCode.tap(); repeatCode.typeText("74")
+        dismissKeyboard()
+        let create = app.buttons["Create Library"]
+        reveal(create); XCTAssertTrue(create.isEnabled)
+        // Scroll away while the number pad is open, visit cloud recovery,
+        // and return without re-focusing or losing the completed form.
+        reveal(code); code.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let cloud = app.buttons["Restore from Cloud"]
+        for _ in 0..<18 {
+            if cloud.exists && cloud.isHittable { break }
+            app.swipeDown()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(cloud.isHittable); cloud.tap()
+        XCTAssertTrue(app.navigationBars["Cloud Recovery"].waitForExistence(timeout: 10))
+        let heading = app.staticTexts["cloud.recoveryHeading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["cloud.recoveryHeading"].exists)
+        capture("cloud-recovery-heading-and-services")
+        for provider in ["MEGA", "Blomp"] {
+            let service = app.buttons["cloud.service." + provider]
+            reveal(service)
+            XCTAssertTrue(service.isEnabled && service.isHittable)
+            service.tap()
+            XCTAssertTrue(app.navigationBars[provider].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.textFields["Email"].exists)
+            back()
+        }
+        back()
+        XCTAssertTrue(app.navigationBars["Welcome"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        reveal(key); XCTAssertEqual(key.label, originalKey)
+        reveal(create); XCTAssertTrue(create.isEnabled)
+        capture("setup-complete-keyboard-dismissed")
+        create.tap()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
+        tap("Lock & Return to Calculator")
+        enter("96385274"); holdEquals()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 20))
+    }
+
     private func createDisposableLibrary() {
         // Create only this disposable simulator's vault through ordinary setup.
         let key = app.staticTexts["setup.newRecoveryKey"]

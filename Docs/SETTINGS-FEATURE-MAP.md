@@ -1,5 +1,19 @@
 # Native Settings Kit adoption - Arithen
 
+## December 3 setup validation and keyboard correction
+
+Setup and recovery retain the full recovery key, explicit saved-key acknowledgement,
+last-eight-character verification, and matching 6-12-digit calculator-code gates.
+Show the missing requirement beside Create Library and in the relevant section.
+Welcome/Recovery and cloud restore share explicit field focus, a navigation Done
+button while editing, interactive scroll dismissal, and focus clearing on navigation.
+Returning from cloud recovery preserves the setup key and draft without reopening
+the keyboard. No keys, existing libraries, credentials or backup formats migrate.
+Cloud Recovery presents "Bring your memories back" as a noninteractive section
+heading. MEGA and Blomp keep their native navigation links with prominent provider
+names, recovery action descriptions, and accessibility hints. Real account sign-in
+and transfers remain unverified; navigation checks do not claim provider success.
+
 ## December 2 incoming-share removal
 
 The user explicitly clarified: remove Share -> Arithen; keep the Files picker. Remove external document-handler registration, the incoming URL route, and share-receiving instructions/empty sections. Ordinary Files import, backup selection, setup/recovery selection, and export remain available. Preserve access to copies already staged by older versions until the user imports or discards them; do not delete inbox data as part of this removal. The import help page now explains the in-app picker.
