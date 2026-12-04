@@ -31,6 +31,7 @@ private struct AccessView: View {
     @State private var password = ""
     @State private var code = ""
     @State private var confirmation = ""
+    @FocusState private var focusedField: SetupInputField?
     @State private var backupCodeEnabled = false
     @State private var restoring = false
     @State private var backups: [QueuedSetupBackup] = []
@@ -41,7 +42,20 @@ private struct AccessView: View {
         && (creating ? setup.canCreate : !password.isEmpty)
         && (!creating || !restoring || (!backups.isEmpty && backupInput.backup == nil && password.isEmpty))
     }
+    private var remainingRequirement: String? {
+        if vault.busy { return nil }
+        if backupInput.working { return "Wait for the selected backup to finish copying." }
+        if creating, let issue = setup.recoveryConfirmationIssue { return issue }
+        if !creating && password.isEmpty { return "Enter your current recovery key or original password." }
+        if let issue = SetupSession.calculatorCodeIssue(code, confirmation: confirmation) { return issue }
+        if creating && restoring {
+            if backupInput.backup != nil || !password.isEmpty { return "Add the selected backup to setup, or clear the selection." }
+            if backups.isEmpty { return "Add an existing backup, or turn off Start from Existing Backups to create an empty library." }
+        }
+        return nil
+    }
     private func clearSecrets() {
+        focusedField = nil
         setup.clear(); password = ""; code = ""; confirmation = ""; backups = []; backupCodeEnabled = false
     }
     var body: some View {
@@ -77,6 +91,7 @@ private struct AccessView: View {
                 if let backup = backupInput.backup {
                     Section {
                         SecureField("Source recovery key or original password", text: $password)
+                            .focused($focusedField, equals: .sourceRecovery)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         Button("Add Backup to Setup") {
                             backups.append(.init(backup: backup, recovery: password))
@@ -103,24 +118,27 @@ private struct AccessView: View {
                 }
             }
             if creating {
-                NewRecoveryKeySection(setup: $setup).disabled(vault.busy)
+                NewRecoveryKeySection(setup: $setup, focus: $focusedField).disabled(vault.busy)
             } else {
                 Section("Current Recovery Key") {
                     SecureField("Recovery key or original password", text: $password)
+                        .focused($focusedField, equals: .sourceRecovery)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
             }
             Section {
                 SecureField("New calculator code", text: $code).keyboardType(.numberPad)
+                    .focused($focusedField, equals: .calculatorCode)
                 SecureField("Confirm calculator code", text: $confirmation).keyboardType(.numberPad)
+                    .focused($focusedField, equals: .codeConfirmation)
                 BackupCodeToggle(enabled: $backupCodeEnabled).disabled(vault.busy)
             } header: { Text("Calculator Code") } footer: {
-                if !code.isEmpty && !VaultCode.valid(code) { Text("Use 6–12 digits, different from 160160.") }
-                else if !confirmation.isEmpty && code != confirmation { Text("The codes don’t match yet.") }
+                if let issue = SetupSession.calculatorCodeIssue(code, confirmation: confirmation) { Text(issue) }
                 Text("Choose 6–12 digits. Type them in the calculator and hold =.")
             }
             Section {
                 Button {
+                    focusedField = nil
                     vault.open(password: creating ? setup.recovery : password, code: code, creating: creating,
                                backups: creating && restoring ? backups : [], backupCodeEnabled: backupCodeEnabled)
                 } label: {
@@ -130,6 +148,10 @@ private struct AccessView: View {
                         if vault.busy { ProgressView() } else { Image(systemName: "arrow.right") }
                     }.frame(minHeight: 44)
                 }.disabled(!canContinue)
+                if let issue = remainingRequirement {
+                    Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        .accessibilityIdentifier("setup.remainingRequirement")
+                }
                 if vault.busy && !vault.status.isEmpty { Text(vault.status).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)) }
             }
             if !creating {
@@ -141,6 +163,7 @@ private struct AccessView: View {
             }
         }
         .backupPicker(backupInput)
+        .modifier(SetupKeyboard(focus: $focusedField))
         .safeAreaInset(edge: .bottom) { Text(AppBrand.name + " " + AppBrand.version).font(.caption).foregroundStyle(ArithenPalette.color(.muted)).padding(6).frame(maxWidth: .infinity).background(.bar) }
         .navigationTitle(creating ? "Welcome" : "Recovery").navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(vault.busy)

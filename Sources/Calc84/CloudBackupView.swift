@@ -11,8 +11,13 @@ struct CloudBackupView: View {
     var body: some View {
         ThemedList {
             Section {
-                Label(restoring ? "Bring your memories back" : cloud.phase, systemImage: "lock.icloud")
-                    .font(.headline).padding(.vertical, 6)
+                if restoring {
+                    Text("Choose a service below. You will need the recovery key belonging to the saved library; cloud sign-in alone cannot decrypt it.")
+                        .foregroundStyle(ArithenPalette.color(.muted))
+                } else {
+                    Label(cloud.phase, systemImage: "lock.icloud")
+                        .font(.headline).padding(.vertical, 6)
+                }
                 if cloud.running {
                     if let progress = cloud.progress { ProgressView(value: progress) }
                     else { ProgressView() }
@@ -23,9 +28,16 @@ struct CloudBackupView: View {
                     Button("Back Up Now", systemImage: "icloud.and.arrow.up") { cloud.backup(vault: vault) }
                         .disabled(vault.busy || cloud.connected.isEmpty).frame(minHeight: 44)
                 }
+            } header: {
+                if restoring {
+                    Text("Bring your memories back")
+                        .font(.title2.bold()).textCase(nil)
+                        .foregroundStyle(ArithenPalette.color(.text))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("cloud.recoveryHeading")
+                }
             } footer: {
-                Text(restoring ? "Use the recovery key belonging to the saved library. Cloud sign-in alone cannot decrypt it."
-                     : "Only items chosen for each service are uploaded.")
+                if !restoring { Text("Only items chosen for each service are uploaded.") }
             }
             Section("Your services") {
                 ForEach(CloudProvider.allCases) { provider in
@@ -33,12 +45,24 @@ struct CloudBackupView: View {
                         CloudProviderView(provider: provider, restoring: restoring, setup: setup)
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            SettingsRow(provider.title, symbol: "icloud", detail: summary(provider))
+                            HStack(spacing: 12) {
+                                Image(systemName: "icloud.and.arrow.down")
+                                    .foregroundStyle(ArithenPalette.color(.accent))
+                                    .frame(width: 32).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(provider.title).font(.headline)
+                                        .foregroundStyle(ArithenPalette.color(.accent))
+                                    Text(restoring ? (cloud.connected.contains(provider) ? "Find & Restore a Backup" : "Connect to Find Backups") : summary(provider))
+                                        .font(.subheadline).foregroundStyle(ArithenPalette.color(.muted))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }.frame(minHeight: 52)
                             if let date = cloud.receipt(for: provider)?.saved {
                                 Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(ArithenPalette.color(.muted))
                             }
                         }.padding(.vertical, 5)
-                    }
+                    }.accessibilityIdentifier("cloud.service." + provider.title)
+                        .accessibilityHint(restoring ? "Open sign-in and recovery options for " + provider.title : "Open backup options for " + provider.title)
                 }
             }
             if !restoring {
@@ -157,6 +181,7 @@ struct CloudRestoreView: View {
     @State private var recovery = ""
     @State private var code = ""
     @State private var repeatCode = ""
+    @FocusState private var focusedField: SetupInputField?
     @State private var backupCodeEnabled = false
     var body: some View {
         ThemedList {
@@ -184,21 +209,28 @@ struct CloudRestoreView: View {
                 Button("Next Page of Backups") { selected = nil; cloud.findBackups(provider, vault: vault, next: true) }.disabled(vault.busy)
             }
             if let selected, cloud.snapshots.contains(selected) {
-                if !testOnly, let setup { NewRecoveryKeySection(setup: setup).disabled(vault.busy) }
+                if !testOnly, let setup { NewRecoveryKeySection(setup: setup, focus: $focusedField).disabled(vault.busy) }
                 Section {
                     SecureField("Source backup’s recovery key", text: $recovery).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($focusedField, equals: .sourceRecovery)
                     StorageEstimateView(bytes: selected.bytes)
                     if !testOnly {
                         SecureField("New calculator code", text: $code).keyboardType(.numberPad)
-                        SecureField("Repeat code", text: $repeatCode).keyboardType(.numberPad)
+                            .focused($focusedField, equals: .calculatorCode)
+                        SecureField("Confirm calculator code", text: $repeatCode).keyboardType(.numberPad)
+                            .focused($focusedField, equals: .codeConfirmation)
                         BackupCodeToggle(enabled: $backupCodeEnabled).disabled(vault.busy)
                     }
                     Button(testOnly ? "Test Recovery" : "Create Library from Backup") {
+                        focusedField = nil
                         cloud.restore(selected, provider: provider, recovery: recovery, code: code, vault: vault, testOnly: testOnly,
                                       newRecovery: testOnly ? nil : setup?.wrappedValue.recovery,
                                       backupCodeEnabled: backupCodeEnabled)
                         recovery = ""; code = ""; repeatCode = ""
                     }.disabled(vault.busy || recovery.isEmpty || (!testOnly && (setup?.wrappedValue.canCreate != true || !VaultCode.valid(code) || code != repeatCode)))
+                    if !testOnly, let issue = setup?.wrappedValue.recoveryConfirmationIssue ?? SetupSession.calculatorCodeIssue(code, confirmation: repeatCode) {
+                        Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                    }
                 } header: { Text("Unlock the source backup") } footer: {
                     Text(testOnly ? "This only checks the backup with its existing key. It does not create a library or change any key. Allow up to three times the backup size in free storage."
                          : "Keep both keys: the old key for the source, and the new key for future backups. Allow up to three times the backup size in free storage while it is checked and copied.")
@@ -211,6 +243,7 @@ struct CloudRestoreView: View {
             }
         }
         .navigationTitle(testOnly ? "Test Recovery" : "Restore Library").navigationBarTitleDisplayMode(.inline)
+        .modifier(SetupKeyboard(focus: $focusedField))
         .onAppear { selected = nil; cloud.snapshots = []; cloud.nextPage = nil }
         .onDisappear { recovery = ""; code = ""; repeatCode = "" }
     }

@@ -25,6 +25,36 @@ private actor CatalogStore: CloudStore {
     }
 }
 final class ReliabilityTests: XCTestCase {
+    func testSetupExplainsMissingAndIncorrectConfirmationWithoutWeakeningGate() {
+        var session = SetupSession()
+        XCTAssertNotNil(session.recoveryConfirmationIssue)
+        session.saved = true
+        XCTAssertEqual(session.recoveryConfirmationIssue, "Enter the last 8 characters of your new recovery key.")
+        session.confirmation = "ABC123"
+        XCTAssertFalse(session.canCreate)
+        XCTAssertTrue(session.recoveryConfirmationIssue?.contains("exactly 8") == true)
+        session.confirmation = "ZZZZZZZZ"
+        XCTAssertFalse(session.canCreate)
+        XCTAssertTrue(session.recoveryConfirmationIssue?.contains("does not match") == true)
+        session.confirmation = String(VaultCode.normalizeRecovery(session.recovery).suffix(8)).lowercased()
+        XCTAssertTrue(session.canCreate)
+        XCTAssertNil(session.recoveryConfirmationIssue)
+        session.saved = false
+        XCTAssertFalse(session.canCreate)
+        session.clear()
+        XCTAssertNotNil(session.recoveryConfirmationIssue)
+    }
+    func testSetupCodeGuidanceCoversEmptyInvalidMissingRepeatAndMismatch() {
+        XCTAssertNotNil(SetupSession.calculatorCodeIssue("", confirmation: ""))
+        for invalid in ["12345", "1234567890123", "160160", "12345a", "１２３４５６"] {
+            XCTAssertNotNil(SetupSession.calculatorCodeIssue(invalid, confirmation: invalid))
+        }
+        XCTAssertTrue(SetupSession.calculatorCodeIssue("96385274", confirmation: "")?.contains("again") == true)
+        XCTAssertTrue(SetupSession.calculatorCodeIssue("96385274", confirmation: "963852")?.contains("do not match") == true)
+        for valid in ["963852", "96385274", "987654321012"] {
+            XCTAssertNil(SetupSession.calculatorCodeIssue(valid, confirmation: valid))
+        }
+    }
     func testSetupRequiresARealAcknowledgedKeyAndClearsTogether() {
         var session = SetupSession()
         XCTAssertFalse(session.canCreate)

@@ -4,41 +4,83 @@ on:
     branches: [codex/verified-ipa-2026-12-03]
 permissions:
   contents: read
-  actions: read
 jobs:
-  build:
+  verify-and-build:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 65
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
     steps:
       - uses: actions/checkout@v4
-      - name: Require successful native verification of unchanged app inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Prepare build tools and simulator
         run: |
-          git fetch --depth=1 origin 5710a750f24b1d787eb80b0815d089fdc36de812
-          python3 -c 'import subprocess; changed=set(subprocess.check_output(["git","diff","--name-only","5710a750f24b1d787eb80b0815d089fdc36de812","HEAD"],text=True).splitlines()); allowed={"Scripts/package_release.py",".github/workflows/verified-ipa.yml"}; assert changed <= allowed, changed; print("App and test inputs match the successful full native run")'
-          gh api repos/$GITHUB_REPOSITORY/actions/runs/47099846077 --jq .head_sha | grep -x 5710a750f24b1d787eb80b0815d089fdc36de812
-          gh api repos/$GITHUB_REPOSITORY/actions/runs/47099846077/jobs --jq '.jobs[] | select(.id == 144230406984) | .conclusion' | grep -x success
-          python3 -c 'import json; b=json.load(open("Brand.json")); assert (b["version"], b["build"]) == ("0.15.1", "30")'
-      - name: Install build tools
-        run: |
-          brew install xtool-org/tap/xtool
+          brew install xcodegen xtool-org/tap/xtool
           python3 -m venv .build/ci-python
           .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
-          python3 Scripts/prepare_mega.py
-      - name: Test and build unsigned IPA
+          python3 Scripts/prepare_mega.py --simulator
+          python3 Scripts/prepare_simulator.py
+      - name: Build simulator tests
         run: |
+          device=$(cat .build/simulator/device-id.txt)
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl launch "$device" com.apple.DocumentsApp
+          xcrun simctl addmedia "$device" AppIcon.png
+          xcodebuild build-for-testing -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/simulator/DerivedData \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES > .build/simulator/build.log 2>&1 || {
+              tail -n 120 .build/simulator/build.log; exit 1;
+            }
+          xcrun simctl install "$device" .build/simulator/DerivedData/Build/Products/Debug-iphonesimulator/FilesSampleExporter.app
+      - name: Verify setup at normal and largest text sizes plus existing library journey
+        run: |
+          set -o pipefail
+          device=$(cat .build/simulator/device-id.txt)
+          for test in testSetupKeyboardAndValidation testSetupKeyboardAndValidationAtLargeText testCalculatorSetupLibraryAndBackupJourneys; do
+            xcrun simctl uninstall "$device" studio.n3mo.calc84 || true
+            xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+              -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/simulator/DerivedData \
+              -only-testing:"ArithenUITests/ArithenUITests/$test" -resultBundlePath ".build/simulator/$test.xcresult" \
+              -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+              > ".build/simulator/$test.log" 2>&1 || {
+                tail -n 180 ".build/simulator/$test.log"; exit 1;
+              }
+            xcrun xcresulttool get test-results summary --path ".build/simulator/$test.xcresult" | tee ".build/simulator/$test-summary.json"
+          done
+      - name: Verify native access and backup regressions
+        run: |
+          device=$(cat .build/simulator/device-id.txt)
+          xcodebuild test-without-building -project .build/simulator/ArithenSimulator.xcodeproj -scheme Arithen \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/simulator/DerivedData \
+            -only-testing:ArithenAppTests/DeviceAccessTests -only-testing:ArithenAppTests/BackupPresentationTests \
+            -only-testing:ArithenAppTests/FilesImportModelTests -only-testing:ArithenAppTests/MemoryGridTests \
+            -resultBundlePath .build/simulator/Native.xcresult -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES > .build/simulator/native.log 2>&1 || {
+              tail -n 120 .build/simulator/native.log; exit 1;
+            }
+          xcrun xcresulttool get test-results summary --path .build/simulator/Native.xcresult | tee .build/simulator/native-summary.json
+      - name: Verify core and recovery then build and validate IPA
+        run: |
+          python3 Scripts/prepare_mega.py
           python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
-          python3 -c 'import json; from pathlib import Path; p=next(Path("Releases").glob("*/BUILD-RESULT.json")); r=json.loads(p.read_text()); print(json.dumps({k:r[k] for k in ("headAtStart","completedAt","coreTests","independentRecoveryTests","ipaSHA256","ipa")},indent=2))'
-      - name: Upload IPA and verification evidence
+          python3 -c 'import json; from pathlib import Path; r=json.loads(next(Path("Releases").glob("*/BUILD-RESULT.json")).read_text()); print(json.dumps({k:r[k] for k in ("headAtStart","completedAt","version","build","coreTests","independentRecoveryTests","ipaSHA256","ipa")},indent=2))'
+      - name: Upload verified IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arithen-0.15.2-build-31-IPA
+          path: Releases/**/*.ipa
+          if-no-files-found: error
+      - name: Preserve verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Arithen-0.15.1-build-30-IPA
+          name: Arithen-Setup-Verification
           path: |
-            Releases/
+            .build/simulator/*.log
+            .build/simulator/*-summary.json
+            .build/simulator/*.xcresult/
             .build/verification/
+            Releases/
           include-hidden-files: true
           if-no-files-found: error

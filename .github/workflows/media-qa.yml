@@ -90,6 +90,8 @@ jobs:
             -derivedDataPath .build/simulator/DerivedData \
             -only-testing:"$ui_target" -resultBundlePath .build/simulator/UI.xcresult \
             -skip-testing:ArithenUITests/ArithenUITests/testNativeTabsWithReduceMotion \
+            -skip-testing:ArithenUITests/ArithenUITests/testSetupKeyboardAndValidation \
+            -skip-testing:ArithenUITests/ArithenUITests/testSetupKeyboardAndValidationAtLargeText \
             -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
             >> .build/simulator/xcodebuild.log 2>&1 || ui_status=$?
           # Report the first failure and still collect the independent integration and motion results.
