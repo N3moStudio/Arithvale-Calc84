@@ -2,6 +2,32 @@
 
 Updated December 3, 2026 (Pacific time). Repository: N3moStudio/Arithvale-Calc84.
 
+## Active setup correction — December 3
+
+The user reported Create Library staying disabled and an undismissable number pad,
+then requested a plain cloud-recovery heading and clearer MEGA/Blomp navigation.
+Candidate **0.15.2 build 31**, remote source `6000688100ba8cc613adef81d4eb3171a1d4a24f`,
+branch `codex/setup-keyboard-2026-12-03`; local source checkpoint `c9120e3`.
+
+- Preserve saved full-key acknowledgement, last-eight-character verification, and
+  matching valid calculator codes. Explain missing/incorrect fields beside Create.
+- Add explicit shared focus, a reachable navigation Done button while editing,
+  interactive scroll dismissal and navigation focus clearing without losing drafts.
+- Make Bring your memories back a plain section heading; use prominent native
+  provider links with action descriptions and accessibility hints.
+- Add independent UI journeys at normal and largest accessibility text, including
+  incomplete/wrong key suffixes, missing/mismatched code confirmation, eight-digit
+  creation/unlock, scroll/Done dismissal and a cloud/provider navigation round trip.
+- Run each setup case after a fresh simulator install in setup-qa.yml. The broad
+  media suite skips those two isolated-install cases; its existing setup/backup
+  journey remains included, and setup-qa also reruns that journey and native access,
+  backup, Files and grid tests before core/recovery/release/package validation.
+
+All 12 published files matched reviewed local contents; metadata and diff checks
+passed. Native verification has NOT yet run; GitHub had not created an Actions run
+at the latest check. Do not deliver build 31 or call the new behavior tested yet.
+No user's real code/key is included in source, fixtures or logs. Real cloud account
+transfers remain unverified. The completed build-30 evidence below is historical.
 ## Resume here
 
 The user requested continued fixes, complete automated verification, and an IPA. Version **0.15.1, build 30**, tested app source **5710a750f24b1d787eb80b0815d089fdc36de812** on `codex/screenshot-fixes-2026-12-01`.
