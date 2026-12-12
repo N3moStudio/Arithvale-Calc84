@@ -1,5 +1,14 @@
 # Native Settings Kit adoption - Arithen
 
+## December 12 cloud destinations
+
+Cloud Copies and Cloud Recovery offer MEGA and Koofr. Each has its own Keychain
+entry, receipt, manual selection, automatic policy and Never Upload list. Koofr
+starts empty. A separate legacy recovery link opens old Blomp copies, supports
+disconnect and cannot start uploads. The existing Connected Folder picker also
+opens from Cloud Copies, with explicit full-library coverage and remote sync limits.
+Files credentials stay with the system file provider.
+
 ## December 3 setup validation and keyboard correction
 
 Setup and recovery retain the full recovery key, explicit saved-key acknowledgement,

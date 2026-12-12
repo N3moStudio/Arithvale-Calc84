@@ -1,9 +1,17 @@
 import Foundation
 
 public enum CloudProvider: String, Codable, CaseIterable, Identifiable, Sendable {
-    case blomp, mega
+    case blomp, mega, koofr
+    /// Blomp is retained for old settings, receipts and recovery only.
+    public static let backupProviders: [CloudProvider] = [.mega, .koofr]
     public var id: String { rawValue }
-    public var title: String { self == .blomp ? "Blomp" : "MEGA" }
+    public var title: String {
+        switch self {
+        case .blomp: return "Blomp"
+        case .mega: return "MEGA"
+        case .koofr: return "Koofr"
+        }
+    }
 }
 
 /// Stored only inside the encrypted manifest. Missing preferences are manual/empty.
@@ -25,10 +33,38 @@ public struct CloudBackupPolicy: Codable, Equatable, Sendable {
 public struct CloudPreferences: Codable, Equatable, Sendable {
     public var blomp = CloudBackupPolicy()
     public var mega = CloudBackupPolicy()
+    public var koofr = CloudBackupPolicy()
     public init() {}
+    private enum CodingKeys: String, CodingKey { case blomp, mega, koofr }
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        blomp = try values.decode(CloudBackupPolicy.self, forKey: .blomp)
+        mega = try values.decode(CloudBackupPolicy.self, forKey: .mega)
+        // A missing key means an older library. A malformed policy must still fail.
+        if values.contains(.koofr) { koofr = try values.decode(CloudBackupPolicy.self, forKey: .koofr) }
+    }
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(blomp, forKey: .blomp)
+        try values.encode(mega, forKey: .mega)
+        // Avoid expanding a legacy manifest near the size limit until Koofr is used.
+        if koofr != CloudBackupPolicy() { try values.encode(koofr, forKey: .koofr) }
+    }
     public subscript(_ provider: CloudProvider) -> CloudBackupPolicy {
-        get { provider == .blomp ? blomp : mega }
-        set { if provider == .blomp { blomp = newValue } else { mega = newValue } }
+        get {
+            switch provider {
+            case .blomp: return blomp
+            case .mega: return mega
+            case .koofr: return koofr
+            }
+        }
+        set {
+            switch provider {
+            case .blomp: blomp = newValue
+            case .mega: mega = newValue
+            case .koofr: koofr = newValue
+            }
+        }
     }
     func validate(items: [VaultItem]) throws {
         let ids = Set(items.filter(\.visible).map(\.id))

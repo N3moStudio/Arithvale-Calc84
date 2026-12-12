@@ -29,30 +29,56 @@ private let megaCallback: C84MegaCallback = { context, error, result in
         let failure: Error
         switch error {
         case -3, -4, -6: failure = CloudError.retry
+        case -7: failure = VaultError.invalidBackup
         case -9: failure = CloudError.missing
         case -11: failure = CloudError.permission
-        case -15, -26: failure = CloudError.authentication
-        case -17, -24: failure = CloudError.quota
+        case -14, -15, -26: failure = CloudError.authentication
+        case -17, -24, -29: failure = CloudError.quota
         case -18, -19: failure = CloudError.retry
+        case -22: failure = CloudError.configuration
+        case -23: failure = URLError(.secureConnectionFailed)
         default: failure = CloudError.service
         }
         completion.finish(.failure(failure))
     }
 }
 
+/// SDK 10.20 uses the process working directory for its database if passed nil.
+/// Keep it in a separate protected cache per client, cleaned again on app launch.
+final class MegaSessionCache {
+    let directory: URL
+    init() throws {
+        directory = TemporaryFiles.directory.appendingPathComponent("mega-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+    }
+    deinit { try? FileManager.default.removeItem(at: directory) }
+}
+
 /// Official MEGA SDK handles its account encryption and protocol. Arithen sends
 /// only its own ciphertext through it; it never implements MEGA cryptography.
 final class MegaStore: CloudStore, @unchecked Sendable {
     private let client: UnsafeMutableRawPointer
+    private let cache: MegaSessionCache
     private let cellular: Bool
     private let monitor = NWPathMonitor()
     private let networkLock = NSLock()
+#if DEBUG && targetEnvironment(simulator)
+    private actor ProbeHandles {
+        private var handles: [String: UInt64] = [:]
+        func set(_ handle: UInt64?, for path: String) { handles[path] = handle }
+        func get(_ path: String) -> UInt64? { handles[path] }
+    }
+    private let probeHandles = ProbeHandles()
+#endif
     private var permitted = false
     private var networkKnown = false
     init(appKey: String, cellular: Bool) throws {
         let key = appKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty, key.count <= 128, let client = c84mega_create(key) else { throw CloudError.configuration }
-        self.client = client; self.cellular = cellular
+        guard !key.isEmpty, key.count <= 128, !key.utf8.contains(0) else { throw CloudError.configuration }
+        let cache = try MegaSessionCache()
+        guard let client = c84mega_create(key, cache.directory.path) else { throw CloudError.configuration }
+        self.cache = cache; self.client = client; self.cellular = cellular
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
             let allowed = path.status == .satisfied && (cellular || !path.isExpensive) && !path.isConstrained
@@ -95,7 +121,15 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         try Task.checkCancellation(); return result
     }
     func signIn(email: String, password: String, code: String) async throws -> String {
-        let session = try await request { c84mega_login(client, email, password, code, $0, $1) }
+        let session: String
+        do {
+            session = try await request { c84mega_login(client, email, password, code, $0, $1) }
+        } catch CloudError.missing {
+            // A rejected login is not a missing backup or a folder permission issue.
+            throw CloudError.authentication
+        } catch CloudError.permission {
+            throw CloudError.authentication
+        }
         guard !session.isEmpty else { throw CloudError.authentication }
         _ = try await request { c84mega_fetch(client, $0, $1) }
         return session
@@ -105,9 +139,6 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         _ = try await request { c84mega_fetch(client, $0, $1) }
     }
     func refresh() async throws { _ = try await request { c84mega_fetch(client, $0, $1) } }
-    private func validate(_ path: String) throws {
-        _ = try BlompEndpoint.object(base: URL(string: "https://swiftproxy.acs.ai.net/v1/AUTH_validation")!, container: "validation", path: path)
-    }
     func listPage(prefix: String, after: String?, limit: Int) async throws -> CloudListingPage {
         guard prefix == "c84/v1/", (1...CloudDiscovery.pageSize).contains(limit) else { throw CloudError.configuration }
         if after == nil { try await refresh() }
@@ -117,27 +148,67 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         return CloudListingPage(paths: paths, next: paths.count == limit ? paths.last : nil)
     }
     func size(path: String) async throws -> Int? {
-        try validate(path); try await checkNetwork()
+        try BlompEndpoint.validateObjectPath(path); try await checkNetwork()
         let size = c84mega_size(client, "/" + path)
         return size < 0 ? nil : Int(size)
     }
     func upload(file: URL, path: String) async throws {
-        try validate(path)
+        try BlompEndpoint.validateObjectPath(path)
         let parts = path.split(separator: "/").map(String.init)
         var parent = "/"
         for part in parts.dropLast() {
             _ = try await request { c84mega_mkdir(client, parent, part, $0, $1) }
             parent += part + "/"
         }
-        _ = try await request { c84mega_upload(client, file.path, parent, parts.last!, $0, $1) }
+        let result = try await request { c84mega_upload(client, file.path, parent, parts.last!, $0, $1) }
+#if DEBUG && targetEnvironment(simulator)
+        if BlompEndpoint.isTransferProbe(path) {
+            guard let handle = UInt64(result), handle != UInt64.max else { throw CloudError.service }
+            await probeHandles.set(handle, for: path)
+        }
+#else
+        _ = result
+#endif
     }
+#if DEBUG && targetEnvironment(simulator)
+    func removeProbe(path: String) async throws {
+        guard BlompEndpoint.isTransferProbe(path), let filename = path.split(separator: "/").last else {
+            throw CloudError.unsafeEndpoint
+        }
+        guard let handle = await probeHandles.get(path) else {
+            // A failed upload may have no handle. Never delete an unowned node.
+            guard try await size(path: path) == nil else { throw CloudError.permission }
+            return
+        }
+        _ = try await request { c84mega_remove_probe(client, String(filename), handle, $0, $1) }
+        try await refresh()
+        guard try await size(path: path) == nil else { throw CloudError.service }
+        await probeHandles.set(nil, for: path)
+    }
+#endif
     func download(path: String, to: URL, maximum: Int) async throws {
-        guard let size = try await size(path: path), size <= maximum, size >= 0 else { throw CloudError.missing }
-        guard !FileManager.default.fileExists(atPath: to.path) else { throw VaultError.exists }
-        do {
-            _ = try await request { c84mega_download(client, "/" + path, to.path, $0, $1) }
-            guard try to.resourceValues(forKeys: [.fileSizeKey]).fileSize == size else { throw VaultError.invalidBackup }
-        } catch { try? FileManager.default.removeItem(at: to); throw error }
+        guard let size = try await size(path: path) else { throw CloudError.missing }
+        try await Self.receiveFile(size: size, maximum: maximum, to: to) { staged in
+            _ = try await request { c84mega_download(client, "/" + path, staged.path, Int64(size), $0, $1) }
+        }
+    }
+    /// Keep partial output and SDK sidecars private to this transfer. Cleanup
+    /// must not erase a destination created by another writer during the wait.
+    static func receiveFile(size: Int, maximum: Int, to: URL, receive: (URL) async throws -> Void) async throws {
+        try Task.checkCancellation()
+        guard size >= 0, size <= maximum else { throw VaultError.limit }
+        let files = FileManager.default
+        guard !files.fileExists(atPath: to.path) else { throw VaultError.exists }
+        let directory = to.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.protectionKey: FileProtectionType.complete])
+        defer { try? files.removeItem(at: directory) }
+        let staged = directory.appendingPathComponent("ciphertext.bin")
+        try await receive(staged)
+        try Task.checkCancellation()
+        let values = try staged.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, values.fileSize == size else { throw VaultError.invalidBackup }
+        guard !files.fileExists(atPath: to.path) else { throw VaultError.exists }
+        try files.moveItem(at: staged, to: to)
     }
 }
 #endif

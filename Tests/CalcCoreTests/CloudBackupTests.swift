@@ -4,6 +4,9 @@ import XCTest
 private actor MemoryCloud: CloudStore {
     var files: [String: Data] = [:]
     var uploaded: [String] = []
+    var downloaded: [String] = []
+    var readErrors: [String: [CloudError]] = [:]
+    var reportedSizes: [String: Int] = [:]
     var failAfter: Int?
     var corruptDownload = false
     func configure(failAfter: Int? = nil, corruptDownload: Bool = false) {
@@ -13,13 +16,23 @@ private actor MemoryCloud: CloudStore {
         let paths = Array(files.keys.filter { $0.hasPrefix(prefix) && $0 > (after ?? "") }.sorted().prefix(limit))
         return CloudListingPage(paths: paths, next: paths.count == limit ? paths.last : nil)
     }
-    func size(path: String) async throws -> Int? { files[path]?.count }
+    func size(path: String) async throws -> Int? { reportedSizes[path] ?? files[path]?.count }
+    func simulateSize(_ size: Int, at path: String) { reportedSizes[path] = size }
+    func replace(_ path: String, with data: Data?) { files[path] = data }
+    func failReads(_ path: String, errors: [CloudError]) { readErrors[path] = errors }
     func upload(file: URL, path: String) async throws {
         if let failAfter, uploaded.count >= failAfter { throw CloudError.retry }
         files[path] = try Data(contentsOf: file); uploaded.append(path)
     }
     func download(path: String, to: URL, maximum: Int) async throws {
+        downloaded.append(path)
         guard var bytes = files[path], bytes.count <= maximum else { throw CloudError.missing }
+        if var errors = readErrors[path], !errors.isEmpty {
+            let error = errors.removeFirst()
+            readErrors[path] = errors
+            try bytes.prefix(1).write(to: to, options: .withoutOverwriting)
+            throw error
+        }
         if corruptDownload, !bytes.isEmpty { bytes[0] ^= 1 }
         try bytes.write(to: to, options: .withoutOverwriting)
     }
@@ -82,6 +95,125 @@ final class CloudBackupTests: XCTestCase {
         let paths = await store.uploads()
         XCTAssertEqual(paths.filter { $0.contains("/objects/") }.count, 2, "Resume should reuse the first object")
         XCTAssertEqual(paths.last, plan.snapshot.path)
+    }
+    func testDelayedVisibilityRetriesReadOnlyAndRemovesPartialFile() async throws {
+        let repo = try library()
+        try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let plan = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        let path = plan.snapshot.objectPath(plan.snapshot.records[0])
+        await store.failReads(path, errors: [.missing])
+        try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+        let writes = await store.uploads(), reads = await store.downloaded
+        XCTAssertEqual(writes, [path, plan.snapshot.path])
+        XCTAssertEqual(reads, [path, path, plan.snapshot.path])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["vault"])
+    }
+    func testCatalogRetryIsBoundedAndReplayingPlanDoesNotRewriteCatalog() async throws {
+        let repo = try library()
+        try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let plan = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        let path = plan.snapshot.path
+        await store.failReads(path, errors: [.retry, .retry])
+        do {
+            try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+            XCTFail("An unverified catalog must not complete the backup")
+        } catch CloudError.retry {}
+        let published = await store.raw(path)
+        var bytes = try XCTUnwrap(published)
+        let digest = try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+        XCTAssertEqual(digest, CloudBackup.catalogSHA256(bytes))
+        bytes[0] ^= 1
+        await store.replace(path, with: bytes)
+        do {
+            try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+            XCTFail("A different catalog at the same path must not be replaced")
+        } catch VaultError.invalidBackup {}
+        let writes = await store.uploads()
+        XCTAssertEqual(writes.filter { $0 == path }.count, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["vault"])
+    }
+    func testReadbackAuthenticationFailureIsNotRetried() async throws {
+        let repo = try library()
+        try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let plan = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        let path = plan.snapshot.objectPath(plan.snapshot.records[0])
+        await store.failReads(path, errors: [.authentication])
+        do {
+            try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+            XCTFail("Signing in again is required")
+        } catch CloudError.authentication {}
+        let reads = await store.downloaded, writes = await store.uploads()
+        XCTAssertEqual(reads, [path])
+        XCTAssertEqual(writes, [path])
+    }
+    func testPauseAtPublishBoundaryLeavesOnlyVerifiedObjects() async throws {
+        let repo = try library()
+        try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let plan = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        let scratch = try XCTUnwrap(root)
+        let upload = Task {
+            try await CloudTransfer.upload(plan, store: store, scratch: scratch, progress: { state in
+                if state.completed == state.total - 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }
+        do {
+            _ = try await upload.value
+            XCTFail("Cancellation must stop catalog publication")
+        } catch is CancellationError {}
+        let writes = await store.uploads()
+        XCTAssertEqual(writes, [plan.snapshot.objectPath(plan.snapshot.records[0])])
+    }
+    func testChangedSourceCannotReplaceObjectUsedByOlderCatalog() async throws {
+        let repo = try library()
+        let item = try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let first = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        try await CloudTransfer.upload(first, store: store, scratch: root, progress: { _ in })
+        let second = try repo.cloudPlanIncludingAllForTest()
+        let source = try XCTUnwrap(second.sources[item.id])
+        var bytes = try Data(contentsOf: source)
+        bytes[0] ^= 1
+        try bytes.write(to: source)
+        // Simulate a damaged response for an intact object during Recheck All.
+        await store.configure(corruptDownload: true)
+        do {
+            try await CloudTransfer.upload(second, store: store, scratch: root, progress: { _ in })
+            XCTFail("Repair from a changed source would damage the earlier backup")
+        } catch VaultError.changed {}
+        let writes = await store.uploads()
+        XCTAssertEqual(writes, [first.snapshot.objectPath(first.snapshot.records[0]), first.snapshot.path])
+    }
+    func testReceiptCannotHideAMissingObjectAndFullRecheckRepairsSameSizeDamage() async throws {
+        let repo = try library()
+        let item = try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let first = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        let record = first.snapshot.records[0], path = first.snapshot.objectPath(record)
+        try await CloudTransfer.upload(first, store: store, scratch: root, progress: { _ in })
+        await store.replace(path, with: nil)
+        let second = try repo.cloudPlanIncludingAllForTest()
+        try await CloudTransfer.upload(second, store: store, scratch: root, previouslyVerified: [record.filename], progress: { _ in })
+        let original = try Data(contentsOf: XCTUnwrap(first.sources[item.id]))
+        let replaced = await store.raw(path)
+        XCTAssertEqual(replaced, original)
+        var damaged = original
+        damaged[0] ^= 1
+        await store.replace(path, with: damaged)
+        let third = try repo.cloudPlanIncludingAllForTest()
+        try await CloudTransfer.upload(third, store: store, scratch: root, progress: { _ in })
+        let repaired = await store.raw(path)
+        XCTAssertEqual(repaired, original)
+    }
+    func testDiscoveryRejectsCatalogWhichShrankAfterSizeCheck() async throws {
+        let repo = try library()
+        let snapshot = try repo.cloudPlanIncludingAllForTest().snapshot, store = MemoryCloud()
+        let data = try JSONEncoder().encode(snapshot)
+        await store.replace(snapshot.path, with: data)
+        await store.simulateSize(data.count + 1, at: snapshot.path)
+        let summary = CloudSnapshotSummary(snapshot, catalogSHA256: CloudBackup.catalogSHA256(data))
+        do {
+            _ = try await CloudDiscovery.load(summary, store: store, scratch: root)
+            XCTFail("A changed length cannot establish a stable catalog")
+        } catch CloudDiscovery.CatalogError.changed {}
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["vault"])
     }
     func testNewCloudCatalogAuthenticatesInventoryBeforeDownload() throws {
         let repo = try library()

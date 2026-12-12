@@ -145,6 +145,7 @@ final class FreshLibraryTests: XCTestCase {
         let trash = try old.add(data: Data([4]), name: "trash.jpg", contentType: "public.jpeg")
         try old.update(id: trash.id, deleted: true)
         try old.setCloudPolicy(.init(mode: .automatic, blocked: [still.id]), provider: .mega)
+        try old.setCloudPolicy(.init(mode: .automatic, selected: [still.id], blocked: [trash.id]), provider: .koofr)
         let current = repo()
         try current.initializeFromBackups([.init(url: archive(old), recovery: recovery)], recovery: VaultCode.generateRecovery())
         let copied = try XCTUnwrap(current.items.first { $0.companionID != nil })
@@ -155,17 +156,23 @@ final class FreshLibraryTests: XCTestCase {
         XCTAssertEqual(try current.cloudPreferences().mega.mode, .manual)
         XCTAssertTrue(try current.cloudPreferences().mega.blocked.contains(copied.id))
         XCTAssertTrue(try current.cloudPreferences().mega.selected.isEmpty)
+        let copiedTrash = try XCTUnwrap(current.items.first { $0.name == "trash.jpg" })
+        XCTAssertEqual(try current.cloudPreferences().koofr, .init(blocked: [copiedTrash.id]))
     }
     func testLegacyArchiveCanInitializeFreshLibraryWithoutChangingOriginal() throws {
         let oldRecovery = "disposable legacy fixture password"
         let oldHeader = VaultHeader(id: UUID(), salt: VaultCrypto.random(32), rounds: VaultCrypto.rounds)
         let oldKey = try VaultCrypto.derive(password: oldRecovery, salt: oldHeader.salt, rounds: oldHeader.rounds)
         let item = VaultItem(id: UUID(), name: "legacy.txt", contentType: "public.data", byteCount: 3, added: Date(timeIntervalSince1970: 1_650_000_000))
-        let manifest = VaultManifest(version: 1, items: [item]), base = "Calc84/v1/\(oldHeader.id.uuidString)"
+        var policies = CloudPreferences()
+        policies.blomp = .init(mode: .automatic, blocked: [item.id])
+        let manifest = VaultManifest(version: 1, items: [item], cloudPreferences: policies), base = "Calc84/v1/\(oldHeader.id.uuidString)"
+        let encoded = try JSONEncoder().encode(manifest)
+        XCTAssertNil(encoded.range(of: Data("koofr".utf8)), "Exercise the pre-Koofr encrypted index")
         let input = directory.appendingPathComponent("legacy.c84backup"), output = try VaultStream.newFile(input)
         try output.write(contentsOf: Data("C84B0001".utf8))
         try VaultStream.block(JSONEncoder().encode(oldHeader), to: output)
-        try VaultStream.block(VaultCrypto.seal(JSONEncoder().encode(manifest), key: oldKey, context: base + "/manifest"), to: output)
+        try VaultStream.block(VaultCrypto.seal(encoded, key: oldKey, context: base + "/manifest"), to: output)
         try VaultStream.number(1, to: output); try output.write(contentsOf: Data(item.id.uuidString.utf8))
         try VaultStream.block(VaultCrypto.seal(Data([1, 2, 3]), key: oldKey, context: base + "/" + item.id.uuidString), to: output)
         try output.close()
@@ -174,8 +181,16 @@ final class FreshLibraryTests: XCTestCase {
         XCTAssertEqual(try header(current).version, 2)
         XCTAssertEqual(current.items.first?.storageVersion, 2)
         XCTAssertTrue(try current.contents(of: XCTUnwrap(current.items.first).id) == Data([1, 2, 3]))
+        let copied = try XCTUnwrap(current.items.first)
+        XCTAssertEqual(try current.cloudPreferences().blomp, .init(blocked: [copied.id]))
+        XCTAssertEqual(try current.cloudPreferences().koofr, .init())
+        XCTAssertEqual(try current.cloudPreferences().mega, .init())
         XCTAssertThrowsError(try repo().restore(from: archive(current), password: oldRecovery))
-        try repo().restore(from: input, password: oldRecovery)
+        let restored = repo()
+        try restored.restore(from: input, password: oldRecovery)
+        XCTAssertEqual(try restored.cloudPreferences(), policies)
+        XCTAssertThrowsError(try restored.automaticCloudPlan(provider: .blomp, receipt: nil))
+        XCTAssertTrue(try restored.cloudPlan(provider: .koofr).itemIDs.isEmpty)
     }
     func testEmptyBackupAlsoCreatesIndependentKeys() throws {
         let sourceRecovery = VaultCode.generateRecovery(), original = repo(); try original.create(password: sourceRecovery)

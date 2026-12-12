@@ -88,14 +88,22 @@ final class BackupImportTests: XCTestCase {
         let source = try library("old"), destination = try library("new")
         let photo = try source.add(data: Data("photo".utf8), name: "p", contentType: "public.jpeg")
         try source.setCloudPolicy(.init(mode: .automatic, blocked: [photo.id]), provider: .mega)
-        try source.setCloudPolicy(.init(selected: [photo.id]), provider: .blomp)
+        try source.setCloudPolicy(.init(selected: [photo.id]), provider: .koofr)
         try destination.setCloudPolicy(.init(mode: .automatic), provider: .mega)
         let result = try destination.importBackup(preview(source), selected: [photo.id])
         let imported = try XCTUnwrap(result.items.first)
         let policies = try destination.cloudPreferences()
         XCTAssertTrue(policies.mega.blocked.contains(imported.id))
-        XCTAssertFalse(policies.mega.includes(imported)); XCTAssertFalse(policies.blomp.includes(imported))
-        XCTAssertEqual(policies.blomp.mode, .manual)
+        XCTAssertFalse(policies.mega.includes(imported)); XCTAssertFalse(policies.koofr.includes(imported))
+        XCTAssertEqual(policies.koofr.mode, .manual)
+
+        // A later merge of the same item must apply the new provider's block
+        // to its existing identity and remove any opt-in for that provider.
+        try destination.setCloudPolicy(.init(selected: [imported.id]), provider: .koofr)
+        try source.setCloudPolicy(.init(blocked: [photo.id]), provider: .koofr)
+        let merged = try destination.importBackup(source, selected: [photo.id])
+        XCTAssertEqual(merged.skipped, 1)
+        XCTAssertEqual(try destination.cloudPreferences().koofr, .init(blocked: [imported.id]))
     }
     func testCancelledMergeAndInvalidSelectionLeaveDestinationUntouched() async throws {
         let source = try library("old"), destination = try library("new")

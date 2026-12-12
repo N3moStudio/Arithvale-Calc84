@@ -98,7 +98,7 @@ struct CloudBatchSelectionView: View {
         NavigationStack {
             ThemedList {
                 Section { Text("\(ids.count) selected items").font(.headline) }
-                ForEach(CloudProvider.allCases) { provider in
+                ForEach(CloudProvider.backupProviders) { provider in
                     Section(provider.title) {
                         Button("Add to Manual Selection") { apply(provider, action: 0) }
                         Button("Remove from Manual Selection") { apply(provider, action: 1) }
@@ -107,7 +107,7 @@ struct CloudBatchSelectionView: View {
                     }
                 }
                 if !status.isEmpty { Section { Text(status) } }
-                Section { Text("Adding to manual selection does not change the provider’s upload mode or remove blocks. Unblocking makes items eligible immediately in automatic mode. Older cloud backups remain. Manage mode and upload in Settings → Backup & Recovery → MEGA & Blomp.") }
+                Section { Text("Adding to manual selection keeps the current mode and blocks. Unblocking makes items eligible immediately in automatic mode. Older cloud backups remain. Manage each service in Cloud Copies.") }
             }
             .disabled(vault.busy)
             .navigationTitle("Cloud Choices").navigationBarTitleDisplayMode(.inline)

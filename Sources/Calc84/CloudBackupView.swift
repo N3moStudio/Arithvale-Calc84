@@ -26,7 +26,7 @@ struct CloudBackupView: View {
                 if let error = cloud.error { Text(error).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted)) }
                 if !restoring {
                     Button("Back Up Now", systemImage: "icloud.and.arrow.up") { cloud.backup(vault: vault) }
-                        .disabled(vault.busy || cloud.connected.isEmpty).frame(minHeight: 44)
+                        .disabled(vault.busy || cloud.backupConnections.isEmpty).frame(minHeight: 44)
                 }
             } header: {
                 if restoring {
@@ -40,7 +40,7 @@ struct CloudBackupView: View {
                 if !restoring { Text("Only items chosen for each service are uploaded.") }
             }
             Section("Your services") {
-                ForEach(CloudProvider.allCases) { provider in
+                ForEach(CloudProvider.backupProviders) { provider in
                     NavigationLink {
                         CloudProviderView(provider: provider, restoring: restoring, setup: setup)
                     } label: {
@@ -66,12 +66,28 @@ struct CloudBackupView: View {
                 }
             }
             if !restoring {
+                Section {
+                    NavigationLink {
+                        ConnectedBackupFolderSettings()
+                    } label: {
+                        SettingsRow("iCloud Drive & Files", symbol: "folder", detail: "Connect a folder for full backups")
+                    }
+                } footer: {
+                    Text("Folder backups include the whole library. The Files provider controls sync and cellular data.")
+                }
                 Section("When to back up") {
                     Toggle("Allow cellular data", isOn: $cellular)
                         .onChange(of: cellular) { _, _ in cloud.connectionChanged() }
                 }.disabled(vault.busy)
                 Section {
                     NavigationLink { CloudCopyHelpView() } label: { SettingsRow("How Cloud Copies Work", symbol: "questionmark.circle") }
+                }
+            }
+            Section {
+                DisclosureGroup("Older backups") {
+                    NavigationLink("Recover from Blomp") {
+                        CloudProviderView(provider: .blomp, restoring: restoring, setup: setup)
+                    }
                 }
             }
         }
@@ -117,23 +133,29 @@ struct CloudProviderView: View {
                 Section {
                     TextField("Email", text: $email).keyboardType(.emailAddress).textContentType(.username)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Password", text: $password).textContentType(.password)
+                    SecureField(provider == .koofr ? "App password" : "Password", text: $password)
+                        .textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if provider == .koofr {
+                        Text("Generate an app password for Arithen in Koofr under Preferences → Password → App passwords. Keep your main password private.")
+                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        Link("How to Create an App Password", destination: URL(string: "https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/")!)
+                    }
                     if provider == .mega {
                         TextField("Verification code, if enabled", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
-                        TextField("MEGA developer app key", text: $appKey).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("MEGA developer app key", text: $appKey).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Link("Register a MEGA App Key", destination: URL(string: "https://mega.nz/sdk")!)
                         Text("A developer app key identifies this app; it is different from your MEGA recovery key. Never enter your MEGA recovery key here.")
                             .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                     }
                     Button("Connect \(provider.title)") {
                         cloud.connect(provider, email: email, password: password, appKey: appKey, code: code, vault: vault)
-                        password = ""; code = ""
+                        password = ""; code = ""; appKey = ""
                     }.disabled(vault.busy || email.isEmpty || password.isEmpty || (provider == .mega && appKey.isEmpty))
                 } header: { Text("Connect your account") } footer: { Text("Sign-in goes directly to \(provider.title). Credentials stay in this phone’s Keychain and are not included in backups.") }
             } else {
                 Section {
                     Label("Connected", systemImage: "checkmark.circle")
-                    if !restoring {
+                    if !restoring && provider != .blomp {
                         Button("Back Up to \(provider.title)") { cloud.backup(vault: vault, only: provider) }.disabled(vault.busy)
                         Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
                     }
@@ -143,7 +165,7 @@ struct CloudProviderView: View {
                     Button("Disconnect", role: .destructive) { disconnecting = true }.disabled(vault.busy)
                 }
             }
-            if !restoring {
+            if !restoring && provider != .blomp {
                 CloudPolicySection(provider: provider)
             }
             if cloud.running || cloud.error != nil {
@@ -154,17 +176,20 @@ struct CloudProviderView: View {
                 }
             }
             Section("Your encrypted copy") {
-                Text("Your normal gallery stays on this phone. This connection stores separate encrypted files and recovery catalogs in c84/v1 inside your account.")
+                if provider != .blomp {
+                    Text("Arithen saves encrypted files and recovery catalogs under c84/v1. A backup does not sync changes back to this phone or delete older copies.")
+                }
                 Text("Keep your Arithen recovery key separately. The cloud service cannot use your calculator code to recover this library.")
                 if provider == .blomp {
-                    Text("Blomp’s storage connection must pass HTTPS checks. If the service returns an insecure address or an invalid certificate, the connection stops.")
-                } else {
+                    Text("Blomp is available only to recover older copies. New backups are disabled. If certificate validation fails, recover a downloaded copy using the offline recovery tool.")
+                } else if provider == .mega {
                     Text("MEGA’s transfer allowance can delay downloads or verification. If you hit a limit, wait and retry; your previous backup remains available.")
                 }
             }
         }
         .navigationTitle(provider.title).navigationBarTitleDisplayMode(.inline)
-        .onDisappear { password = ""; code = "" }
+        .scrollDismissesKeyboard(.interactively)
+        .onDisappear { password = ""; code = ""; appKey = "" }
         .confirmationDialog("Disconnect \(provider.title)?", isPresented: $disconnecting, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { cloud.disconnect(provider) }
         } message: { Text("Removes this phone’s saved sign-in. Files already backed up are not deleted.") }
@@ -257,7 +282,7 @@ struct CloudItemStatusView: View {
     var body: some View {
         ThemedList {
             Section { Text(item.name).font(.headline) }
-            ForEach(CloudProvider.allCases) { provider in
+            ForEach(CloudProvider.backupProviders) { provider in
                 Section(provider.title) {
                     Text(cloud.itemStatus(item, provider: provider))
                     Toggle("Never upload to " + provider.title, isOn: Binding(

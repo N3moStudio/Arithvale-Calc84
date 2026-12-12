@@ -377,6 +377,7 @@ public final class VaultRepository {
     }
     public func setCloudPolicy(_ policy: CloudBackupPolicy, provider: CloudProvider) throws {
         guard let key, let header, var next = manifest else { throw VaultError.locked }
+        guard CloudProvider.backupProviders.contains(provider) else { throw CloudError.recoveryOnly }
         var preferences = next.cloudPreferences ?? .init()
         preferences[provider] = policy
         try preferences.validate(items: next.items)
@@ -407,6 +408,8 @@ public final class VaultRepository {
 
     private func cloudProjection(provider: CloudProvider) throws -> CloudProjection {
         guard let header, let key, let manifest else { throw VaultError.locked }
+        // Both manual and automatic backup preparation pass through this gate.
+        guard CloudProvider.backupProviders.contains(provider) else { throw CloudError.recoveryOnly }
         guard !manifest.items.contains(where: { $0.pendingImport == true }) else { throw VaultError.changed }
         let committedIndex = try Self.read(root.appendingPathComponent("index.enc"), limit: VaultLimits.manifestBytes)
         let committed = try Self.decodeManifest(committedIndex, header: header, key: key)

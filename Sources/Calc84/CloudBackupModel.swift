@@ -20,6 +20,11 @@ final class CloudBackupModel: ObservableObject {
     private var stores: [CloudProvider: any CloudStore] = [:]
     private var operationID = UUID()
     var wifiOnly: Bool { !AppPreferences.cellular() }
+    var backupConnections: Set<CloudProvider> { connected.intersection(CloudProvider.backupProviders) }
+
+    private func clearListing() {
+        snapshots = []; nextPage = nil; skippedCatalogs = 0; listingProvider = nil
+    }
 
     func setLibrary(_ id: UUID?) {
         libraryID = id
@@ -48,8 +53,8 @@ final class CloudBackupModel: ObservableObject {
             } catch { self.error = "Unlock your phone to access saved cloud connections." }
         }
         if !running, error == nil {
-            if connected.isEmpty { phase = "Connect a service to get started." }
-            else if connected.contains(where: { receipt(for: $0)?.needsBackup != false }) { phase = "Changes waiting for backup" }
+            if backupConnections.isEmpty { phase = "Connect a service to get started." }
+            else if backupConnections.contains(where: { receipt(for: $0)?.needsBackup != false }) { phase = "Changes waiting for backup" }
             else { phase = "Latest backups completed" }
         }
     }
@@ -59,7 +64,7 @@ final class CloudBackupModel: ObservableObject {
         }
     }
     func changed() {
-        for provider in CloudProvider.allCases {
+        for provider in CloudProvider.backupProviders {
             guard receipts[provider]?.needsBackup != true else { continue }
             var receipt = receipts[provider] ?? .init(); receipt.needsBackup = true
             receipts[provider] = receipt; persist(provider)
@@ -67,7 +72,7 @@ final class CloudBackupModel: ObservableObject {
     }
     func pause() { operation?.cancel(); phase = "Pausing…" }
     func lock() {
-        operation?.cancel(); stores.removeAll(); snapshots = []; error = nil
+        operation?.cancel(); stores.removeAll(); clearListing(); error = nil
         // Receipts contain only opaque IDs. They are loaded again after unlock.
     }
     func connectionChanged() { stores.removeAll() }
@@ -75,6 +80,7 @@ final class CloudBackupModel: ObservableObject {
         guard !running else { return }
         do {
             try CloudCredentials.remove(provider)
+            if listingProvider == provider { clearListing() }
             stores[provider] = nil; receipts[provider] = nil; connected.remove(provider)
             UserDefaults.standard.removeObject(forKey: "cloudReceipt." + provider.rawValue)
             phase = "Disconnected. Existing cloud backups are still there."
@@ -87,6 +93,10 @@ final class CloudBackupModel: ObservableObject {
             let store: any CloudStore
             let login: CloudLogin
             switch provider {
+            case .koofr:
+                let client = try KoofrStore(email: email, password: password, cellular: !self.wifiOnly)
+                try await client.connect(); store = client
+                login = CloudLogin(email: email, secret: password)
             case .blomp:
                 let client = BlompStore(email: email, password: password, cellular: !self.wifiOnly)
                 try await client.connect(); store = client
@@ -98,17 +108,22 @@ final class CloudBackupModel: ObservableObject {
             }
             try Task.checkCancellation()
             try CloudCredentials.save(login, for: provider)
+            self.clearListing()
             // Reconnecting may select another account. Never reuse the old receipts.
             self.receipts[provider] = .init(); self.persist(provider)
             self.stores[provider] = store; self.connected.insert(provider)
-            self.phase = "\(provider.title) connected. Choose items or enable automatic backup."
+            self.phase = provider == .blomp ? "Connected for recovery only." : "\(provider.title) connected."
         }
     }
     private func store(_ provider: CloudProvider) async throws -> any CloudStore {
+        try Task.checkCancellation()
         if let store = stores[provider] { return store }
         guard let login = try CloudCredentials.load(provider) else { throw CloudError.configuration }
         let store: any CloudStore
         switch provider {
+        case .koofr:
+            let client = try KoofrStore(email: login.email, password: login.secret, cellular: !wifiOnly)
+            try await client.connect(); store = client
         case .blomp:
             let client = BlompStore(email: login.email, password: login.secret, cellular: !wifiOnly)
             try await client.connect(); store = client
@@ -116,6 +131,7 @@ final class CloudBackupModel: ObservableObject {
             let client = try MegaStore(appKey: login.appKey ?? "", cellular: !wifiOnly)
             try await client.resume(session: login.secret); store = client
         }
+        try Task.checkCancellation()
         stores[provider] = store; return store
     }
     private func start(_ vault: VaultModel, body: @escaping @MainActor () async throws -> Void) {
@@ -156,7 +172,7 @@ final class CloudBackupModel: ObservableObject {
     }
     func backup(vault: VaultModel, only: CloudProvider? = nil, verifyAll: Bool = false, automaticOnly: Bool = false) {
         guard vault.unlocked else { return }
-        let providers = CloudProvider.allCases.filter {
+        let providers = CloudProvider.backupProviders.filter {
             connected.contains($0) && (only == nil || only == $0)
                 && (!automaticOnly || vault.cloudPreferences[$0].mode == .automatic)
         }

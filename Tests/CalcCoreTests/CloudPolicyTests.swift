@@ -21,12 +21,45 @@ final class CloudPolicyTests: XCTestCase {
     func add(_ name: String) throws -> VaultItem { try repo.add(data: Data(name.utf8), name: name, contentType: "public.data") }
     func testDefaultManualAndProvidersAreIndependent() throws {
         let a = try add("a"), b = try add("b")
+        XCTAssertEqual(CloudProvider.backupProviders, [.mega, .koofr])
         XCTAssertTrue(try repo.cloudPlan(provider: .mega).itemIDs.isEmpty)
+        XCTAssertTrue(try repo.cloudPlan(provider: .koofr).itemIDs.isEmpty)
         try repo.setCloudPolicy(.init(selected: [a.id]), provider: .mega)
-        try repo.setCloudPolicy(.init(selected: [b.id]), provider: .blomp)
+        try repo.setCloudPolicy(.init(selected: [b.id]), provider: .koofr)
         _ = try add("new")
         XCTAssertEqual(try repo.cloudPlan(provider: .mega).itemIDs, [a.id])
-        XCTAssertEqual(try repo.cloudPlan(provider: .blomp).itemIDs, [b.id])
+        XCTAssertEqual(try repo.cloudPlan(provider: .koofr).itemIDs, [b.id])
+    }
+    func testOlderPoliciesDoNotOptInKoofrOrRedirectBlompSelectionsAndBlocks() throws {
+        let a = try add("a"), b = try add("b")
+        let legacy = """
+        {"blomp":{"mode":"automatic","selected":["\(a.id)"],"blocked":["\(b.id)"]},
+         "mega":{"mode":"manual","selected":["\(b.id)"],"blocked":[]}}
+        """
+        var policies = try JSONDecoder().decode(CloudPreferences.self, from: Data(legacy.utf8))
+        XCTAssertEqual(policies.koofr, CloudBackupPolicy())
+        XCTAssertEqual(policies.mega, .init(selected: [b.id]))
+        XCTAssertEqual(policies.blomp, .init(mode: .automatic, selected: [a.id], blocked: [b.id]))
+        policies[.koofr] = .init(mode: .automatic, blocked: [a.id])
+        XCTAssertEqual(policies[.koofr].itemIDs(in: repo.items), [b.id])
+        XCTAssertEqual(policies[.blomp].itemIDs(in: repo.items), [a.id])
+        XCTAssertEqual(try JSONDecoder().decode(CloudPreferences.self, from: JSONEncoder().encode(policies)), policies)
+        var invalid = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(legacy.utf8)) as? [String: Any])
+        invalid["koofr"] = NSNull()
+        XCTAssertThrowsError(try JSONDecoder().decode(CloudPreferences.self, from: JSONSerialization.data(withJSONObject: invalid)))
+    }
+    func testBlompCannotAcceptNewPoliciesOrProduceEitherKindOfUploadPlan() throws {
+        let item = try add("a")
+        XCTAssertThrowsError(try repo.setCloudPolicy(.init(selected: [item.id]), provider: .blomp)) {
+            XCTAssertEqual($0 as? CloudError, .recoveryOnly)
+        }
+        XCTAssertThrowsError(try repo.cloudPlan(provider: .blomp)) {
+            XCTAssertEqual($0 as? CloudError, .recoveryOnly)
+        }
+        XCTAssertThrowsError(try repo.automaticCloudPlan(provider: .blomp, receipt: nil)) {
+            XCTAssertEqual($0 as? CloudError, .recoveryOnly)
+        }
+        XCTAssertEqual(try repo.cloudPreferences(), .init())
     }
     func testBlockedOverridesBothModesAndExcludesAllRelatedResources() throws {
         let a = try add("allowed"), b = try add("blocked"), thumb = try add("private thumbnail"), video = try add("private live video")
@@ -62,7 +95,7 @@ final class CloudPolicyTests: XCTestCase {
         receipt.needsBackup = true
 
         try repo.update(id: excluded.id, favorite: true)
-        try repo.setCloudPolicy(.init(selected: [excluded.id]), provider: .blomp)
+        try repo.setCloudPolicy(.init(selected: [excluded.id]), provider: .koofr)
         repo.lock()
         try repo.unlock(password: secret)
         let persisted = try JSONDecoder().decode(CloudReceipt.self, from: JSONEncoder().encode(receipt))
@@ -74,8 +107,8 @@ final class CloudPolicyTests: XCTestCase {
         XCTAssertNotEqual(manual.snapshot.id, plan.snapshot.id)
         XCTAssertEqual(manual.itemIDs, [included.id])
 
-        try repo.setCloudPolicy(.init(mode: .automatic, blocked: [excluded.id]), provider: .blomp)
-        let otherProvider = try XCTUnwrap(repo.automaticCloudPlan(provider: .blomp, receipt: persisted))
+        try repo.setCloudPolicy(.init(mode: .automatic, blocked: [excluded.id]), provider: .koofr)
+        let otherProvider = try XCTUnwrap(repo.automaticCloudPlan(provider: .koofr, receipt: persisted))
         XCTAssertEqual(otherProvider.itemIDs, manual.itemIDs)
         XCTAssertNotEqual(otherProvider.revision, plan.revision)
     }
@@ -123,18 +156,23 @@ final class CloudPolicyTests: XCTestCase {
     func testSelectionAndBlocksSurviveUnlockAndFullBackup() throws {
         let a = try add("a"), b = try add("b")
         let policy = CloudBackupPolicy(mode: .automatic, selected: [a.id], blocked: [b.id])
+        let koofr = CloudBackupPolicy(selected: [b.id], blocked: [a.id])
         try repo.setCloudPolicy(policy, provider: .mega)
+        try repo.setCloudPolicy(koofr, provider: .koofr)
         repo.lock(); try repo.unlock(password: secret)
         XCTAssertEqual(try repo.cloudPreferences()[.mega], policy)
+        XCTAssertEqual(try repo.cloudPreferences()[.koofr], koofr)
         let archive = root.appendingPathComponent("full.c84backup")
         try repo.exportBackup(to: archive)
         let restored = VaultRepository(root: root.appendingPathComponent("restored"))
         try restored.restore(from: archive, password: secret)
         XCTAssertEqual(restored.items.count, 2)
         XCTAssertEqual(try restored.cloudPreferences()[.mega], policy)
+        XCTAssertEqual(try restored.cloudPreferences()[.koofr], koofr)
         try repo.remove(id: b.id)
         repo.lock(); try repo.unlock(password: secret)
         XCTAssertTrue(try repo.cloudPreferences()[.mega].blocked.isEmpty)
+        XCTAssertEqual(try repo.cloudPreferences()[.koofr], .init(blocked: [a.id]))
     }
     func testLegacyManifestAndInvalidPoliciesFailClosed() throws {
         let legacy = try JSONDecoder().decode(VaultManifest.self, from: Data(#"{"version":2,"items":[]}"#.utf8))

@@ -49,6 +49,7 @@ public enum CloudDiscovery {
     }
 
     private static func loadCatalog(path: String, store: any CloudStore, scratch: URL) async throws -> Catalog {
+        try Task.checkCancellation()
         // Never follow arbitrary paths advertised by an account listing.
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 5, parts[0] == "c84", parts[1] == "v1", parts[3] == "snapshots",
@@ -58,9 +59,11 @@ public enum CloudDiscovery {
         defer { try? FileManager.default.removeItem(at: file) }
         guard let size = try await store.size(path: path) else { throw CloudError.missing }
         guard size > 0, size <= CloudSnapshot.maximumBytes else { throw VaultError.limit }
-        try await store.download(path: path, to: file, maximum: CloudSnapshot.maximumBytes)
+        try Task.checkCancellation()
+        try await store.download(path: path, to: file, maximum: size)
         try Task.checkCancellation()
         let data = try Data(contentsOf: file)
+        guard data.count == size else { throw CatalogError.changed }
         let snapshot = try CloudSnapshot.decode(data)
         guard snapshot.path == path else { throw VaultError.invalidBackup }
         return Catalog(snapshot: snapshot, sha256: CloudBackup.catalogSHA256(data))

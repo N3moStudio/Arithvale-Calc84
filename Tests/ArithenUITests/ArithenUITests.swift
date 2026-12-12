@@ -262,6 +262,41 @@ final class ArithenUITests: XCTestCase {
         exerciseSetupKeyboardAndValidation()
     }
 
+    // SwiftUI forms expose partially visible rows as hittable. Keep the actual
+    // control clear of the navigation bar and home indicator before tapping it.
+    // Rechecking a validation hint can also scroll the next field off the top.
+    private func revealSetup(_ element: XCUIElement, earlier: Bool = false) {
+        let top = app.navigationBars["Welcome"].frame.maxY + 12
+        let bottom = app.frame.maxY - 52
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.3))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.68))
+        for _ in 0..<18 {
+            var towardStart = earlier
+            if element.exists {
+                let frame = element.frame
+                if !frame.isEmpty {
+                    if frame.midY > top && frame.midY < bottom && element.isHittable { return }
+                    towardStart = frame.midY <= top
+                }
+            }
+            let start = towardStart ? upper : lower
+            start.press(forDuration: 0.05, thenDragTo: towardStart ? lower : upper,
+                        withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTFail("Setup control is not reachable: \(element.identifier)")
+    }
+
+    private func acknowledgeSavedKey() {
+        let saved = app.switches["setup.savedRecoveryKey"]
+        revealSetup(saved)
+        let toggle = saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved
+        revealSetup(toggle)
+        XCTAssertEqual(saved.value as? String, "0")
+        toggle.tap()
+        let checked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: saved)
+        XCTAssertEqual(XCTWaiter.wait(for: [checked], timeout: 5), .completed)
+    }
+
     private func exerciseSetupKeyboardAndValidation() {
         // CI runs each setup case in a freshly installed disposable simulator app.
         app.launch()
@@ -269,15 +304,13 @@ final class ArithenUITests: XCTestCase {
         enter("160160"); holdEquals()
         XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
         let key = app.staticTexts["setup.newRecoveryKey"]
-        reveal(key)
+        revealSetup(key)
         let originalKey = key.label
         let tail = String(originalKey.filter { $0.isHexDigit }.suffix(8))
         XCTAssertEqual(tail.count, 8)
-        let saved = app.switches["setup.savedRecoveryKey"]
-        reveal(saved)
-        (saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved).tap()
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: saved)], timeout: 5), .completed)
+        acknowledgeSavedKey()
         let confirm = app.textFields["setup.confirmRecoveryKey"]
+        let create = app.buttons["Create Library"]
         func dismissKeyboard() {
             let done = app.buttons["setup.dismissKeyboard"]
             XCTAssertTrue(done.waitForExistence(timeout: 5))
@@ -286,49 +319,57 @@ final class ArithenUITests: XCTestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         }
         func requirement(_ text: String) {
+            revealSetup(create)
+            XCTAssertFalse(create.isEnabled)
             let hint = app.staticTexts["setup.remainingRequirement"]
-            reveal(hint)
+            revealSetup(hint)
             XCTAssertTrue(hint.label.contains(text), hint.label)
-            XCTAssertFalse(app.buttons["Create Library"].isEnabled)
         }
-        reveal(confirm); confirm.tap(); confirm.typeText(String(tail.prefix(6)))
+        func replace(_ field: XCUIElement, count: Int, with text: String) {
+            revealSetup(field, earlier: true)
+            // At accessibility sizes the center of a field can be in the
+            // middle of its text. Delete from the trailing edge and retype.
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count) + text)
+        }
+        revealSetup(confirm); confirm.tap(); confirm.typeText(String(tail.prefix(6)))
         dismissKeyboard()
         requirement("exactly 8")
-        reveal(confirm); confirm.tap(); confirm.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "ZZZZZZZZ")
+        replace(confirm, count: 6, with: "ZZZZZZZZ")
         dismissKeyboard()
         requirement("does not match")
-        reveal(confirm); confirm.tap(); confirm.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + tail)
+        replace(confirm, count: 8, with: tail)
         dismissKeyboard()
         requirement("new calculator code")
         let code = app.secureTextFields["New calculator code"]
-        reveal(code); code.tap(); code.typeText("96385274")
+        revealSetup(code, earlier: true); code.tap(); code.typeText("96385274")
         dismissKeyboard()
         requirement("again")
         let repeatCode = app.secureTextFields["Confirm calculator code"]
-        reveal(repeatCode); repeatCode.tap(); repeatCode.typeText("963852")
+        revealSetup(repeatCode, earlier: true); repeatCode.tap(); repeatCode.typeText("963852")
         dismissKeyboard()
         requirement("do not match")
-        reveal(repeatCode); repeatCode.tap(); repeatCode.typeText("74")
+        replace(repeatCode, count: 6, with: "96385274")
         dismissKeyboard()
-        let create = app.buttons["Create Library"]
-        reveal(create); XCTAssertTrue(create.isEnabled)
+        revealSetup(create); XCTAssertTrue(create.isEnabled)
         // Scroll away while the number pad is open, visit cloud recovery,
         // and return without re-focusing or losing the completed form.
-        reveal(code); code.tap()
+        revealSetup(code, earlier: true); code.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let cloud = app.buttons["Restore from Cloud"]
-        for _ in 0..<18 {
-            if cloud.exists && cloud.isHittable { break }
-            app.swipeDown()
-        }
+        // Start above the keyboard and drag past it to exercise interactive
+        // dismissal even when the link already peeks through at the top.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.30))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.94)))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        revealSetup(cloud, earlier: true)
         XCTAssertTrue(cloud.isHittable); cloud.tap()
         XCTAssertTrue(app.navigationBars["Cloud Recovery"].waitForExistence(timeout: 10))
         let heading = app.staticTexts["cloud.recoveryHeading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["cloud.recoveryHeading"].exists)
         capture("cloud-recovery-heading-and-services")
-        for provider in ["MEGA", "Blomp"] {
+        for provider in ["MEGA", "Koofr"] {
             let service = app.buttons["cloud.service." + provider]
             reveal(service)
             XCTAssertTrue(service.isEnabled && service.isHittable)
@@ -340,8 +381,8 @@ final class ArithenUITests: XCTestCase {
         back()
         XCTAssertTrue(app.navigationBars["Welcome"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
-        reveal(key); XCTAssertEqual(key.label, originalKey)
-        reveal(create); XCTAssertTrue(create.isEnabled)
+        revealSetup(key); XCTAssertEqual(key.label, originalKey)
+        revealSetup(create); XCTAssertTrue(create.isEnabled)
         capture("setup-complete-keyboard-dismissed")
         create.tap()
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
@@ -353,16 +394,10 @@ final class ArithenUITests: XCTestCase {
     private func createDisposableLibrary() {
         // Create only this disposable simulator's vault through ordinary setup.
         let key = app.staticTexts["setup.newRecoveryKey"]
-        reveal(key)
+        revealSetup(key)
         let tail = String(key.label.filter { $0.isHexDigit }.suffix(8))
         XCTAssertEqual(tail.count, 8)
-        let saved = app.switches["setup.savedRecoveryKey"]
-        reveal(saved)
-        // SwiftUI exposes a labelled row and its native switch separately.
-        // Tap the actual switch instead of the row's non-interactive label.
-        let toggle = saved.switches.firstMatch.exists ? saved.switches.firstMatch : saved
-        toggle.tap()
-        XCTAssertEqual(saved.value as? String, "1")
+        acknowledgeSavedKey()
         let confirm = app.textFields["setup.confirmRecoveryKey"]
         reveal(confirm); confirm.tap(); confirm.typeText(tail)
         for label in ["New calculator code", "Confirm calculator code"] {

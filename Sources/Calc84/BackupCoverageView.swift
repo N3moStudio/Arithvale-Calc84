@@ -30,7 +30,7 @@ struct BackupCoverageView: View {
                 }
                 Text("Files contains all library items, including Recently Deleted. Check Files itself for iCloud upload completion.").font(.caption).foregroundStyle(ArithenPalette.color(.muted))
             }.padding(.vertical, 6)
-            ForEach(CloudProvider.allCases) { provider in
+            ForEach(CloudProvider.backupProviders) { provider in
                 providerRow(provider)
             }
         }.task {

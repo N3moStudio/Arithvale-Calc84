@@ -20,6 +20,10 @@ final class ArithenRecoveryFixtureTests: XCTestCase {
                                    name: "video.mov", contentType: "public.movie",
                                    details: MediaDetails(captured: captured, duration: 2.5, latitude: 34.05, longitude: -118.25))
         let empty = try source.add(data: Data(), name: "empty.bin", contentType: "public.data")
+        // The full Files archive keeps every resource and the per-service policy.
+        // Its production encoding must also work with the independent decoder.
+        let koofrPolicy = CloudBackupPolicy(selected: [photo.id], blocked: [video.id])
+        try source.setCloudPolicy(koofrPolicy, provider: .koofr)
         let archive = folder.appendingPathComponent("v3.c84backup")
         // Exercise the detached manual-export writer with the independent Python
         // recovery suite as well as Swift's decoder.
@@ -30,6 +34,7 @@ final class ArithenRecoveryFixtureTests: XCTestCase {
         let restored = VaultRepository(root: folder.appendingPathComponent("restored"))
         try restored.restore(from: archive, password: secret)
         XCTAssertEqual(restored.items.count, 3)
+        XCTAssertEqual(try restored.cloudPreferences().koofr, koofrPolicy)
         for original in [photo, video, empty] {
             XCTAssertEqual(try restored.contents(of: original.id), try source.contents(of: original.id))
             let recovered = try XCTUnwrap(restored.items.first { $0.id == original.id })

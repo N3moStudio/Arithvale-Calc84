@@ -161,10 +161,14 @@ private struct AccessView: View {
                         .foregroundStyle(.red).disabled(vault.busy)
                 }
             }
+            // Keep the version in the scrollable form. A fixed bottom bar can
+            // cover the saved-key switch while part of its row is still visible.
+            Text(AppBrand.name + " " + AppBrand.version)
+                .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                .frame(maxWidth: .infinity).listRowBackground(Color.clear)
         }
         .backupPicker(backupInput)
         .modifier(SetupKeyboard(focus: $focusedField))
-        .safeAreaInset(edge: .bottom) { Text(AppBrand.name + " " + AppBrand.version).font(.caption).foregroundStyle(ArithenPalette.color(.muted)).padding(6).frame(maxWidth: .infinity).background(.bar) }
         .navigationTitle(creating ? "Welcome" : "Recovery").navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(vault.busy)
         .toolbar { ToolbarItem(placement: .cancellationAction) {

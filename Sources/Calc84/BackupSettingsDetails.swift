@@ -74,7 +74,7 @@ struct ConnectedBackupFolderSettings: View {
                     SettingsRow(BackupFolder.configured ? "Reconnect or Change Folder" : "Connect Backup Folder", symbol: "folder.badge.plus")
                 }.disabled(vault.busy)
             } footer: {
-                Text("Choose one folder outside this app.")
+                Text("Choose a private folder in iCloud Drive or another Files location that allows folder access. This saves the entire encrypted library, including Recently Deleted and items excluded from direct cloud backups.")
             }
             if let notice { Section { Text(notice).font(.subheadline) } }
             if BackupFolder.configured {
@@ -95,6 +95,11 @@ struct ConnectedBackupFolderSettings: View {
                 Section { Button("Disconnect Folder") { BackupFolder.forget() }.disabled(vault.busy) }
             }
             Section {
+                DisclosureGroup("Google Drive, OneDrive or iCloud Drive") {
+                    Text("For Google Drive or OneDrive, sign in with the provider’s app. In Files, open Browse, tap More, then Edit and turn on the provider.")
+                    Text("If a provider only allows individual files, use Create Backup in Backups. Wait for the file to appear on another device, then use Check a Backup to confirm recovery.")
+                    Text("Reading a saved file back on this phone checks the local copy. The provider handles cloud sync and its own cellular data settings.")
+                }
                 DisclosureGroup("If Open does nothing") {
                     Text("In Files, go to the parent folder, tap Select if shown, select one folder, then Open.")
                     Text("In LiveContainer, use Fix File Picker and turn off Fix File Picker (legacy), then relaunch Arithen. The legacy option may copy a folder into the app instead of granting access to the original.")

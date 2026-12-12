@@ -75,7 +75,7 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(BackupStatus.summary([.init(name: "Files", saved: date, needsBackup: false)]), "Files backup checked")
         XCTAssertEqual(BackupStatus.summary([.init(name: "MEGA", saved: date, needsBackup: true)]), "Back up changes")
         XCTAssertEqual(BackupStatus.summary([files, .init(name: "MEGA", saved: date, needsBackup: false, connected: false)]), "Back up")
-        XCTAssertEqual(BackupStatus.summary([mega, .init(name: "Blomp", saved: date, needsBackup: true)]), "MEGA backup checked")
+        XCTAssertEqual(BackupStatus.summary([mega, .init(name: "Koofr", saved: date, needsBackup: true)]), "MEGA backup checked")
     }
     func testDiscoveryKeepsGoodNeighborsAndSkipsCorruptAndMissingCatalogs() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

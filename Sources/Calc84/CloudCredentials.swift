@@ -5,7 +5,7 @@ import CalcCore
 
 struct CloudLogin: Codable, Sendable {
     let email: String
-    // Blomp needs the password to refresh its token. MEGA stores only its session.
+    // MEGA session, Koofr app password or legacy Blomp token-renewal password.
     let secret: String
     var appKey: String? = nil
 }
