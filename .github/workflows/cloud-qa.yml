@@ -2,6 +2,7 @@ name: Arithen cloud verification
 on:
   push:
     branches: ['codex/arithen-cloud-qa-*']
+    paths-ignore: ['Scripts/check_android_capture.sh', '.github/workflows/android-recheck.yml']
   workflow_dispatch:
 permissions:
   contents: read
