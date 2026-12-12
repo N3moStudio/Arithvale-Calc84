@@ -1,6 +1,39 @@
 # Restoring memories and keeping their dates
 
-Use **Save to Photos** inside Arithen to return an original to Apple's library. Arithen supplies the saved capture date, including Photos date adjustments available when it was imported. That metadata survives file backups, cloud recovery and importing into another encrypted vault. For older items without a saved date, it now reads the original file's EXIF/QuickTime metadata first. Files with no recoverable capture date cannot have a historical date reconstructed.
+## Choose how to save the photo
+
+| Destination | Choose in Save or Share | What happens to the capture time |
+| --- | --- | --- |
+| iPhone Photos | **Save to Photos** | Arithen sets the Photos asset's creation date. Live Photos retain their paired video. |
+| Android gallery or another photo app | **Photo Copies with Capture Date → Save Dated Copies to Files** or **Share Dated Copies** | Each new JPEG still contains the date, UTC offset and milliseconds. This works even if copying resets the file timestamps. |
+| Original-quality files | **Save Originals to Files** or **Share / AirDrop Originals** | Original bytes and embedded camera tags stay intact. Arithen sets available filesystem dates on the staged files, including the Live Photo video. A receiving app can change those file dates. |
+| Sharing without date or location | **Share Photo Copies without Metadata** | New JPEG stills omit the original date and GPS. |
+
+Arithen uses the saved capture time, including adjustments made in Photos before import.
+If it is missing, Arithen looks for the original image or video metadata. Restoring an
+exact duplicate can fill a missing date while preserving a date already set in the library.
+Files with no recoverable date cannot have their original time reconstructed. The dated
+export stops before sharing if a selected photo has no known date.
+
+For Android, select still photos or Live Photos together. Choose dated copies,
+then transfer them as files to **Pictures** or **DCIM**. A messaging app that
+recompresses photos may discard their dates. Open the details of a transferred
+picture and check the capture date. The receiving gallery controls how it sorts
+and displays time zones.
+
+Dated copies are re-encoded JPEG stills up to 4096 pixels on the longest edge.
+They contain no GPS tags. They use a valid original EXIF offset when available
+and otherwise express the known instant in UTC. If only a camera clock reading
+exists without an offset, its original time zone is unknown. Arithen interprets
+that reading in local time when reading the file. Android documents the
+[date and offset tags used by MediaStore](https://developer.android.com/reference/android/provider/MediaStore.MediaColumns#DATE_TAKEN).
+Keep the originals for full resolution, motion, camera metadata and video.
+
+The independent recovery tool keeps original bytes and writes the capture time in
+`metadata.json` as `captureDateUTC` and `captureDateUnixMs`. Both are null if the
+archive has no recorded capture date. `addedDateUTC` gives the Arithen import time.
+The tool uses that as the filesystem timestamp only if no capture date is available.
+The JSON file can contain private metadata. Keep it separate from public shares.
 
 Photos creates a new asset when saving a copy. **Date Captured** ordering places it according to its original date; **Recently Added** ordering still treats it as newly saved. The original Photos asset identifier, Recently Added position and membership in Photos albums are not restored. See [Apple's sorting guide](https://support.apple.com/en-ie/guide/iphone/iph2e66e2f2c/ios).
 
@@ -11,7 +44,7 @@ Saved coordinates are retained. New Files imports can read embedded GPS. Missing
 | Backup | Stored form |
 | --- | --- |
 | Files / connected folder | One portable `.arithenbackup` snapshot containing two authenticated catalogs and encrypted resources, including Recently Deleted |
-| MEGA / Blomp | Separate encrypted objects plus versioned recovery catalogs, limited to that provider's eligible items |
+| MEGA / Koofr | Separate encrypted objects plus versioned recovery catalogs, limited to that provider's eligible items. Blomp remains available for recovery only. |
 
 The new portable backup is an indexed `ARITHB03` archive, **not an ordinary ZIP**. It packages encrypted data for convenient copying; the extension is not its security mechanism. Resources use authenticated AES-GCM records, and each snapshot has a separate HKDF-derived catalog key. Either authenticated catalog can recover from damage to the other. Old `C84B0001` and `C84B0002` readers remain available.
 

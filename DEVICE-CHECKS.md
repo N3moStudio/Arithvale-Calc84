@@ -243,7 +243,7 @@ These are pending phone checks, not claimed pass results. Keep your original bac
 Use disposable samples first. Do not delete your only library to test recovery.
 
 1. Update over the old app using the same installer/signing identity. Check that the existing calculator code, photos, videos, and recovery key still work.
-2. Open Settings → Cloud Copies. Sign in to your own service. MEGA also asks for a developer app key from https://mega.nz/sdk; this is not a recovery key. Blomp must pass HTTPS checks; stop and use another destination if it reports a certificate error.
+2. Open Settings → Cloud Copies. Sign in to your own service. MEGA also asks for a developer app key from https://mega.nz/sdk; this is not a recovery key. Koofr requires a dedicated app password. Check the read-only Blomp recovery link separately. Keep certificate checks enabled.
 3. Import one old-dated photo, one video, and a Live Photo if available. Back Up Now. Wait for the completed catalog, not just an individual upload. Open a photo → Backup Status; check the provider and saved time.
 4. Check the cloud account in its own website/app. Files under c84/v1 should be opaque encrypted objects, with no ordinary media thumbnails or original filenames. Save the Arithen recovery key separately.
 5. Add another sample. Back up again: it should upload only new resource objects plus a catalog. Recheck All Remote Files also downloads unchanged files and consumes bandwidth.
@@ -255,9 +255,13 @@ Use disposable samples first. Do not delete your only library to test recovery.
 11. Delete a sample locally and back up. An older remote snapshot must still restore it. No automatic cloud cleanup is implemented, so retained history uses storage.
 12. Disconnect a provider. Its cloud data must remain, while this phone requires sign-in again. Download a complete cloud library folder to a computer and test Scripts/recover.py on one snapshots/*.c84cloud file for independent recovery.
 
-Computer tests passed against a local fixture, not logged-in Blomp/MEGA accounts. The documented Blomp storage host failed a certificate check from the build environment. Neither service nor the IPA is verified on an iPhone yet.
+Check [cloud test evidence](Docs/CLOUD-TESTS.md) separately from phone results. The documented Blomp storage host failed a certificate check from the build environment. Actual account and iPhone verification must be recorded separately.
 
 ## Gallery and Files backup checks
+
+1. In a disposable library, import a photo taken near midnight with an explicit time offset and a second photo with a date adjusted in Photos. Restore a backup in a separate test installation. Check **Save to Photos** against both original instants using the asset details.
+2. Choose **Photo Copies with Capture Date**. Transfer the JPEGs as files to an Android phone. Compare the gallery's date taken to the original instant in the same time zone. Check that the copies have no GPS and that a Live Photo becomes a still.
+3. Confirm an undated photo blocks dated sharing without substituting the import date. Check that a metadata-free copy omits date and location. Compare original-file exports byte for byte with the originals.
 
 This build includes the Memories gallery and backup updates. Phone checks remain pending. Keep the same library/container when installing the update.
 
@@ -392,7 +396,7 @@ Mark each group passed/failed after your own run. Computer tests are separate fr
 1. Update over an existing installation without uninstalling. The Home Screen, permission prompts, calculator and About must say Arithen; existing code/recovery files still work. Enter the code and hold Equals.
 2. On a fresh disposable container, visit cloud recovery and Back repeatedly. The setup key must stay identical and usable; cancel/background then reopen creates a fresh setup session. An empty key can never enable Create.
 3. With disposable cloud catalogs, place a corrupt catalog between two valid ones. Both valid rows remain selectable; skipped damage is explained. Try Next Page and refresh; an account/network failure offers retry and never pretends the account has no backups.
-4. Complete MEGA-only, Blomp-only and Files-only backups. Gallery reports an actual checked destination. Change an item; the corresponding destinations must say changes need backup. Disconnecting does not imply the files were deleted.
+4. Complete MEGA-only, Koofr-only and Files-only backups. Gallery reports an actual checked destination. Change an item; the corresponding destinations must say changes need backup. Disconnecting does not imply the files were deleted.
 5. Import accessible / unavailable / accessible samples. Both accessible samples finish. Retry only the failures; cancel an iCloud resource download and background midway. No source deletion should be offered for unverified items and abandoned temporary files should disappear.
 6. Import review appears before automatic backup. Dismiss it and check that rapid edits coalesce into one later backup. Pause cloud transfers from the gallery. Byte totals describe completed resource checks; a single resource is still counted after its transfer/check finishes.
 7. Enter six ordinary six-digit numbers and TAP Equals; later enter the real code and HOLD Equals. Normal calculations must not consume the PIN retry allowance. An incorrect held code must still be throttled.
@@ -414,7 +418,7 @@ These checks require a signed installation. Linux core tests and an arm64 compil
 
 - [ ] Update the same LiveContainer guest; unlock the existing library and verify the existing recovery key still works.
 - [ ] Both providers start manual/empty for a legacy library. Choose different samples for each and inspect/test both recovered snapshots.
-- [ ] Block a Live Photo for MEGA, enable automatic-all there, import another sample, and confirm only eligible primary/thumbnail/paired records upload. Blomp’s choices must stay independent.
+- [ ] Block a Live Photo for MEGA, enable automatic-all there, import another sample, and confirm only eligible primary/thumbnail/paired records upload. Koofr’s choices must stay independent.
 - [ ] Block/unblock with gallery bulk actions and individual controls. Save and reopen the selection grids. Pause an active upload before changing policy.
 - [ ] Partial cloud recovery contains only selected items and starts manual/empty. Full Files recovery retains all items and provider choices.
 - [ ] Empty selection gives a clear message and does not publish an empty backup. Old snapshots remain recoverable after changing selections.

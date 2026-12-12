@@ -1,8 +1,45 @@
 # Arithen project status
 
-Updated December 3, 2026 (Pacific time). Repository: N3moStudio/Arithvale-Calc84.
+Updated December 12, 2026 (Pacific time). Repository: N3moStudio/Arithvale-Calc84.
 
-## Active setup correction — December 3
+## Cloud backup verification · December 12
+
+**0.15.2 build 31** is a development candidate on
+`codex/arithen-cloud-qa-2026-12-12`. The last verified IPA remains build 30.
+
+- MEGA and Koofr support independent manual selections and automatic backups.
+  Existing Blomp credentials can access older copies. New Blomp uploads are disabled.
+- iCloud Drive & Files uses the existing full-library folder backups, including
+  Recently Deleted. Remote availability depends on the Files provider.
+- [Cross-runner recovery](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49023926526)
+  transferred five synthetic encrypted archives from macOS through GitHub Actions
+  to Linux. All five SHA-256 values matched and 28 independent recovery tests passed.
+- [Simulator verification](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49027317613)
+  passed the encrypted transfer rehearsal after the runner started checking test
+  discovery and retrieving the result from the current app container. The longer
+  setup journey now dismisses the keyboard before moving to the next field.
+- [Account-free WebDAV testing](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49029731347)
+  passed against a disposable HTTPS server on Linux. The test restored three
+  authenticated originals and rejected a damaged copy. The same run verified
+  the public MEGA TLS endpoint and Koofr's unsigned authentication challenge.
+- [Photo dates](Docs/BACKUP-AND-PHOTOS.md) now distinguish the original capture
+  time from library import time. Dated JPEGs retain offsets and omit GPS.
+  Originals keep their bytes. iPhone Photos uses the saved capture date, with
+  embedded metadata as a fallback.
+- [Android 15 import](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49035791348)
+  read the bytes of an [iPhone simulator export](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49030046789/job/150811626252).
+  The source job passed the JPEG checks but failed later on UI confirmation
+  text and Photos permission. The Android check used the generated JPEG alone.
+  Android read August 11, 2021 at 22:24:35.007 UTC−07:00. MediaStore returned
+  exactly `1628745875007` milliseconds since the Unix epoch. The test app
+  supplied no date to MediaStore.
+
+No account was connected. [Real transfer and restore checks](Docs/CLOUD-TESTS.md)
+require a dedicated test account. Signed iPhone, LiveContainer, background
+behavior and cross-device Files sync still need separate checks. These are
+one-way backups with explicit recovery.
+
+## Earlier setup correction - December 3
 
 The user reported Create Library staying disabled and an undismissable number pad,
 then requested a plain cloud-recovery heading and clearer MEGA/Blomp navigation.

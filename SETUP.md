@@ -10,7 +10,7 @@ Install updates into the same app identity/data container. A normal update keeps
 
 ## Add photos, videos and files
 
-For photos and videos, open **+ → Photos & Videos**. For a document, open **+ → Import from Files → Import**, select it in Files, review its name and tap **Add to Library**. You can also share a downloaded file to Arithen. With LiveContainer, share to **LiveContainer → Arithen**, then unlock the intended library.
+For photos and videos, open **+ → Photos & Videos**. For a document, open **+ → Import from Files → Import**, select it in Files, review its name and tap **Add to Library**. If the document is online, first download it to a folder you can open in Files.
 
 After successful import, keeping originals is always an option. Removal is offered only after verification:
 
@@ -31,23 +31,27 @@ The new format stores encrypted resources with two authenticated recovery catalo
 
 ## Import another backup
 
-Open **Settings → Backups → Import Backup** or **+ → From a Backup**. Tap **Import** and choose the archive in Files. Enter its original recovery key and tap **Review Backup**. Review the item count and names. Tap **Add to Library** to merge, or **Cancel Review** to leave the library as it was. A backup selected through **+ → Import from Files** opens the same review. Sharing the downloaded archive from Files is also supported.
+Open **Settings → Backups → Import Backup** or **+ → From a Backup**. Tap **Import** and choose the archive in Files. Enter its original recovery key and tap **Review Backup**. Review the item count and names. Tap **Add to Library** to merge, or **Cancel Review** to leave the library as it was. A backup selected through **+ → Import from Files** opens the same review.
 
 The current library is preserved. Added items are encrypted under its current key; exact duplicate originals are skipped. Source Never Upload exclusions carry over. Newly created libraries, including setup from backups, receive a new key which must be saved separately. Every older archive still needs the key that belongs to it.
 
 If a new-format backup is damaged, **Recover Intact Files** checks for whole authenticated originals. Re-enter the source key and review the counts before choosing **Import Intact Items**. This is explicitly partial recovery; missing or damaged media cannot be recreated. The source backup stays unchanged. If an intact spare catalog restores the whole library, create a fresh backup afterward.
 
-Removing a received copy only removes the app's extra copy. It does not delete the original in Files. If Files closes or cannot grant access, use sharing; a shared/copied folder cannot establish a persistent backup-folder connection.
+Removing a copy received by an older version leaves the original in Files. If Files cannot grant access to an online archive, download a local copy and select it from inside Arithen. Use **Connected Folder** to choose a persistent backup location.
 
 ## Cloud copies
 
-Open **Settings → Cloud Copies**, choose MEGA or Blomp, and configure manual selection or automatic eligible items. **Never Upload** excludes selected items for that provider. Sign in and start backup. See [the cloud guide](Docs/CLOUD-BACKUP.md).
+Open **Settings → Cloud Copies**, choose MEGA or Koofr, and configure manual selection or automatic eligible items. **Never Upload** excludes selected items for that provider. Sign in and start backup. See [the cloud guide](Docs/CLOUD-BACKUP.md).
+
+**iCloud Drive & Files** saves the entire encrypted library, including Recently Deleted. Provider exclusions do not apply to these archives. **Older backups** opens existing Blomp copies for recovery only.
 
 Cloud storage holds separate encrypted objects and versioned catalogs, not one continually overwritten portable file. Keep both objects and catalogs. New uploads are checked before the catalog is published. Previously verified objects can be reused after a size check; **Recheck All Remote Files** checks their bytes again. **Test Cloud Recovery** verifies that a snapshot can restore. An independent portable copy protects against losing access to the cloud account.
 
 ## Return an original to Photos
 
-Use **Save to Photos**. Arithen supplies the stored capture date; older items can use embedded EXIF/QuickTime dates. Photos' **Date Captured** ordering uses that date, while **Recently Added** still shows a newly saved asset. Original Photos album membership and asset identity are not recreated. Files with no recoverable date cannot have a historical date reconstructed. [Details](Docs/BACKUP-AND-PHOTOS.md).
+Use **Save to Photos**. Arithen supplies the stored capture date or reads the original EXIF or QuickTime date when available. Select **Date Captured** in Photos to sort by this date. **Recently Added** still shows a newly saved asset.
+
+For Android, select photos and open **Save or Share → Photo Copies with Capture Date → Save Dated Copies to Files**. Transfer the JPEG files to the phone's Pictures folder. These copies include the time offset, omit GPS and turn Live Photos into stills up to 4096 pixels. Keep the originals too. [Export options and limits](Docs/BACKUP-AND-PHOTOS.md).
 
 ## Find settings and organize
 

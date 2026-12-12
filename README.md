@@ -4,10 +4,10 @@
 
 <h1 align="center">Arithen</h1>
 <p align="center"><strong>Familiar calculations. A private library.</strong></p>
-<p align="center">0.15.0 test build · iOS 17+ · SwiftUI · Source available</p>
+<p align="center">0.15.2 development branch · iOS 17+ · SwiftUI · Source available</p>
 <p align="center">
   <a href="SETUP.md">Get started</a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md#0140--native-files-import">What’s new</a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What’s new</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
   <a href="Docs/CLOUD-BACKUP.md">Cloud choices</a> &nbsp;·&nbsp;
   <a href="Docs/BUILDING.md">Build from source</a>
@@ -21,7 +21,7 @@ control over which memories leave your phone. Previously **Arithvale / Calc 84**
 
 The **Native Settings Kit presentation update** adds larger branded appearance cards, theme tiles, simple rows and focused backup detail pages. Existing settings and data are retained. See the [feature map](Docs/SETTINGS-FEATURE-MAP.md) and [validation limits](Docs/SETTINGS-ADOPTION.md).
 
-The current verified test build is **0.15.0, build 29**. Arithen’s Photos picker now accepts up to 250 selections. The vault streams originals up to 64 GiB each and reserves space for a backup up to 1 TiB. The library’s Save or Share sheet carries the selected items into the export. [Media measurements and device coverage](Docs/Testing/Media-results-0.15.0.md) · [Build and iPhone simulator run](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45518011972)
+The latest verified IPA from the previous round is **0.15.1, build 30**. This branch adds cloud changes for **0.15.2, build 31**. See [project status](PROJECT_STATUS.md) for the current test record. Arithen’s Photos picker now accepts up to 250 selections. The vault streams originals up to 64 GiB each and reserves space for a backup up to 1 TiB. The library’s Save or Share sheet carries the selected items into the export. [Media measurements and device coverage](Docs/Testing/Media-results-0.15.0.md) · [Build and iPhone simulator run](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45518011972)
 
 New `.arithenbackup` files have redundant authenticated recovery catalogs, individually verified encrypted resources and explicit intact-file recovery. Cloud catalogs use the same authenticated inventory. Existing library data, calculator access, themes and seven-copy folder retention remain. Update the existing installation to retain its library and code. See the [research, format and prior validation limits](Docs/BACKUP-DESIGN-2026-11-22.md).
 
@@ -33,10 +33,10 @@ New `.arithenbackup` files have redundant authenticated recovery catalogs, indiv
 - **Seven complete themes.** Glacier, Afterhours, Porcelain, Ion, Ember, Bloom, and Blueprint. **Bloom** is the default. Liquid Glass is standard, with accessibility and older-iOS fallbacks; the library follows the theme too.
 - **Simple library.** Four portrait columns, a Snaps count, Photos / Videos / Favs filters, and a floating Library / Albums / Search dock. Hold a snap to select; Share, Add to Album, or Delete. Cancel or deselect everything to leave selection.
 - **Full-screen viewing.** Photos fill the available viewer, with quick lock and an options menu at the top. Share and Favorite are in that menu; swipe up for details. Photos retain their own colors and aspect ratio.
-- **Direct imports.** Photos & Videos starts importing after system selection. Files and backup screens support direct Files selection and received shares. Import enables after a usable selection is prepared; backups also require the source recovery key.
-- **Original dates.** Save to Photos preserves saved capture dates after backup recovery, with embedded-metadata fallback for older items. [Photos ordering and backup formats](Docs/BACKUP-AND-PHOTOS.md).
+- **Direct imports.** Photos & Videos starts importing after system selection. Files and backup screens support direct Files selection. Import enables after a usable selection is prepared; backups also require the source recovery key.
+- **Original dates.** Save to Photos preserves available capture dates after recovery. For Android, **Photo Copies with Capture Date** embeds the timestamp in JPEG stills without GPS. [Export options and backup formats](Docs/BACKUP-AND-PHOTOS.md).
 - **Photo Indexing.** On-device text search defaults on and starts after imports finish. Turn it off in Privacy & Access. Its encrypted index stays local; Low Power Mode, heat, inactivity, and other library operations pause work.
-- **Your cloud choices remain.** MEGA and Blomp keep separate manual selections and Never Upload lists. Manage those under Cloud Copies.
+- **Cloud Copies** keeps separate selections and Never Upload lists for MEGA and Koofr. Connect an iCloud Drive or Files folder for full backups. Blomp is recovery-only. See [cloud testing](Docs/CLOUD-TESTS.md).
 
 ### Appearance
 
@@ -46,15 +46,15 @@ Text is rounded and one standard Dynamic Type step smaller, with xSmall as the f
 
 ### Import from Files
 
-Open **+ → Import from Files → Import** and choose the document in the system Files picker. Review its name and tap **Add to Library**. For an encrypted backup, enter its original recovery key, tap **Review Backup** and confirm the merge after checking the contents. The app reads the selection locally. You can also share a downloaded file to Arithen, or to LiveContainer if that is how you run the app.
+Open **+ → Import from Files → Import** and choose the document in the system Files picker. Review its name and tap **Add to Library**. For an encrypted backup, enter its original recovery key, tap **Review Backup** and confirm the merge after checking the contents. The app reads the selection locally. Choose the downloaded file from inside Arithen.
 
-Received regular files wait encrypted with a separate device-only inbox key. Failed imports keep their received copies for retry. Removing a received copy never removes the original in Files. After Photos import, a compact completion card offers optional deletion of eligible verified originals, with Photos confirmation.
+Files received in older builds remain encrypted with a separate device-only inbox key until imported or discarded. Removing a received copy leaves the original in Files. After Photos import, a compact completion card offers optional deletion of eligible verified originals, with Photos confirmation.
 
 Backups are authenticated before addition, exact duplicates are skipped, and imported resources use the destination library’s existing encryption. Source cloud exclusions are preserved. A new library created during setup gets its own recovery key; importing into an existing library does not rotate its key.
 
 ### Settings
 
-**Backups**, **Cloud Copies**, **Storage**, **Privacy & Access**, **Appearance**, and **About**. Photo Indexing and Change Calculator Code are under Privacy & Access; recovery-key help is under Backups. Quick lock remains available in the library and viewer.
+**Backups**, **Cloud Copies**, **Largest Items**, **Privacy & Access**, **Appearance**, and **About**. Photo Indexing and Change Calculator Code are under Privacy & Access; recovery-key help is under Backups. Quick lock remains available in the library and viewer.
 
 [Design and compatibility notes](Docs/UI-REDESIGN.md) · [New-chat handoff](Docs/NEW-CHAT-HANDOFF.md)
 
@@ -83,7 +83,7 @@ container. Uninstalling or replacing that container can remove its local library
 | --- | --- |
 | This phone | The encrypted local library in private app storage |
 | Files backup | A full encrypted `.arithenbackup` snapshot, including Recently Deleted and a spare recovery catalog |
-| MEGA / Blomp | Only that provider’s eligible items and their related resources |
+| MEGA / Koofr | Only that provider’s eligible items and their related resources |
 | Photos / Share export | Ordinary, unencrypted copies you explicitly save or share |
 
 **Never Upload stops future uploads of the selected library items.** It does not
@@ -98,7 +98,7 @@ unlocked. Each cloud provider starts in manual mode with nothing selected.
 The release kit records automated Swift tests, independent Python recovery tests,
 an iPhone arm64 build, and IPA inspection. The exact results are in
 its build report. LiveContainer interactions, Photos permissions, provider Trash,
-Keychain behavior, and real MEGA/Blomp round trips require device testing.
+Keychain behavior, and real MEGA/Koofr round trips require device testing.
 
 This remains a test build. There is no developer-held recovery key or password
 reset. Keep an external backup and its original recovery key.
@@ -111,5 +111,5 @@ New original additions are reserved under the [rights notice](LICENSE): no unaut
 Keep the applicable copyright and dependency notices. The software is provided as is.
 
 Built with SwiftUI, CryptoKit, and the official MEGA SDK. Independent of Apple,
-MEGA, and Blomp. This repository keeps its original URL and internal compatibility
+MEGA, Koofr and Blomp. This repository keeps its original URL and internal compatibility
 identifiers so existing libraries and backups continue to work.

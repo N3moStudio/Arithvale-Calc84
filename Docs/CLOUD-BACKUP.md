@@ -1,6 +1,6 @@
 # Your cloud, your choices
 
-Open **Settings → Cloud Copies → MEGA or Blomp**. The two providers have
+Open **Settings → Cloud Copies → MEGA or Koofr**. The two providers have
 independent selections, automatic settings, and Never Upload lists.
 
 | Mode | Included in the next backup |
@@ -28,7 +28,7 @@ all future files with similar content or names.
 ## What leaves the phone
 
 The cloud stores separate encrypted objects and recovery catalogs, rather than
-one portable `.c84backup` file. [Archive formats, restored dates and safeguards](BACKUP-AND-PHOTOS.md).
+one portable `.arithenbackup` file. [Archive formats, restored dates and safeguards](BACKUP-AND-PHOTOS.md).
 
 Only eligible originals and their own thumbnails/Live Photo companions go into a
 provider’s snapshot. Its encrypted catalog excludes other items’ filenames,
@@ -44,12 +44,16 @@ records the last completed selection; it is not continuous remote monitoring.
 and encrypted objects remain in your account, including completed objects from
 an interrupted upload. To remove old copies, manage them in the provider directly;
 deleting shared objects may break older snapshots. Files backups always remain
-full snapshots and are independent of MEGA/Blomp exclusions.
+full snapshots and are independent of MEGA/Koofr exclusions.
 
 ## Connect an account
 
-- **MEGA:** uses the official SDK 10.20.0. Supply your own developer app key from [MEGA](https://mega.nz/sdk), your sign-in, and a two-factor code if required. The app key is not a recovery key. The session stays in the device Keychain. Transfer allowances can delay upload verification or recovery.
-- **Blomp:** uses its OpenStack Swift account/container interface and requires HTTPS with valid certificates. The password stays in Keychain for token renewal. A previous credential-free storage-endpoint check failed certificate validation; live account operation remains unverified. The app does not bypass TLS errors.
+- **MEGA** uses the official SDK 10.20.0. Supply your own developer app key from [MEGA](https://mega.nz/sdk), your sign-in, and a two-factor code if required. Never enter a recovery key in the app key field. The session stays in the device Keychain. Transfer allowances can delay upload verification or recovery.
+- **Koofr** uses [WebDAV](https://koofr.eu/help/koofr_with_webdav/how-do-i-connect-a-service-to-koofr-through-webdav/) over HTTPS. Enter your email and generate an [app password for Arithen](https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/). Koofr starts in manual mode with no items selected. Sign in to Koofr periodically and watch for [inactivity notices](https://koofr.eu/help/privacy-and-safety-on-koofr/i-received-an-email-your-account-will-be-removed-due-to-inactivity-what-does-it-mean/).
+- **iCloud Drive & Files** connects a private folder for full encrypted archives. Google Drive and OneDrive can also appear in [Files](https://support.apple.com/en-us/102238) after you install their apps and sign in. Some providers allow single-file saves only. Use **Backups → Create Backup** in that case. Files can read a cached copy before remote upload finishes. Open the copy on another device and use **Check a Backup** to verify recovery.
+- **Older backups → Recover from Blomp** retains read-only access to old catalogs. New manual and automatic uploads are disabled. Previous choices never transfer to another provider. If the Blomp endpoint fails certificate validation, use an independently downloaded copy with the offline recovery tool. Do not bypass certificate errors.
+
+See [how to test encrypted transfers](CLOUD-TESTS.md) with a dedicated account.
 
 The IPA contains no shared credentials or developer recovery key. Connecting the
 same provider to another account resets local upload receipts. Provider choices
@@ -61,7 +65,7 @@ remote backups. No storage quotas are pooled and there is no two-way phone sync.
 **Test Cloud Recovery** downloads and authenticates a snapshot without replacing
 your library. New-library setup requires an empty installation, the source
 recovery key, and saving/confirming a new destination recovery key. A selected-items
-snapshot supplies only its selected items. In 0.7.0 these are re-encrypted under
+snapshot supplies only its selected items. These are re-encrypted under
 the new destination key; future exports require that new key. Existing libraries
 are never rotated by updating. New cloud/Files setup starts manual/empty for
 uploads and preserves source Never Upload blocks. Old archives retain their keys.
