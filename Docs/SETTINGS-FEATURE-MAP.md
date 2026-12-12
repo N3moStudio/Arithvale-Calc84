@@ -6,7 +6,8 @@ Save or Share keeps **Save to Photos**, the two original-file actions and
 **Share Photo Copies without Metadata**. For an image selection, **Photo Copies
 with Capture Date** offers Save to Files or Share. These JPEG stills use the
 stored or embedded capture date, including its time offset. The privacy action
-continues to omit timestamps and GPS. No saved preferences or permissions change.
+continues to omit timestamps and GPS. The save confirmation appears next to the
+selection count, above the export actions. No saved preferences or permissions change.
 
 ## December 12 cloud destinations
 

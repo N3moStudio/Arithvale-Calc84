@@ -52,6 +52,10 @@ struct ExportMediaView: View {
             ThemedForm {
                 Section {
                     Label("\(items.count) selected", systemImage: "square.and.arrow.up").font(.headline)
+                    if !result.isEmpty {
+                        Text(result).font(.headline)
+                            .accessibilityIdentifier("export.result")
+                    }
                     Text("These actions create ordinary, unencrypted copies. Original files can include GPS location and other metadata.")
                     Text("Save to Photos uses the capture date when available. Choose Date Captured in Photos to see it in order.")
                         .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
@@ -82,7 +86,6 @@ struct ExportMediaView: View {
                         }
                     }
                 }
-                if !result.isEmpty { Section { Label(result, systemImage: "checkmark.circle") } }
                 if hasRemainingPhotos && activeMode != .photos {
                     Section {
                         Label("Saved \(savedPhotos) of \(items.count) to Photos.", systemImage: "photo")
@@ -187,7 +190,7 @@ struct ExportMediaView: View {
                         savedPhotos = count
                     }
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
-                    result = "Saved \(savedPhotos) to Photos. Available capture dates were preserved."
+                    result = "Saved \(savedPhotos) to Photos."
                 } else {
                     var urls: [URL] = []
                     for index in items.indices {
