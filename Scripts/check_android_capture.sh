@@ -66,10 +66,16 @@ import java.time.OffsetDateTime;
 public final class CaptureActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        new Thread(() -> {
-            try { verify(); }
-            catch (Throwable error) { Log.e("ArithenDates", "FAIL", error); }
-            finally { runOnUiThread(this::finish); }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try { verify(); }
+                catch (Throwable error) { Log.e("ArithenDates", "FAIL", error); }
+                finally {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { finish(); }
+                    });
+                }
+            }
         }).start();
     }
 
@@ -121,7 +127,7 @@ public final class CaptureActivity extends Activity {
     }
 }
 JAVA
-javac -source 8 -target 8 -bootclasspath "$platform" -d classes CaptureActivity.java
+javac --release 8 -classpath "$platform" -d classes CaptureActivity.java
 "$tools/d8" --min-api 30 --lib "$platform" --output dex classes/studio/n3mo/capturetest/*.class
 "$tools/aapt" package -f -M AndroidManifest.xml -I "$platform" -A assets -F gallery.apk
 zip -q -j gallery.apk dex/classes.dex
