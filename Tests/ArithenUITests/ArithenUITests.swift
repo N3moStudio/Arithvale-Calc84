@@ -666,7 +666,7 @@ final class ArithenUITests: XCTestCase {
         tap("Share")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "1 selected")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         tap("Save to Photos")
-        XCTAssertTrue(app.staticTexts["Saved 1 to Photos with their stored dates."].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Saved 1 to Photos. Available capture dates were preserved."].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["Save to Photos"].isEnabled)
         XCTAssertTrue(app.buttons["Share Photo Copies without Metadata"].exists)
         capture("save-original-to-photos")

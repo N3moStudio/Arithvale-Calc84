@@ -55,10 +55,9 @@ case "${1:-}" in
         done
         ;;
     photos)
-        # Exercise PhotoKit after the picker tests so new fixtures cannot
-        # affect image selection. This is the disposable CI simulator only.
-        xcrun simctl install "$device" "$sim/DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app"
-        xcrun simctl privacy "$device" grant photos studio.n3mo.calc84
+        # Use the actual permission accepted by the preceding picker journey.
+        # Reinstalling the host here can reset PhotoKit to notDetermined, and
+        # simctl privacy grant alone does not enable read/write on this runtime.
         run_step photos test-without-building -only-testing:ArithenAppTests/PhotosRestoreTests
         grep -Fq "Test Suite 'PhotosRestoreTests' passed" "$sim/photos.log"
         ;;
