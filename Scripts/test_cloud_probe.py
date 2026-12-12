@@ -49,24 +49,33 @@ class ProbeRunnerTests(unittest.TestCase):
                 library.mkdir(parents=True)
                 config = library / "arithen-probe-input.json"
                 result = library / "arithen-probe-passed"
+                updated = container.with_name("new-container")
 
                 def command(argv, **options):
                     if argv[0] == "xcodebuild":
                         data = json.loads(config.read_text())
                         self.assertEqual(data["provider"], "loopback")
-                        if outcome == "timeout":
+                        if outcome.startswith("moved"):
+                            container.rename(updated)
+                        if outcome.endswith("timeout"):
                             raise subprocess.TimeoutExpired("xcodebuild", 480)
-                        if outcome != "skipped":
+                        if outcome == "moved":
+                            (updated / "Library" / result.name).write_text(data["nonce"])
+                        elif outcome != "skipped":
                             result.write_text(data["nonce"] if outcome == "pass" else "stale")
                     return subprocess.CompletedProcess(argv, 0, stdout=b"")
 
+                def lookup(*args, **kwargs):
+                    return str(updated if updated.exists() else container)
+
                 with patch.object(subprocess, "run", side_effect=command), \
-                     patch.object(subprocess, "check_output", return_value=str(container)):
+                     patch.object(subprocess, "check_output", side_effect=lookup):
                     try:
                         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                             return probe.run("loopback", self.values)
                     finally:
                         self.assertFalse(config.exists() or result.exists())
+                        self.assertFalse(list((updated / "Library").glob("arithen-probe-*")))
             finally:
                 os.chdir(old)
 
@@ -78,6 +87,17 @@ class ProbeRunnerTests(unittest.TestCase):
     def test_timeout_still_cleans_up(self):
         with self.assertRaises(subprocess.TimeoutExpired):
             self.exercise("timeout")
+
+    def test_host_reinstall_relocates_completion_and_sensitive_inputs(self):
+        self.assertTrue(self.exercise("moved"))
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.exercise("moved-timeout")
+
+    def test_failure_labels_never_echo_xcode_output(self):
+        failure = subprocess.CompletedProcess([], 65, stdout=b"Transfer check failed during restore private-example")
+        self.assertEqual(probe.failure_stage(failure, Path("missing")), "restore")
+        failure.stdout = b"unhandled failure private-example"
+        self.assertEqual(probe.failure_stage(failure, Path("missing")), "test discovery or simulator launch")
 
 
 if __name__ == "__main__":

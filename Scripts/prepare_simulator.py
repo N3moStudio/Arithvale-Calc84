@@ -58,7 +58,9 @@ with (output / 'SampleInfo.plist').open('wb') as stream:
 settings = {'SWIFT_VERSION': '5.0', 'IPHONEOS_DEPLOYMENT_TARGET': '17.0',
             'CODE_SIGN_IDENTITY': '-', 'CODE_SIGNING_ALLOWED': 'YES', 'TARGETED_DEVICE_FAMILY': '1,2'}
 spec = {'name': 'ArithenSimulator', 'options': {'deploymentTarget': {'iOS': '17.0'}},
-        'settings': {'base': settings}, 'packages': {'Engine': {'path': str(engine)}},
+        'settings': {'base': settings, 'configs': {
+            'Debug': {'SWIFT_ACTIVE_COMPILATION_CONDITIONS': '$(inherited) DEBUG'}}},
+        'packages': {'Engine': {'path': str(engine)}},
         'targets': {
             'Arithen': {'type': 'application', 'platform': 'iOS',
                 'sources': [{'path': str(root / 'Sources/Calc84'), 'excludes': ['Info.plist', 'Resources', 'PrivacyInfo.xcprivacy']},

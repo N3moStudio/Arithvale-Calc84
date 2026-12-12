@@ -45,6 +45,31 @@ def inputs(provider, values):
     return result
 
 
+def simulator_library(device):
+    container = subprocess.check_output(["xcrun", "simctl", "get_app_container", device,
+                                         "studio.n3mo.calc84", "data"], text=True).strip()
+    library = Path(container) / "Library"
+    if not library.is_absolute() or not library.is_dir() or device.upper() not in {p.upper() for p in library.parts}:
+        raise SystemExit("Invalid simulator app container.")
+    return library
+
+
+def failure_stage(process, result):
+    # Never print raw output from Xcode, even when a test fails before setup.
+    failed = re.search(rb"Transfer check failed during (authentication|upload and readback|incremental backup|reconnect|restore|cleanup|completion)", process.stdout)
+    if failed:
+        return failed[1].decode()
+    if b"Run with Scripts/cloud_probe.py" in process.stdout:
+        return "input delivery (test skipped)"
+    if b"testConfiguredTransfer" not in process.stdout:
+        return "test discovery or simulator launch"
+    if process.returncode:
+        return "XCTest execution"
+    if not result.is_file():
+        return "completion file lookup"
+    return "completion nonce verification"
+
+
 def run(provider, values):
     sim = Path(".build/simulator")
     device = (sim / "device-id.txt").read_text().strip()
@@ -52,16 +77,13 @@ def run(provider, values):
         raise SystemExit("Invalid disposable simulator ID.")
     app = sim / "DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app"
     subprocess.run(["xcrun", "simctl", "install", device, app], check=True)
-    container = subprocess.check_output(["xcrun", "simctl", "get_app_container", device,
-                                         "studio.n3mo.calc84", "data"], text=True).strip()
-    library = Path(container) / "Library"
-    if not library.is_absolute() or not library.is_dir() or device not in library.parts:
-        raise SystemExit("Invalid simulator app container.")
+    library = simulator_library(device)
     config = library / "arithen-probe-input.json"
     result = library / "arithen-probe-passed"
     record = inputs(provider, values)
     if result.exists() or config.exists():
         raise SystemExit("Expected a clean simulator.")
+    current = None
     try:
         with os.fdopen(os.open(config, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
             json.dump(record, stream)
@@ -73,16 +95,23 @@ def run(provider, values):
             "-only-testing:ArithenAppTests/CloudProbeTests/testConfiguredTransfer",
             "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_ALLOWED=YES"
         ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=480)
+        # Xcode can reinstall the host under a new data-container UUID.
+        current = simulator_library(device)
+        result = current / result.name
         if process.returncode or not result.is_file() or result.read_text() != record["nonce"]:
-            failed = re.search(rb"Transfer check failed during (authentication|upload and readback|incremental backup|reconnect|restore|cleanup|completion)", process.stdout)
-            stage = failed[1].decode() if failed else "simulator execution or missing completion"
-            print(provider + " failed during " + stage, file=sys.stderr)
+            print(provider + " failed during " + failure_stage(process, result), file=sys.stderr)
             return False
         print(provider + " passed initial and incremental backup, reconnect, restore, exclusion and cleanup.")
         return True
     finally:
-        config.unlink(missing_ok=True)
-        result.unlink(missing_ok=True)
+        if current is None:
+            try:
+                current = simulator_library(device)
+            except (OSError, subprocess.CalledProcessError, SystemExit):
+                current = library  # CoreSimulator may have shut down.
+        for location in {library, current}:
+            (location / config.name).unlink(missing_ok=True)
+            (location / result.name).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -35,8 +35,11 @@ case "${1:-}" in
         run_step providers test-without-building -only-testing:ArithenAppTests/BlompStoreTests \
             -only-testing:ArithenAppTests/MegaStoreTests -only-testing:ArithenAppTests/KoofrStoreTests \
             -only-testing:ArithenAppTests/CloudProbeTests/testOnlyExactProbePathsCanBeRemoved
-        for suite in BlompStoreTests MegaStoreTests KoofrStoreTests; do
-            grep -Fq "Test Suite '$suite' passed" "$sim/providers.log"
+        for suite in BlompStoreTests MegaStoreTests KoofrStoreTests CloudProbeTests; do
+            grep -Fq "Test Suite '$suite' passed" "$sim/providers.log" || {
+                echo "Missing or failed provider suite: $suite" >&2
+                exit 1
+            }
         done
         ;;
     regressions)
