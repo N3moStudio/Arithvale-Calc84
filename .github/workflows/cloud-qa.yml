@@ -7,6 +7,31 @@ permissions:
   contents: read
 
 jobs:
+  endpoints:
+    name: Verify provider TLS without signing in
+    if: github.repository == 'N3moStudio/Arithvale-Calc84' && github.ref == 'refs/heads/codex/arithen-cloud-qa-2026-12-12'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: arithen-cloud-tests
+    permissions: {}
+    steps:
+      - name: Check public HTTPS endpoints only
+        run: |
+          python3 - <<'PY'
+          import http.client, socket, ssl
+          context = ssl.create_default_context()
+          with socket.create_connection(("g.api.mega.co.nz", 443), timeout=15) as sock:
+              with context.wrap_socket(sock, server_hostname="g.api.mega.co.nz") as tls:
+                  print("MEGA API certificate verified over", tls.version())
+          conn = http.client.HTTPSConnection("app.koofr.net", timeout=15, context=context)
+          conn.request("PROPFIND", "/dav/Koofr/", headers={"Depth": "0"})
+          response = conn.getresponse()
+          if response.status != 401 or "basic" not in response.getheader("WWW-Authenticate", "").lower():
+              raise SystemExit("Unexpected anonymous WebDAV response")
+          print("Koofr WebDAV certificate and authentication challenge verified.")
+          conn.close()
+          PY
+
   simulator:
     name: iPhone cloud adapters and fresh setup
     runs-on: macos-15
@@ -23,6 +48,9 @@ jobs:
         run: bash Scripts/cloud_simulator.sh build
       - name: Check provider adapters without account credentials
         run: bash Scripts/cloud_simulator.sh providers
+      - name: Rehearse the encrypted transfer and cleanup without a cloud account
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 Scripts/cloud_probe.py loopback
       - name: Check access, backup, Files and grid behavior
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash Scripts/cloud_simulator.sh regressions
@@ -77,6 +105,7 @@ jobs:
         env:
           C84_FIXTURE_DIR: ${{ runner.temp }}/arithen-fixtures
         run: |
+          python3 Scripts/test_cloud_probe.py
           (cd "$C84_FIXTURE_DIR" && sha256sum --check --strict SHA256SUMS)
           python3 -m venv "$RUNNER_TEMP/recovery"
           "$RUNNER_TEMP/recovery/bin/pip" install -r Scripts/recovery-requirements.txt

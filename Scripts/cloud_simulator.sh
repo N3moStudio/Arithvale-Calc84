@@ -33,7 +33,8 @@ case "${1:-}" in
         ;;
     providers)
         run_step providers test-without-building -only-testing:ArithenAppTests/BlompStoreTests \
-            -only-testing:ArithenAppTests/MegaStoreTests -only-testing:ArithenAppTests/KoofrStoreTests
+            -only-testing:ArithenAppTests/MegaStoreTests -only-testing:ArithenAppTests/KoofrStoreTests \
+            -only-testing:ArithenAppTests/CloudProbeTests/testOnlyExactProbePathsCanBeRemoved
         for suite in BlompStoreTests MegaStoreTests KoofrStoreTests; do
             grep -Fq "Test Suite '$suite' passed" "$sim/providers.log"
         done

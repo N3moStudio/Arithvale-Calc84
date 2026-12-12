@@ -99,7 +99,7 @@ def main():
         'The display name changed; bundle identity and backup formats did not.\n'
         'This IPA is unsigned. Use your existing SideStore or other signing setup.\n'
         f"Fresh checks: {result['coreTests']['passed']} Swift tests; {result['independentRecoveryTests']['passed']} independent Python recovery tests; iOS arm64 build.\n"
-        'Phone installation/UI and real MEGA/Blomp account transfers are NOT verified here.\n'
+        'Phone installation/UI and real MEGA/Koofr account transfers are NOT verified here.\n'
         'Follow TEST-ON-YOUR-IPHONE.md with disposable media before relying on this build.\n',encoding='utf-8')
     print('Test kit: '+str(output))
 

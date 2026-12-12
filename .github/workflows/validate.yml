@@ -4,7 +4,47 @@ on:
 permissions:
   contents: read
 jobs:
+  # This registered workflow can be dispatched from the Actions UI while
+  # cloud changes live on a branch. No push/PR receives provider credentials.
+  live-cloud:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'N3moStudio/Arithvale-Calc84' && github.ref == 'refs/heads/codex/arithen-cloud-qa-2026-12-12'
+    runs-on: macos-15
+    environment: arithen-cloud-tests
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Require a dedicated test account
+        env: &probe-secrets
+          MEGA_TEST_APP_KEY: ${{ secrets.MEGA_TEST_APP_KEY }}
+          MEGA_TEST_SESSION: ${{ secrets.MEGA_TEST_SESSION }}
+          MEGA_TEST_EMAIL: ${{ secrets.MEGA_TEST_EMAIL }}
+          MEGA_TEST_PASSWORD: ${{ secrets.MEGA_TEST_PASSWORD }}
+          KOOFR_TEST_EMAIL: ${{ secrets.KOOFR_TEST_EMAIL }}
+          KOOFR_TEST_APP_PASSWORD: ${{ secrets.KOOFR_TEST_APP_PASSWORD }}
+        run: python3 Scripts/cloud_probe.py check
+      - name: Build and rehearse on a disposable iPhone
+        run: |
+          bash Scripts/cloud_simulator.sh build
+          python3 Scripts/cloud_probe.py loopback
+      - name: Verify remote readback, reconnect, recovery and cleanup
+        env: *probe-secrets
+        run: python3 Scripts/cloud_probe.py live
+      - name: Remove this runner's temporary simulator
+        if: always()
+        run: |
+          if [[ -f .build/simulator/device-id.txt ]]; then
+            device=$(cat .build/simulator/device-id.txt)
+            xcrun simctl shutdown "$device" || true
+            xcrun simctl delete "$device"
+          fi
+
   validate:
+    if: github.ref != 'refs/heads/codex/arithen-cloud-qa-2026-12-12'
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:

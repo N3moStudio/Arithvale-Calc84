@@ -1,0 +1,84 @@
+"""Exercise the live test guard without network access or real secrets."""
+import json
+import io
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+from contextlib import redirect_stdout, redirect_stderr
+
+import cloud_probe as probe
+
+
+class ProbeRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.values = dict.fromkeys(probe.FIELDS, "")
+
+    def test_absent_and_incomplete_secrets_cannot_pass(self):
+        with self.assertRaises(SystemExit):
+            probe.configured(self.values)
+        for name in probe.FIELDS:
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                probe.configured({**self.values, name: "example"})
+
+    def test_session_precedes_password_and_credentials_are_separate(self):
+        values = {key: "example-" + key for key in probe.FIELDS}
+        self.assertEqual(probe.configured(values), ["mega", "koofr"])
+        mega = probe.inputs("mega", values)
+        self.assertEqual(mega["session"], values["MEGA_TEST_SESSION"])
+        self.assertFalse(mega["email"] or mega["password"])
+        koofr = probe.inputs("koofr", values)
+        self.assertFalse(koofr["appKey"] or koofr["session"])
+        self.assertEqual(koofr["password"], values["KOOFR_TEST_APP_PASSWORD"])
+        local = probe.inputs("loopback", values)
+        self.assertFalse(any(local[k] for k in ("email", "password", "session", "appKey")))
+
+    def exercise(self, outcome):
+        device = "ABCDEF01-2345-4678-9012-3456789ABCDE"
+        with tempfile.TemporaryDirectory() as base:
+            old = Path.cwd()
+            os.chdir(base)
+            try:
+                sim = Path(".build/simulator")
+                sim.mkdir(parents=True)
+                (sim / "device-id.txt").write_text(device)
+                container = Path(base) / device / "test-container"
+                library = container / "Library"
+                library.mkdir(parents=True)
+                config = library / "arithen-probe-input.json"
+                result = library / "arithen-probe-passed"
+
+                def command(argv, **options):
+                    if argv[0] == "xcodebuild":
+                        data = json.loads(config.read_text())
+                        self.assertEqual(data["provider"], "loopback")
+                        if outcome == "timeout":
+                            raise subprocess.TimeoutExpired("xcodebuild", 480)
+                        if outcome != "skipped":
+                            result.write_text(data["nonce"] if outcome == "pass" else "stale")
+                    return subprocess.CompletedProcess(argv, 0, stdout=b"")
+
+                with patch.object(subprocess, "run", side_effect=command), \
+                     patch.object(subprocess, "check_output", return_value=str(container)):
+                    try:
+                        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                            return probe.run("loopback", self.values)
+                    finally:
+                        self.assertFalse(config.exists() or result.exists())
+            finally:
+                os.chdir(old)
+
+    def test_only_matching_completion_nonce_passes(self):
+        self.assertTrue(self.exercise("pass"))
+        self.assertFalse(self.exercise("skipped"))
+        self.assertFalse(self.exercise("stale"))
+
+    def test_timeout_still_cleans_up(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.exercise("timeout")
+
+
+if __name__ == "__main__":
+    unittest.main()

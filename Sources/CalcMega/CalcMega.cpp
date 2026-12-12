@@ -18,7 +18,7 @@ struct Request final : MegaRequestListener {
 struct Transfer final : MegaTransferListener {
     C84MegaCallback callback; void *context; int temporaryCode = 0;
     Transfer(C84MegaCallback cb, void *ctx) : callback(cb), context(ctx) {}
-    void onTransferFinish(MegaApi *, MegaTransfer *transfer, MegaError *error) override {
+    void onTransferFinish(MegaApi *, [[maybe_unused]] MegaTransfer *transfer, MegaError *error) override {
         const int code = temporaryCode ? temporaryCode : error->getErrorCode();
         std::string result;
 #if TARGET_OS_SIMULATOR
@@ -56,7 +56,8 @@ void *c84mega_create(const char *key, const char *cacheDirectory) {
     try {
         MegaApi::setLogLevel(-1);
         auto client = std::make_unique<MegaApi>(key, cacheDirectory, "Arithen/0.9");
-        client->useHttpsOnly(true); client->setPublicKeyPinning(true); client->retrySSLerrors(false);
+        // SDK 10.20 always uses HTTPS. Its old useHttpsOnly setter is a no-op.
+        client->setPublicKeyPinning(true); client->retrySSLerrors(false);
         return client.release();
     } catch (...) {
         return nullptr;
@@ -114,7 +115,11 @@ void c84mega_list(void *client, const char *after, int32_t limit, C84MegaCallbac
 void c84mega_upload(void *client, const char *local, const char *parent, const char *name, C84MegaCallback cb, void *ctx) {
     std::unique_ptr<MegaNode> node(api(client)->getNodeByPath(parent));
     if (!node) { cb(ctx, MegaError::API_ENOENT, ""); return; }
-    api(client)->startUpload(local, node.get(), name, -1, nullptr, false, false, nullptr, new Transfer(cb, ctx));
+    if (!node->isFolder()) { cb(ctx, MegaError::API_EEXIST, ""); return; }
+    MegaUploadOptions options;
+    options.fileName = name;
+    options.isSourceTemporary = false;
+    api(client)->startUpload(local, node.get(), nullptr, &options, new Transfer(cb, ctx));
 }
 void c84mega_download(void *client, const char *path, const char *local, int64_t expectedSize, C84MegaCallback cb, void *ctx) {
     std::unique_ptr<MegaNode> node(api(client)->getNodeByPath(path));

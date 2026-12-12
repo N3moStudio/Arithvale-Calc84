@@ -7,7 +7,7 @@ entry, receipt, manual selection, automatic policy and Never Upload list. Koofr
 starts empty. A separate legacy recovery link opens old Blomp copies, supports
 disconnect and cannot start uploads. The existing Connected Folder picker also
 opens from Cloud Copies, with explicit full-library coverage and remote sync limits.
-Files credentials stay with the system file provider.
+Files credentials stay with the system file provider. The version label now scrolls with the setup form so it cannot cover the saved-key switch.
 
 ## December 3 setup validation and keyboard correction
 

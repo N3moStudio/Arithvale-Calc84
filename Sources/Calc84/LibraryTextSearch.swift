@@ -172,7 +172,7 @@ struct PrivateSearchSettings: View {
                     if !search.index.enabled { Button("Clear Damaged Index") { search.setEnabled(false, vault: vault) }.disabled(vault.busy) }
                 }
             } footer: {
-                Text("Indexing stops when you leave the app, lock the library, enable Low Power Mode, or the phone gets hot. New photos are indexed automatically after imports finish. Recognition can miss text; try a shorter word. This local index is rebuilt after a restore and is never sent to MEGA or Blomp.")
+                Text("Indexing stops when you leave the app, lock the library, enable Low Power Mode, or the phone gets hot. New photos are indexed automatically after imports finish. Recognition can miss text; try a shorter word. This local index is rebuilt after a restore and is never sent to any backup provider.")
             }
         }.navigationTitle("Photo Indexing").navigationBarTitleDisplayMode(.inline)
             .task { await search.load(vault: vault) }

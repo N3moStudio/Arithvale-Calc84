@@ -154,6 +154,7 @@ final class MegaStore: CloudStore, @unchecked Sendable {
     }
     func upload(file: URL, path: String) async throws {
         try BlompEndpoint.validateObjectPath(path)
+        try Self.validateUploadSource(file)
         let parts = path.split(separator: "/").map(String.init)
         var parent = "/"
         for part in parts.dropLast() {
@@ -169,6 +170,12 @@ final class MegaStore: CloudStore, @unchecked Sendable {
 #else
         _ = result
 #endif
+    }
+    static func validateUploadSource(_ file: URL) throws {
+        // The SDK also accepts directories and uploads them recursively.
+        guard file.isFileURL else { throw VaultError.invalidBackup }
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw VaultError.invalidBackup }
     }
 #if DEBUG && targetEnvironment(simulator)
     func removeProbe(path: String) async throws {

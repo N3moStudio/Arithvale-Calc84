@@ -39,6 +39,16 @@ final class MegaStoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), bytes)
     }
 
+    func testUploadSourceMustBeASingleRegularFile() throws {
+        let file = try destination()
+        try Data([1]).write(to: file)
+        let link = file.appendingPathExtension("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertNoThrow(try MegaStore.validateUploadSource(file))
+        XCTAssertThrowsError(try MegaStore.validateUploadSource(link))
+        XCTAssertThrowsError(try MegaStore.validateUploadSource(file.deletingLastPathComponent()))
+    }
+
     func testRejectsOversizedFileBeforeStartingAndRemovesShortDownload() async throws {
         let target = try destination()
         do {
