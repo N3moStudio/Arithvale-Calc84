@@ -1,0 +1,60 @@
+name: Arithen cloud verification
+on:
+  push:
+    branches: ['codex/arithen-cloud-qa-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Encrypt synthetic backups and run Swift tests
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run the production core and generate recovery fixtures
+        env:
+          CALC84_CORE_ONLY: '1'
+          C84_FIXTURE_DIR: ${{ runner.temp }}/arithen-fixtures
+        run: |
+          set -eo pipefail
+          swift test -j 4 | tee "$RUNNER_TEMP/test.log"
+          grep -E "Test Suite 'All tests' passed" "$RUNNER_TEMP/test.log"
+          cd "$C84_FIXTURE_DIR"
+          shasum -a 256 v1.c84backup v2.c84backup v3.c84backup v3-other.c84backup fresh.c84backup > SHA256SUMS
+      - name: Transfer only synthetic encrypted fixtures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synthetic-recovery-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/arithen-fixtures/*.c84backup
+            ${{ runner.temp }}/arithen-fixtures/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+  restore:
+    name: Download and recover on a clean Linux runner
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: synthetic-recovery-${{ github.run_id }}
+          path: ${{ runner.temp }}/arithen-fixtures
+      - name: Verify every byte and independently restore encrypted backups
+        env:
+          C84_FIXTURE_DIR: ${{ runner.temp }}/arithen-fixtures
+        run: |
+          (cd "$C84_FIXTURE_DIR" && sha256sum --check --strict SHA256SUMS)
+          python3 -m venv "$RUNNER_TEMP/recovery"
+          "$RUNNER_TEMP/recovery/bin/pip" install -r Scripts/recovery-requirements.txt
+          "$RUNNER_TEMP/recovery/bin/python" Scripts/test_recovery.py
