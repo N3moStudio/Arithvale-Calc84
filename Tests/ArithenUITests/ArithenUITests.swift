@@ -297,6 +297,14 @@ final class ArithenUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [checked], timeout: 5), .completed)
     }
 
+    private func dismissSetupKeyboard() {
+        let done = app.buttons["setup.dismissKeyboard"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(done.isHittable)
+        done.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
     private func exerciseSetupKeyboardAndValidation() {
         // CI runs each setup case in a freshly installed disposable simulator app.
         app.launch()
@@ -311,13 +319,6 @@ final class ArithenUITests: XCTestCase {
         acknowledgeSavedKey()
         let confirm = app.textFields["setup.confirmRecoveryKey"]
         let create = app.buttons["Create Library"]
-        func dismissKeyboard() {
-            let done = app.buttons["setup.dismissKeyboard"]
-            XCTAssertTrue(done.waitForExistence(timeout: 5))
-            XCTAssertTrue(done.isHittable)
-            done.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        }
         func requirement(_ text: String) {
             revealSetup(create)
             XCTAssertFalse(create.isEnabled)
@@ -333,24 +334,24 @@ final class ArithenUITests: XCTestCase {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count) + text)
         }
         revealSetup(confirm); confirm.tap(); confirm.typeText(String(tail.prefix(6)))
-        dismissKeyboard()
+        dismissSetupKeyboard()
         requirement("exactly 8")
         replace(confirm, count: 6, with: "ZZZZZZZZ")
-        dismissKeyboard()
+        dismissSetupKeyboard()
         requirement("does not match")
         replace(confirm, count: 8, with: tail)
-        dismissKeyboard()
+        dismissSetupKeyboard()
         requirement("new calculator code")
         let code = app.secureTextFields["New calculator code"]
         revealSetup(code, earlier: true); code.tap(); code.typeText("96385274")
-        dismissKeyboard()
+        dismissSetupKeyboard()
         requirement("again")
         let repeatCode = app.secureTextFields["Confirm calculator code"]
         revealSetup(repeatCode, earlier: true); repeatCode.tap(); repeatCode.typeText("963852")
-        dismissKeyboard()
+        dismissSetupKeyboard()
         requirement("do not match")
         replace(repeatCode, count: 6, with: "96385274")
-        dismissKeyboard()
+        dismissSetupKeyboard()
         revealSetup(create); XCTAssertTrue(create.isEnabled)
         // Scroll away while the number pad is open, visit cloud recovery,
         // and return without re-focusing or losing the completed form.
@@ -399,12 +400,17 @@ final class ArithenUITests: XCTestCase {
         XCTAssertEqual(tail.count, 8)
         acknowledgeSavedKey()
         let confirm = app.textFields["setup.confirmRecoveryKey"]
-        reveal(confirm); confirm.tap(); confirm.typeText(tail)
+        revealSetup(confirm); confirm.tap(); confirm.typeText(tail)
+        dismissSetupKeyboard()
         for label in ["New calculator code", "Confirm calculator code"] {
             let field = app.secureTextFields[label]
-            reveal(field); field.tap(); field.typeText("963852")
+            revealSetup(field); field.tap(); field.typeText("963852")
+            dismissSetupKeyboard()
         }
-        tap("Create Library")
+        let create = app.buttons["Create Library"]
+        revealSetup(create)
+        XCTAssertTrue(create.isEnabled)
+        create.tap()
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 30))
     }
 
