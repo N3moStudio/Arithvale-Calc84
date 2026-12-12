@@ -53,7 +53,42 @@ final class BackupImportTests: XCTestCase {
             let result = try destination.importBackup(checked, selected: [old.id])
             XCTAssertEqual(result.added, 0); XCTAssertEqual(result.skipped, 1)
             XCTAssertEqual(result.items.map(\.id), [current.id])
+            XCTAssertNil(result.items.first?.captured, "A file's import date is not a capture date")
         }
+    }
+    func testDuplicateRestoresOnlyMissingCaptureDatesAndPreservesLocalAdjustments() throws {
+        let source = try library("old"), destination = try library("new")
+        let recorded = Date(timeIntervalSince1970: 1_650_000_000.125)
+        let adjusted = recorded.addingTimeInterval(86_400)
+        let details = MediaDetails(captured: recorded, latitude: 33.75, longitude: -118.25)
+        let still = try source.add(data: Data([1]), name: "live.jpg", contentType: "public.jpeg", details: details)
+        let motion = try source.add(data: Data([2]), name: "live.mov", contentType: "public.movie", details: details)
+        try source.associate(primary: still.id, companion: motion.id, thumbnail: nil)
+        let other = try source.add(data: Data([3]), name: "other.jpg", contentType: "public.jpeg", details: details)
+        let local = try destination.add(data: Data([1]), name: "renamed.jpg", contentType: "public.jpeg")
+        let paired = try destination.add(data: Data([2]), name: "renamed.mov", contentType: "public.movie")
+        try destination.associate(primary: local.id, companion: paired.id, thumbnail: nil)
+        let edited = try destination.add(data: Data([3]), name: "adjusted.jpg", contentType: "public.jpeg",
+                                         details: .init(captured: adjusted, latitude: 51.5, longitude: 0.125))
+        let checked = try preview(source)
+        for _ in 0..<2 {
+            let result = try destination.importBackup(checked, selected: [still.id, other.id])
+            XCTAssertEqual(result.added, 0)
+            XCTAssertEqual(result.skipped, 2)
+            XCTAssertEqual(result.items.count, 3)
+            for original in [local, paired, edited] {
+                let item = try XCTUnwrap(result.items.first { $0.id == original.id })
+                XCTAssertEqual(item.captured, original.captured ?? recorded)
+                XCTAssertEqual(item.added, original.added)
+                XCTAssertEqual(item.name, original.name)
+                XCTAssertEqual(item.latitude, original.latitude)
+                XCTAssertEqual(item.longitude, original.longitude)
+            }
+        }
+        let restored = try preview(destination)
+        XCTAssertEqual(restored.items, destination.items)
+        XCTAssertEqual(try restored.contents(of: local.id), Data([1]))
+        XCTAssertEqual(try restored.contents(of: paired.id), Data([2]))
     }
     func testLivePhotoCompanionAndThumbnailRemainAssociated() throws {
         let source = try library("old"), destination = try library("new")

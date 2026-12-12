@@ -772,6 +772,17 @@ public final class VaultRepository {
                     let tags = LibraryOrganization.names((next.items[index].tags ?? []) + (item.tags ?? []), limit: 64)
                     guard names.count <= 24, tags.count <= 32 else { throw VaultError.limit }
                     next.items[index].albums = names; next.items[index].album = names.first; next.items[index].tags = tags
+                    // The signature covers the original and any paired motion.
+                    // Fill missing capture dates only. Keep local adjustments,
+                    // import times and location choices, including removed GPS.
+                    if next.items[index].captured == nil { next.items[index].captured = item.captured }
+                    if let sourceID = item.companionID,
+                       let date = resources.first(where: { $0.id == sourceID })?.captured,
+                       let localID = next.items[index].companionID,
+                       let motion = next.items.firstIndex(where: { $0.id == localID }),
+                       next.items[motion].captured == nil {
+                        next.items[motion].captured = date
+                    }
                 }
                 continue
             }

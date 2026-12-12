@@ -44,6 +44,15 @@ final class PhotosRestoreTests: XCTestCase {
         try await roundTrip(photo(), type: UTType.jpeg.identifier, details: .init(), importIntoNewVault: false)
     }
 
+    func testAdjustedCaptureDateOverridesOriginalEXIFAfterRestoreAndSaveToPhotos() async throws {
+        let file = try photo()
+        let embedded = await MediaBridge.metadata(file, type: UTType.jpeg.identifier)
+        try assertDetails(embedded)
+        let adjusted = MediaDetails(captured: captured.addingTimeInterval(86_400),
+                                    latitude: latitude, longitude: longitude)
+        try await roundTrip(file, type: UTType.jpeg.identifier, details: adjusted, importIntoNewVault: true)
+    }
+
     func testCancelledPhotosBatchKeepsCommittedCopyAndOnlySavesRemainingItems() async throws {
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
             throw fixtureError("The preceding UI journey must grant Photos full access before testing Photos export.")
@@ -152,7 +161,8 @@ final class PhotosRestoreTests: XCTestCase {
         }
         XCTAssertEqual(matches.count, 1)
         let saved = try XCTUnwrap(matches.first)
-        XCTAssertEqual(try XCTUnwrap(saved.creationDate).timeIntervalSince1970, captured.timeIntervalSince1970, accuracy: 0.01)
+        let expectedDate = details.captured ?? captured
+        XCTAssertEqual(try XCTUnwrap(saved.creationDate).timeIntervalSince1970, expectedDate.timeIntervalSince1970, accuracy: 0.01)
         if details.latitude != nil, details.longitude != nil {
             let location = try XCTUnwrap(saved.location)
             XCTAssertEqual(location.coordinate.latitude, latitude, accuracy: 0.00001)

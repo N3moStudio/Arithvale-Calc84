@@ -67,7 +67,17 @@ enum MediaBridge {
                     }
                     companion = try await extract(paired)
                 }
-                let details = MediaDetails(captured: asset.creationDate, duration: asset.mediaType == .video ? asset.duration : nil,
+                // Keep a date adjusted in Photos. If Photos has none, preserve the
+                // embedded timestamp without restoring a location the user cleared.
+                var captured = asset.creationDate
+                if captured == nil {
+                    captured = await metadata(url, type: main.uniformTypeIdentifier).captured
+                    if captured == nil, let companion {
+                        captured = await metadata(companion, type: UTType.quickTimeMovie.identifier).captured
+                    }
+                }
+                try Task.checkCancellation()
+                let details = MediaDetails(captured: captured, duration: asset.mediaType == .video ? asset.duration : nil,
                     latitude: asset.location?.coordinate.latitude, longitude: asset.location?.coordinate.longitude)
                 return PreparedMedia(url: url, name: main.originalFilename, type: main.uniformTypeIdentifier,
                     details: details, companion: companion, thumbnail: await thumbnail(url, type: main.uniformTypeIdentifier),
@@ -193,7 +203,7 @@ enum MediaBridge {
         let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
     }
-    static func detailsForPhotoSave(item: VaultItem, original: URL) async -> MediaDetails {
+    static func detailsForPhotoSave(item: VaultItem, original: URL, companion: URL? = nil) async -> MediaDetails {
         // Photos adjustments saved in the vault win over embedded originals.
         // Old backups may lack these fields; read original bytes before falling
         // back, without rewriting the file or changing the encrypted schema.
@@ -203,9 +213,13 @@ enum MediaBridge {
             return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
         }()
         let embedded = item.captured == nil ? await metadata(original, type: item.contentType) : MediaDetails()
+        var captured = item.captured ?? embedded.captured
+        if captured == nil, let companion {
+            captured = await metadata(companion, type: UTType.quickTimeMovie.identifier).captured
+        }
         // Older manifests cannot distinguish absent GPS from a location the user
         // deliberately cleared in Photos. Do not explicitly fill absent saved GPS.
-        return MediaDetails(captured: item.captured ?? embedded.captured, duration: item.duration ?? embedded.duration,
+        return MediaDetails(captured: captured, duration: item.duration ?? embedded.duration,
             latitude: storedLocation?.latitude, longitude: storedLocation?.longitude)
     }
     static func thumbnail(_ url: URL, type: String) async -> Data? {
@@ -234,7 +248,7 @@ enum MediaBridge {
         }
         let isVideo = UTType(item.contentType)?.conforms(to: .movie) == true
         guard isVideo || UTType(item.contentType)?.conforms(to: .image) == true else { throw failure("This file can be exported to Files.") }
-        let details = await detailsForPhotoSave(item: item, original: main)
+        let details = await detailsForPhotoSave(item: item, original: main, companion: companion)
         try Task.checkCancellation()
         try await PHPhotoLibrary.shared().performChanges { @Sendable in
             let request = PHAssetCreationRequest.forAsset()

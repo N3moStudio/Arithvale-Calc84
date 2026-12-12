@@ -34,7 +34,7 @@ jobs:
   simulator:
     name: iPhone cloud adapters and fresh setup
     runs-on: macos-15
-    timeout-minutes: 50
+    timeout-minutes: 65
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
@@ -53,9 +53,15 @@ jobs:
       - name: Check access, backup, Files and grid behavior
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash Scripts/cloud_simulator.sh regressions
+      - name: Verify capture times and privacy in exported JPEG bytes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash Scripts/cloud_simulator.sh dates
       - name: Check fresh installs, large text, recovery and backup
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash Scripts/cloud_simulator.sh setup
+      - name: Restore photo and video backups into simulator Photos and check asset dates
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash Scripts/cloud_simulator.sh photos
 
   core:
     name: Encrypt synthetic backups and run Swift tests
@@ -109,3 +115,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/recovery"
           "$RUNNER_TEMP/recovery/bin/pip" install -r Scripts/recovery-requirements.txt
           "$RUNNER_TEMP/recovery/bin/python" Scripts/test_recovery.py
+      - name: Transfer a Swift fixture over private loopback HTTPS and WebDAV
+        env:
+          C84_FIXTURE_DIR: ${{ runner.temp }}/arithen-fixtures
+        run: |
+          "$RUNNER_TEMP/recovery/bin/pip" install --only-binary=:all: WsgiDAV==4.4.1 cheroot==11.1.2
+          "$RUNNER_TEMP/recovery/bin/python" Scripts/check_local_webdav.py

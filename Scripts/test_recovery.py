@@ -22,8 +22,8 @@ FIXTURES = Path(os.environ["C84_FIXTURE_DIR"])
 
 class UnicodeFilenameRecoveryTests(unittest.TestCase):
     def test_legacy_and_portable_recovery_accept_unicode_and_budget_output_names(self):
-        names = ["e\u0301" * 100 + ".txt", "\u5199" * 100 + ".jpg"]
-        originals = [b"document", b"photo"]
+        names = ["e\u0301" * 100 + ".txt", "\u5199" * 100 + ".jpg", "apple-epoch.mov"]
+        originals = [b"document", b"photo", b"video"]
         vault_id = "00000000-0000-4000-8000-000000000001"
         salt = bytes(32)
         header = json.dumps({"version": 1, "id": vault_id, "rounds": 600000,
@@ -45,6 +45,10 @@ class UnicodeFilenameRecoveryTests(unittest.TestCase):
             items.append({"id": ident, "name": name, "byteCount": len(original), "added": 700000000})
             records.append({"id": ident, "bytes": len(encrypted), "sha256": hashlib.sha256(encrypted).hexdigest()})
             resources.append(encrypted)
+        # Three distinct inputs in both legacy and portable manifests.
+        # The first item omits captured. The last has a genuine Jan 1, 2001 date.
+        items[1]["captured"] = None
+        items[2]["captured"] = 0
         index = seal(key, json.dumps({"version": 1, "items": items}).encode(), context + "/manifest")
         legacy = b"C84B0002" + sized(header) + sized(index) + struct.pack(">Q", len(records))
         legacy += b"".join(record["id"].encode() + sized(data) for record, data in zip(records, resources))
@@ -78,6 +82,15 @@ class UnicodeFilenameRecoveryTests(unittest.TestCase):
                     self.assertEqual(exported.suffix, Path(entry["name"]).suffix)
                     self.assertLessEqual(len(exported.name.encode("utf-8")), 255)
                     self.assertEqual(exported.read_bytes(), original)
+                    self.assertEqual(entry["addedDateUTC"], "2023-03-08T20:26:40+00:00")
+                    if entry["name"] == "apple-epoch.mov":
+                        self.assertEqual(entry["captureDateUTC"], "2001-01-01T00:00:00+00:00")
+                        self.assertEqual(entry["captureDateUnixMs"], 978307200000)
+                        self.assertAlmostEqual(exported.stat().st_mtime, 978307200, delta=1)
+                    else:
+                        self.assertIsNone(entry["captureDateUTC"])
+                        self.assertIsNone(entry["captureDateUnixMs"])
+                        self.assertAlmostEqual(exported.stat().st_mtime, 1678307200, delta=1)
 
 
 class RecoveryTests(unittest.TestCase):
@@ -102,6 +115,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual(data, b"portable original bytes")
                 self.assertAlmostEqual(file.stat().st_mtime, 1680000000, delta=1)
                 self.assertEqual(entry["captureDateUTC"], "2023-03-28T10:40:00+00:00")
+                self.assertEqual(entry["captureDateUnixMs"], 1680000000000)
             elif entry["name"] == "video.mov":
                 self.assertEqual(data, bytes([0xA7]) * (1024 * 1024 + 7))
             else:
@@ -171,6 +185,7 @@ class RecoveryTests(unittest.TestCase):
         photo = next(item for item in records if item["name"].endswith("AUX.jpg"))
         self.assertEqual((output / photo["exportedFilename"]).read_bytes(), b"portable original bytes")
         self.assertEqual(photo["captureDateUTC"], "2023-03-28T10:40:00+00:00")
+        self.assertEqual(photo["captureDateUnixMs"], 1680000000000)
 
     def test_cloud_damage_and_wrong_key_leave_no_output(self):
         catalog = self.cloud_fixture()
@@ -277,6 +292,7 @@ class RedundantRecoveryTests(unittest.TestCase):
         photo = next(item for item in metadata if item["name"].endswith("AUX.jpg"))
         self.assertEqual((output / photo["exportedFilename"]).read_bytes(), b"portable original bytes")
         self.assertEqual(photo["captureDateUTC"], "2023-03-28T10:40:00.125000+00:00")
+        self.assertEqual(photo["captureDateUnixMs"], 1680000000125)
         self.assertEqual((photo["latitude"], photo["longitude"]), (-33.75, -118.25))
         self.assertEqual(photo["albums"], ["Travel", "Receipts"])
         self.assertEqual(photo["tags"], ["ticket", "été"])
@@ -433,6 +449,7 @@ class RedundantRecoveryTests(unittest.TestCase):
         photo = next(item for item in metadata if item["name"].endswith("AUX.jpg"))
         self.assertEqual((output / photo["exportedFilename"]).read_bytes(), b"portable original bytes")
         self.assertEqual(photo["captureDateUTC"], "2023-03-28T10:40:00.125000+00:00")
+        self.assertEqual(photo["captureDateUnixMs"], 1680000000125)
         self.assertEqual((photo["latitude"], photo["longitude"]), (-33.75, -118.25))
 
     def test_v2_cloud_outer_inventory_tampering_and_missing_objects_leave_no_output(self):

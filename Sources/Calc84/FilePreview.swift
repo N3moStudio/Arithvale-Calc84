@@ -32,7 +32,7 @@ enum PhotosExportBatch {
 }
 
 struct ExportMediaView: View {
-    private enum Mode { case photos, files, share, privatePhotos }
+    private enum Mode { case photos, files, share, privatePhotos, datedFiles, datedShare }
     let items: [VaultItem]
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.dismiss) private var dismiss
@@ -53,7 +53,7 @@ struct ExportMediaView: View {
                 Section {
                     Label("\(items.count) selected", systemImage: "square.and.arrow.up").font(.headline)
                     Text("These actions create ordinary, unencrypted copies. Original files can include GPS location and other metadata.")
-                    Text("Saving to Photos preserves the stored capture date. Photos can still list it under Recently Added.")
+                    Text("Save to Photos uses the capture date when available. Choose Date Captured in Photos to see it in order.")
                         .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                 }
                 Section {
@@ -62,6 +62,14 @@ struct ExportMediaView: View {
                     Button("Save Originals to Files", systemImage: "folder") { start(mode: .files) }
                     Button("Share / AirDrop Originals", systemImage: "square.and.arrow.up") { start(mode: .share) }
                     if allImages {
+                        Menu {
+                            Button("Save Dated Copies to Files", systemImage: "folder") { start(mode: .datedFiles) }
+                            Button("Share Dated Copies", systemImage: "square.and.arrow.up") { start(mode: .datedShare) }
+                        } label: {
+                            Label("Photo Copies with Capture Date", systemImage: "calendar.badge.clock")
+                        }
+                        Text("For Android and other galleries, these JPEG stills include the capture time and time offset without GPS. Up to 4096 pixels. Every selected photo needs a known date.")
+                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                         Button("Share Photo Copies without Metadata", systemImage: "location.slash") { start(mode: .privatePhotos) }
                         Text("Photo copies are new JPEGs up to 4096 pixels, with location and original metadata omitted. Live Photos become stills. Visible details in the picture remain. Originals stay unchanged.").font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                     }
@@ -83,7 +91,7 @@ struct ExportMediaView: View {
                 }
                 if items.contains(where: { $0.companionID != nil }) {
                     Section {
-                        Text("Save to Photos recreates a Live Photo. Files and Share export both its image and video; the receiving app decides whether to pair them.")
+                        Text("Save to Photos recreates a Live Photo. Exporting originals sends both its image and video. The receiving app decides whether to pair them.")
                             .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                     }
                 }
@@ -138,10 +146,16 @@ struct ExportMediaView: View {
                     try await vault.engine.materialize(id: item.id, to: main)
                     try Task.checkCancellation()
                     guard vault.unlocked, vault.generation == ticket else { throw VaultError.locked }
-                    if let captured = item.captured { try? FileManager.default.setAttributes([.creationDate: captured, .modificationDate: captured], ofItemAtPath: main.path) }
-                    if mode == .privatePhotos {
+                    if mode == .privatePhotos || mode == .datedFiles || mode == .datedShare {
                         let copy = folder.appendingPathComponent("Photo-\(index + 1).jpg")
-                        try await Task.detached(priority: .utility) { try PrivatePhotoCopy.make(from: main, to: copy) }.value
+                        let dated = mode != .privatePhotos
+                        let captured = item.captured
+                        try await Task.detached(priority: .utility) {
+                            if dated { try DatedPhotoCopy.make(from: main, to: copy, captured: captured) }
+                            else { try PrivatePhotoCopy.make(from: main, to: copy) }
+                        }.value
+                        try Task.checkCancellation()
+                        guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
                         try? FileManager.default.removeItem(at: main)
                         return (copy, nil)
                     }
@@ -149,6 +163,15 @@ struct ExportMediaView: View {
                     if let id = item.companionID {
                         let url = folder.appendingPathComponent("\(index + 1)-LivePhoto.mov")
                         try await vault.engine.materialize(id: id, to: url); companion = url
+                    }
+                    if mode == .files || mode == .share {
+                        let details = await MediaBridge.detailsForPhotoSave(item: item, original: main, companion: companion)
+                        if let captured = details.captured {
+                            for resource in [main, companion].compactMap({ $0 }) {
+                                try? FileManager.default.setAttributes([.creationDate: captured, .modificationDate: captured],
+                                                                      ofItemAtPath: resource.path)
+                            }
+                        }
                     }
                     try Task.checkCancellation()
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
@@ -164,7 +187,7 @@ struct ExportMediaView: View {
                         savedPhotos = count
                     }
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
-                    result = "Saved \(savedPhotos) to Photos with their stored dates."
+                    result = "Saved \(savedPhotos) to Photos. Available capture dates were preserved."
                 } else {
                     var urls: [URL] = []
                     for index in items.indices {
@@ -175,7 +198,7 @@ struct ExportMediaView: View {
                     }
                     try Task.checkCancellation()
                     guard vault.unlocked, ticket == vault.generation else { throw VaultError.locked }
-                    export = MediaExport(urls: urls, share: mode == .share || mode == .privatePhotos, folder: folder)
+                    export = MediaExport(urls: urls, share: mode == .share || mode == .privatePhotos || mode == .datedShare, folder: folder)
                     handedOff = true
                 }
             } catch {

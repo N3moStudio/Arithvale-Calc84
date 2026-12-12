@@ -110,6 +110,21 @@ def safe_name(item, stage, output):
     # A UUID prefix prevents traversal, collisions and Windows reserved-device basenames.
     return prefix + original
 
+
+def _export_metadata(item, target):
+    """Preserve original bytes and distinguish the capture date from the library import date."""
+    added = item["added"] + APPLE_EPOCH
+    captured = item.get("captured")
+    capture_time = None if captured is None else captured + APPLE_EPOCH
+    # A missing capture date falls back to the import date for filesystem times only.
+    timestamp = added if capture_time is None else capture_time
+    os.utime(target, (timestamp, timestamp))
+    return dict(item, exportedFilename=target.name,
+                addedDateUTC=dt.datetime.fromtimestamp(added, dt.timezone.utc).isoformat(),
+                captureDateUTC=None if capture_time is None else dt.datetime.fromtimestamp(capture_time, dt.timezone.utc).isoformat(),
+                captureDateUnixMs=None if capture_time is None else round(capture_time * 1000))
+
+
 def recover(backup: Path, secret: str, output: Path | None = None, include_deleted=False, salvage=False):
     """Strict verification is the default. Salvage never bypasses authentication."""
     backup = Path(backup)
@@ -225,12 +240,7 @@ def recover_legacy(backup: Path, secret: str, output: Path | None = None, includ
                     if handle:
                         handle.close()
                 if target is not None:
-                    timestamp = item.get("captured", item["added"]) + APPLE_EPOCH
-                    os.utime(target, (timestamp, timestamp))
-                    metadata = dict(item)
-                    metadata["exportedFilename"] = target.name
-                    metadata["captureDateUTC"] = dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).isoformat()
-                    recovered_metadata.append(metadata)
+                    recovered_metadata.append(_export_metadata(item, target))
             if stream.read(1):
                 raise ValueError("Unexpected trailing data.")
             if stage is not None:
@@ -472,14 +482,7 @@ def recover_v3(backup, secret, output=None, include_deleted=False, salvage=False
                         target.unlink()
                     continue
                 if target is not None:
-                    # Originals are byte-for-byte intact. Preserve Photos-adjusted
-                    # dates/location in sidecar metadata as well as embedded data.
-                    date = item.get("captured")
-                    timestamp = (item["added"] if date is None else date) + APPLE_EPOCH
-                    os.utime(target, (timestamp, timestamp))
-                    entry = dict(item, exportedFilename=target.name,
-                                 captureDateUTC=dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).isoformat())
-                    metadata.append(entry)
+                    metadata.append(_export_metadata(item, target))
             result = {"formatVersion": 3, "status": "partial" if omissions else "complete",
                       "complete": not omissions, "salvageRequested": salvage,
                       "authenticatedRecords": len(intact), "expectedRecords": len(lookup),

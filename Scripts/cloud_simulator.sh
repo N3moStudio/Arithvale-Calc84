@@ -47,6 +47,21 @@ case "${1:-}" in
             -only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/FilesImportModelTests \
             -only-testing:ArithenAppTests/MemoryGridTests
         ;;
+    dates)
+        run_step dates test-without-building -only-testing:ArithenAppTests/MediaMetadataTests \
+            -only-testing:ArithenAppTests/DatedPhotoCopyTests
+        for suite in MediaMetadataTests DatedPhotoCopyTests; do
+            grep -Fq "Test Suite '$suite' passed" "$sim/dates.log"
+        done
+        ;;
+    photos)
+        # Exercise PhotoKit after the picker tests so new fixtures cannot
+        # affect image selection. This is the disposable CI simulator only.
+        xcrun simctl install "$device" "$sim/DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app"
+        xcrun simctl privacy "$device" grant photos studio.n3mo.calc84
+        run_step photos test-without-building -only-testing:ArithenAppTests/PhotosRestoreTests
+        grep -Fq "Test Suite 'PhotosRestoreTests' passed" "$sim/photos.log"
+        ;;
     setup)
         xcrun simctl launch "$device" com.apple.DocumentsApp
         xcrun simctl addmedia "$device" AppIcon.png
@@ -60,5 +75,5 @@ case "${1:-}" in
         done
         exit "$failures"
         ;;
-    *) echo "Expected build, providers, regressions or setup" >&2; exit 2 ;;
+    *) echo "Expected build, providers, regressions, dates, setup or photos" >&2; exit 2 ;;
 esac
