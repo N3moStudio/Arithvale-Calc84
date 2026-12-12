@@ -94,6 +94,14 @@ final class DatedPhotoCopyTests: XCTestCase {
         XCTAssertEqual(exif["OffsetTimeOriginal" as CFString] as? String, "-07:00")
         let parsed = try XCTUnwrap(MediaBridge.imageDetails(properties).captured)
         XCTAssertEqual(parsed.timeIntervalSince1970, instant.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertNil(properties[kCGImagePropertyGPSDictionary])
+        #if targetEnvironment(simulator)
+        // Hand only this generated solid-color fixture to the Android job.
+        // Copy the bytes so the receiving filesystem has no original timestamp.
+        let library = try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask,
+                                                   appropriateFor: nil, create: false)
+        try Data(contentsOf: copy).write(to: library.appendingPathComponent("ArithenTestCapture.jpg"), options: .atomic)
+        #endif
     }
 
     func testMissingDateDoesNotInventCaptureTimeOrLeaveACopy() async throws {
