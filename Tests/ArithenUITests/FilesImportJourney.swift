@@ -82,17 +82,26 @@ extension ArithenUITests {
         let thumb = cell.images.firstMatch
         if thumb.exists && thumb.isHittable { thumb.tap() }
         else { cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
-        // The filename is visible both in Files and in Arithen. Confirm the
-        // multi-selection before treating the destination as the app's screen.
+        // Single-file pickers can close on selection. Multi-select pickers
+        // enable Open while the selection animation is still in progress.
+        // Wait for either dismissal or an actionable Open in this picker.
         let picker = filesNavigation(app)
-        if !picker.waitForNonExistence(timeout: 2) {
-            let open = picker.buttons["Open"]
-            XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
-            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: open)
-            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
-            open.tap()
-            XCTAssertTrue(picker.waitForNonExistence(timeout: 15), app.debugDescription)
+        let open = picker.buttons["Open"]
+        let deadline = Date().addingTimeInterval(35)
+        var confirmations = 0
+        while Date() < deadline && !picker.waitForNonExistence(timeout: 1) {
+            // Retry a missed tap once, only if the same disposable file is
+            // still in the picker and the Open button is still actionable.
+            if confirmations < 2, open.exists, open.isEnabled, open.isHittable,
+               !app.alerts.firstMatch.exists,
+               confirmations == 0 || (cell.exists && !picker.progressIndicators.firstMatch.exists) {
+                open.tap()
+                confirmations += 1
+                if picker.waitForNonExistence(timeout: 8) { break }
+            }
         }
+        // The filename alone could also match a cell still visible in Files.
+        XCTAssertFalse(picker.exists, "Files still open for \(name) after \(confirmations) confirmations.\n\(app.debugDescription)")
         XCTAssertTrue(destination.waitForExistence(timeout: 20), "Expected Arithen to handle fixture \(name) after Files closed.\n\(app.debugDescription)")
     }
 
