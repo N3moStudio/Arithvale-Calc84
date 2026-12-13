@@ -6,7 +6,7 @@
 
 - Return originals to iPhone Photos with their saved capture dates. **Photo Copies with Capture Date** makes JPEG stills for Android and other galleries with the date, time offset and milliseconds embedded. These copies omit GPS and are limited to 4096 pixels on the longest edge.
 - Fill missing dates when restoring exact duplicates while keeping existing date adjustments. Offline recovery reports capture dates and import dates separately.
-- Choose MEGA or Koofr for encrypted backups. Each keeps independent selections and exclusions. New Koofr connections start with no items selected. Existing Blomp backups remain accessible for recovery only.
+- Choose MEGA or Koofr for encrypted backups. Each keeps independent selections and exclusions. New Koofr connections start with no items selected. Confirm the destination after sign-in. The retired provider connection and its local credentials are removed.
 - Connect an iCloud Drive or Files folder from Cloud Copies for full encrypted archives. The folder includes Recently Deleted and items excluded from individual cloud services.
 - Verify new uploads before publishing a recovery catalog. If the service briefly cannot read a new file, Arithen retries the read without uploading another copy.
 - Keep the saved-key switch clear of the version label during setup. Use Done to close the keyboard and review the remaining requirements for creating a library.

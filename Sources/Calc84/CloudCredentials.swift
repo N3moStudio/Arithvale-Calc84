@@ -5,7 +5,7 @@ import CalcCore
 
 struct CloudLogin: Codable, Sendable {
     let email: String
-    // MEGA session, Koofr app password or legacy Blomp token-renewal password.
+    // MEGA session or Koofr app password.
     let secret: String
     var appKey: String? = nil
     // Older Keychain entries decode with no approval. A new sign-in never
@@ -30,9 +30,12 @@ struct CloudUploadDestination: Equatable {
 struct CloudCredentials {
     var service = (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".cloud.v1"
     private func query(_ provider: CloudProvider) -> [String: Any] {
+        query(account: provider.rawValue)
+    }
+    private func query(account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: provider.rawValue, kSecAttrSynchronizable as String: false]
+         kSecAttrAccount as String: account, kSecAttrSynchronizable as String: false]
     }
     func load(_ provider: CloudProvider) throws -> CloudLogin? {
         var request = query(provider)
@@ -54,8 +57,19 @@ struct CloudCredentials {
         guard status == errSecSuccess else { throw CloudError.authentication }
     }
     func remove(_ provider: CloudProvider) throws {
-        let status = SecItemDelete(query(provider) as CFDictionary)
+        try remove(account: provider.rawValue)
+    }
+    private func remove(account: String) throws {
+        let status = SecItemDelete(query(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw CloudError.authentication }
+    }
+
+    // Migration only. Delete this app's obsolete local record without ever
+    // loading its password or contacting the former service.
+    func removeRetiredConnection(defaults: UserDefaults) throws {
+        let account = "blomp"
+        try remove(account: account)
+        defaults.removeObject(forKey: "cloudReceipt." + account)
     }
 
     func approve(_ destination: CloudUploadDestination) throws {

@@ -83,13 +83,6 @@ struct CloudBackupView: View {
                     NavigationLink { CloudCopyHelpView() } label: { SettingsRow("How Cloud Copies Work", symbol: "questionmark.circle") }
                 }
             }
-            Section {
-                DisclosureGroup("Older backups") {
-                    NavigationLink("Recover from Blomp") {
-                        CloudProviderView(provider: .blomp, restoring: restoring, setup: setup)
-                    }
-                }
-            }
         }
         .navigationTitle(restoring ? "Cloud Recovery" : "Cloud Backup").navigationBarTitleDisplayMode(.inline)
         .onAppear { cloud.refresh() }
@@ -157,7 +150,7 @@ struct CloudProviderView: View {
             } else {
                 Section {
                     Label("Connected", systemImage: "checkmark.circle")
-                    if !restoring && provider != .blomp {
+                    if !restoring {
                         if cloud.backupConnections.contains(provider) {
                             Button("Back Up to \(provider.title)") { cloud.backup(vault: vault, only: provider) }.disabled(vault.busy)
                             Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
@@ -175,7 +168,7 @@ struct CloudProviderView: View {
                     Button("Disconnect", role: .destructive) { disconnecting = true }.disabled(vault.busy)
                 }
             }
-            if !restoring && provider != .blomp {
+            if !restoring {
                 CloudPolicySection(provider: provider)
             }
             if cloud.running || cloud.error != nil {
@@ -186,13 +179,9 @@ struct CloudProviderView: View {
                 }
             }
             Section("Your encrypted copy") {
-                if provider != .blomp {
-                    Text("Arithen saves encrypted files and recovery catalogs under c84/v1. A backup does not sync changes back to this phone or delete older copies.")
-                }
+                Text("Arithen saves encrypted files and recovery catalogs under c84/v1. A backup does not sync changes back to this phone or delete older copies.")
                 Text("Keep your Arithen recovery key separately. The cloud service cannot use your calculator code to recover this library.")
-                if provider == .blomp {
-                    Text("Blomp is available only to recover older copies. New backups are disabled. If certificate validation fails, recover a downloaded copy using the offline recovery tool.")
-                } else if provider == .mega {
+                if provider == .mega {
                     Text("MEGA’s transfer allowance can delay downloads or verification. If you hit a limit, wait and retry; your previous backup remains available.")
                 }
             }

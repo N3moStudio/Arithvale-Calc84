@@ -41,9 +41,9 @@ Removing a copy received by an older version leaves the original in Files. If Fi
 
 ## Cloud copies
 
-Open **Settings → Cloud Copies**, choose MEGA or Koofr, and configure manual selection or automatic eligible items. **Never Upload** excludes selected items for that provider. Sign in and start backup. See [the cloud guide](Docs/CLOUD-BACKUP.md).
+Open **Settings → Cloud Copies**, choose MEGA or Koofr, and configure manual selection or automatic eligible items. **Never Upload** excludes selected items for that provider. Sign in, review the account and choose **Allow Backups** before uploading. See [the cloud guide](Docs/CLOUD-BACKUP.md).
 
-**iCloud Drive & Files** saves the entire encrypted library, including Recently Deleted. Provider exclusions do not apply to these archives. **Older backups** opens existing Blomp copies for recovery only.
+**iCloud Drive & Files** saves the entire encrypted library, including Recently Deleted. Provider exclusions do not apply to these archives.
 
 Cloud storage holds separate encrypted objects and versioned catalogs, not one continually overwritten portable file. Keep both objects and catalogs. New uploads are checked before the catalog is published. Previously verified objects can be reused after a size check; **Recheck All Remote Files** checks their bytes again. **Test Cloud Recovery** verifies that a snapshot can restore. An independent portable copy protects against losing access to the cloud account.
 

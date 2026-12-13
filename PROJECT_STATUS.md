@@ -8,7 +8,7 @@ Updated December 12, 2026 (Pacific time). Repository: N3moStudio/Arithvale-Calc8
 `codex/arithen-cloud-qa-2026-12-12`. The last verified IPA remains build 30.
 
 - MEGA and Koofr support independent manual selections and automatic backups.
-  Existing Blomp credentials can access older copies. New Blomp uploads are disabled.
+  Each sign-in requires approval for uploads to the current library. Retired provider credentials and receipts are cleared locally.
 - iCloud Drive & Files uses the existing full-library folder backups, including
   Recently Deleted. Remote availability depends on the Files provider.
 - [Cross-runner recovery](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49023926526)
@@ -96,7 +96,7 @@ Artifact ZIP SHA-256: `3bc94fca8c8378fa82eb138a36b5b50e31eccd8a714e0ab3e80883640
 
 ## Verification limits
 
-Actual iPhone/LiveContainer scheduling of long background tasks and live MEGA/Blomp transfers remain unverified. The simulator verifies background lock and authenticated archive re-offer; native model tests exercise grant, cancellation and drain behavior. Physical touch, VoiceOver, provider behavior and the user's exact media workload remain device acceptance items.
+Actual iPhone/LiveContainer scheduling of long background tasks and live MEGA/Koofr transfers remain unverified. The simulator verifies background lock and authenticated archive re-offer; native model tests exercise grant, cancellation and drain behavior. Physical touch, VoiceOver, provider behavior and the user's exact media workload remain device acceptance items.
 
 The full simulator benchmark imported 150/150/150/250 synthetic items in 7.31/8.01/7.62/16.07 seconds and verified original bytes/capture dates for an image and two 30-minute 4K movies. These are simulator measurements, not phone performance guarantees.
 

@@ -19,11 +19,14 @@ final class CloudBackupModel: ObservableObject {
     private var listingProvider: CloudProvider?
     private var operation: Task<Void, Never>?
     private let credentials: CloudCredentials
+    private let defaults: UserDefaults
+    private var cleanedRetiredConnection = false
     private var stores: [CloudProvider: (id: UUID?, store: any CloudStore)] = [:]
     private var operationID = UUID()
     var wifiOnly: Bool { !AppPreferences.cellular() }
-    init(credentials: CloudCredentials = .init()) {
+    init(credentials: CloudCredentials = .init(), defaults: UserDefaults = .standard) {
         self.credentials = credentials
+        self.defaults = defaults
     }
 
     func destinationForReview(_ provider: CloudProvider) -> CloudUploadDestination? {
@@ -69,11 +72,19 @@ final class CloudBackupModel: ObservableObject {
     func resetReceipts() {
         receipts = [:]
         for provider in CloudProvider.allCases {
-            UserDefaults.standard.removeObject(forKey: "cloudReceipt." + provider.rawValue)
+            defaults.removeObject(forKey: "cloudReceipt." + provider.rawValue)
         }
         refresh()
     }
     func refresh() {
+        if !cleanedRetiredConnection {
+            do {
+                try credentials.removeRetiredConnection(defaults: defaults)
+                cleanedRetiredConnection = true
+            } catch {
+                self.error = "Unlock your phone to finish removing the old cloud sign-in."
+            }
+        }
         for provider in CloudProvider.allCases {
             do {
                 let login = try credentials.load(provider)
@@ -82,7 +93,7 @@ final class CloudBackupModel: ObservableObject {
                 if login?.permitsUpload(to: provider, libraryID: libraryID) == true {
                     backupConnections.insert(provider)
                 } else { backupConnections.remove(provider) }
-                if let data = UserDefaults.standard.data(forKey: "cloudReceipt." + provider.rawValue),
+                if let data = defaults.data(forKey: "cloudReceipt." + provider.rawValue),
                    let receipt = try? JSONDecoder().decode(CloudReceipt.self, from: data) { receipts[provider] = receipt }
                 else { receipts[provider] = nil }
             } catch {
@@ -100,7 +111,7 @@ final class CloudBackupModel: ObservableObject {
     }
     private func persist(_ provider: CloudProvider) {
         if let receipt = receipts[provider], let data = try? JSONEncoder().encode(receipt) {
-            UserDefaults.standard.set(data, forKey: "cloudReceipt." + provider.rawValue)
+            defaults.set(data, forKey: "cloudReceipt." + provider.rawValue)
         }
     }
     func changed() {
@@ -123,7 +134,7 @@ final class CloudBackupModel: ObservableObject {
             backupConnections.remove(provider)
             if listingProvider == provider { clearListing() }
             stores[provider] = nil; receipts[provider] = nil; connected.remove(provider)
-            UserDefaults.standard.removeObject(forKey: "cloudReceipt." + provider.rawValue)
+            defaults.removeObject(forKey: "cloudReceipt." + provider.rawValue)
             phase = "Disconnected. Existing cloud backups are still there."
         } catch { self.error = error.localizedDescription }
     }
@@ -138,10 +149,6 @@ final class CloudBackupModel: ObservableObject {
                 let client = try KoofrStore(email: email, password: password, cellular: !self.wifiOnly)
                 try await client.connect(); store = client
                 login = CloudLogin(email: email, secret: password)
-            case .blomp:
-                let client = BlompStore(email: email, password: password, cellular: !self.wifiOnly)
-                try await client.connect(); store = client
-                login = CloudLogin(email: email, secret: password)
             case .mega:
                 let client = try MegaStore(appKey: appKey, cellular: !self.wifiOnly)
                 let session = try await client.signIn(email: email, password: password, code: code)
@@ -154,7 +161,7 @@ final class CloudBackupModel: ObservableObject {
             // Reconnecting may select another account. Never reuse the old receipts.
             self.receipts[provider] = .init(); self.persist(provider)
             self.stores[provider] = (login.connectionID, store); self.connected.insert(provider)
-            self.phase = provider == .blomp ? "Connected for recovery only." : "\(provider.title) connected. Review this account to allow backups."
+            self.phase = "\(provider.title) connected. Review this account to allow backups."
         }
     }
     private func store(_ provider: CloudProvider, uploading library: UUID? = nil) async throws -> any CloudStore {
@@ -173,9 +180,6 @@ final class CloudBackupModel: ObservableObject {
         switch provider {
         case .koofr:
             let client = try KoofrStore(email: login.email, password: login.secret, cellular: !wifiOnly)
-            try await client.connect(); store = client
-        case .blomp:
-            let client = BlompStore(email: login.email, password: login.secret, cellular: !wifiOnly)
             try await client.connect(); store = client
         case .mega:
             let client = try MegaStore(appKey: login.appKey ?? "", cellular: !wifiOnly)

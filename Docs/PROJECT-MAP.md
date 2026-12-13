@@ -85,7 +85,7 @@ See [UI redesign](UI-REDESIGN.md) and [new-chat handoff](NEW-CHAT-HANDOFF.md). T
 | Export | FilePreview, MediaBridge, PrivatePhotoCopy, DatedPhotoCopy | PhotoKit restoration, original sharing, date-bearing JPEGs and optional metadata-free copies |
 | Backup status | BackupStatus, BackupSummaryView, VaultSettingsView | Destination-aware summary and recovery-test identity |
 | Cloud | CloudBackupModel, CloudDiscovery, CloudBackup, KoofrStore, KoofrDAV, MegaStore, CalcMega | Per-provider policy, paged discovery, upload readback and restore |
-| Legacy recovery | BlompStore, BlompEndpoint | Read-only access to existing Blomp catalogs. Shared HTTP limits, redirect rejection and path checks also support Koofr. |
+| Cloud safeguards | CloudCredentials, CloudHTTP, CloudObjectPath | Per-sign-in upload approval, bounded WebDAV responses, redirect rejection and checks on object names. |
 | Transfer testing | CloudProbeTests, Scripts/cloud_probe.py, Scripts/cloud_simulator.sh | [Isolated simulator testing and live test account setup](CLOUD-TESTS.md) |
 | Release | Brand.json, verify_release.py, package_release.py | Fresh source-bound tests, build evidence, IPA/source kit |
 | Compatibility | Docs/BRANDING.md, SECURITY.md, recover.py | Stable data identity and independent recovery |

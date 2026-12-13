@@ -148,12 +148,12 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         return CloudListingPage(paths: paths, next: paths.count == limit ? paths.last : nil)
     }
     func size(path: String) async throws -> Int? {
-        try BlompEndpoint.validateObjectPath(path); try await checkNetwork()
+        try CloudObjectPath.validateObjectPath(path); try await checkNetwork()
         let size = c84mega_size(client, "/" + path)
         return size < 0 ? nil : Int(size)
     }
     func upload(file: URL, path: String) async throws {
-        try BlompEndpoint.validateObjectPath(path)
+        try CloudObjectPath.validateObjectPath(path)
         try Self.validateUploadSource(file)
         let parts = path.split(separator: "/").map(String.init)
         var parent = "/"
@@ -163,7 +163,7 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         }
         let result = try await request { c84mega_upload(client, file.path, parent, parts.last!, $0, $1) }
 #if DEBUG && targetEnvironment(simulator)
-        if BlompEndpoint.isTransferProbe(path) {
+        if CloudObjectPath.isTransferProbe(path) {
             guard let handle = UInt64(result), handle != UInt64.max else { throw CloudError.service }
             await probeHandles.set(handle, for: path)
         }
@@ -179,7 +179,7 @@ final class MegaStore: CloudStore, @unchecked Sendable {
     }
 #if DEBUG && targetEnvironment(simulator)
     func removeProbe(path: String) async throws {
-        guard BlompEndpoint.isTransferProbe(path), let filename = path.split(separator: "/").last else {
+        guard CloudObjectPath.isTransferProbe(path), let filename = path.split(separator: "/").last else {
             throw CloudError.unsafeEndpoint
         }
         guard let handle = await probeHandles.get(path) else {

@@ -164,9 +164,17 @@ final class FreshLibraryTests: XCTestCase {
         let oldHeader = VaultHeader(id: UUID(), salt: VaultCrypto.random(32), rounds: VaultCrypto.rounds)
         let oldKey = try VaultCrypto.derive(password: oldRecovery, salt: oldHeader.salt, rounds: oldHeader.rounds)
         let item = VaultItem(id: UUID(), name: "legacy.txt", contentType: "public.data", byteCount: 3, added: Date(timeIntervalSince1970: 1_650_000_000))
-        var policies = CloudPreferences()
-        policies.blomp = .init(mode: .automatic, blocked: [item.id])
-        let manifest = VaultManifest(version: 1, items: [item], cloudPreferences: policies), base = "Calc84/v1/\(oldHeader.id.uuidString)"
+        // Build the original encrypted index without passing it through today's
+        // encoder, which omits retired destinations on the first save.
+        struct LegacyManifest: Encodable {
+            let version = 1
+            let items: [VaultItem]
+            let cloudPreferences: [String: CloudBackupPolicy]
+        }
+        let manifest = LegacyManifest(items: [item], cloudPreferences: [
+            "mega": .init(), "blomp": .init(mode: .automatic, selected: [item.id], blocked: [item.id])
+        ])
+        let base = "Calc84/v1/\(oldHeader.id.uuidString)"
         let encoded = try JSONEncoder().encode(manifest)
         XCTAssertNil(encoded.range(of: Data("koofr".utf8)), "Exercise the pre-Koofr encrypted index")
         let input = directory.appendingPathComponent("legacy.c84backup"), output = try VaultStream.newFile(input)
@@ -181,16 +189,15 @@ final class FreshLibraryTests: XCTestCase {
         XCTAssertEqual(try header(current).version, 2)
         XCTAssertEqual(current.items.first?.storageVersion, 2)
         XCTAssertTrue(try current.contents(of: XCTUnwrap(current.items.first).id) == Data([1, 2, 3]))
-        let copied = try XCTUnwrap(current.items.first)
-        XCTAssertEqual(try current.cloudPreferences().blomp, .init(blocked: [copied.id]))
-        XCTAssertEqual(try current.cloudPreferences().koofr, .init())
-        XCTAssertEqual(try current.cloudPreferences().mega, .init())
+        XCTAssertEqual(try current.cloudPreferences(), .init())
         XCTAssertThrowsError(try repo().restore(from: archive(current), password: oldRecovery))
         let restored = repo()
         try restored.restore(from: input, password: oldRecovery)
-        XCTAssertEqual(try restored.cloudPreferences(), policies)
-        XCTAssertThrowsError(try restored.automaticCloudPlan(provider: .blomp, receipt: nil))
-        XCTAssertTrue(try restored.cloudPlan(provider: .koofr).itemIDs.isEmpty)
+        XCTAssertEqual(try restored.cloudPreferences(), .init())
+        for provider in CloudProvider.allCases {
+            XCTAssertTrue(try restored.cloudPlan(provider: provider).itemIDs.isEmpty)
+        }
+        XCTAssertEqual(try restored.contents(of: item.id), Data([1, 2, 3]))
     }
     func testEmptyBackupAlsoCreatesIndependentKeys() throws {
         let sourceRecovery = VaultCode.generateRecovery(), original = repo(); try original.create(password: sourceRecovery)

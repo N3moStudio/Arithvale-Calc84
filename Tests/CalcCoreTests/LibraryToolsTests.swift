@@ -245,11 +245,11 @@ final class LibraryToolsTests: XCTestCase {
         receipt.catalogSHA256 = original
         XCTAssertTrue(record.matchesCloud(provider: .mega, receipt: receipt))
         XCTAssertFalse(legacy[0].matchesCloud(provider: .mega, receipt: receipt))
-        XCTAssertFalse(record.matchesCloud(provider: .blomp, receipt: receipt))
         XCTAssertFalse(record.matchesCloud(provider: .koofr, receipt: receipt))
-        let historical = RecoveryCheck(source: "Blomp", snapshotID: snapshotID.uuidString, catalogSHA256: original, items: 42)
-        XCTAssertTrue(historical.matchesCloud(provider: .blomp, receipt: receipt))
-        XCTAssertFalse(historical.matchesCloud(provider: .koofr, receipt: receipt))
+        let historical = RecoveryCheck(source: "Retired", snapshotID: snapshotID.uuidString, catalogSHA256: original, items: 42)
+        for provider in CloudProvider.allCases {
+            XCTAssertFalse(historical.matchesCloud(provider: provider, receipt: receipt))
+        }
         receipt.catalogSHA256 = other
         XCTAssertFalse(record.matchesCloud(provider: .mega, receipt: receipt))
         receipt.catalogSHA256 = original

@@ -151,11 +151,11 @@ Only a completed, checked save updates the last-backup timestamp and filename. S
 
 ## Cloud backup
 
-Settings → Backup & Recovery has a MEGA & Blomp entry with overall status, separate service connections, a progress indicator, and Pause. Each provider defaults to manual/empty selection. Automatic-all is optional per provider; Never Upload overrides both modes. Cellular transfers are optional and off initially. Provider screens offer Back Up, Recheck All Remote Files, and Test Cloud Recovery. Item previews show each provider's last completed backup inclusion without adding badges to every gallery tile.
+Settings → Backup & Recovery has a Cloud Copies entry for MEGA and Koofr with overall status, separate service connections, a progress indicator, and Pause. Each provider defaults to manual/empty selection. Automatic-all is optional per provider; Never Upload overrides both modes. Cellular transfers can be disabled. Each new sign-in requires approval before uploads. Provider screens offer Back Up, Recheck All Remote Files, and Test Cloud Recovery. Item previews show each provider's last completed backup inclusion without adding badges to every gallery tile.
 
 On an empty installation, Restore from Cloud reconnects a service, lists completed catalogs, and requests the source recovery key plus acknowledgment/confirmation of a new destination recovery key and a new local calculator code. Source archives keep their old key; future destination exports use the new one. Setup never replaces an existing library. The UI explains that transfers need an open, unlocked app and that backups are separate copies rather than live multi-phone synchronization.
 
-MEGA uses direct SDK sign-in, with an application key field for this personal test build. Blomp requires a valid HTTPS storage endpoint; its documented host failed certificate checks during development. Neither provider has been tested with a real account.
+MEGA uses direct SDK sign-in, with an application key field for this personal test build. Koofr uses a dedicated app password and a fixed HTTPS WebDAV endpoint. Neither provider has been tested with a real account.
 
 ## Verification limits
 

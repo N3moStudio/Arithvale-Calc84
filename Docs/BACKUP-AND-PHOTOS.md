@@ -44,7 +44,7 @@ Saved coordinates are retained. New Files imports can read embedded GPS. Missing
 | Backup | Stored form |
 | --- | --- |
 | Files / connected folder | One portable `.arithenbackup` snapshot containing two authenticated catalogs and encrypted resources, including Recently Deleted |
-| MEGA / Koofr | Separate encrypted objects plus versioned recovery catalogs, limited to that provider's eligible items. Blomp remains available for recovery only. |
+| MEGA / Koofr | Separate encrypted objects plus versioned recovery catalogs, limited to that provider's eligible items. |
 
 The new portable backup is an indexed `ARITHB03` archive, **not an ordinary ZIP**. It packages encrypted data for convenient copying; the extension is not its security mechanism. Resources use authenticated AES-GCM records, and each snapshot has a separate HKDF-derived catalog key. Either authenticated catalog can recover from damage to the other. Old `C84B0001` and `C84B0002` readers remain available.
 

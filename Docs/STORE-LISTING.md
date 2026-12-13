@@ -4,7 +4,7 @@ Name: Arithen: Calculator Vault
 
 Subtitle: Private photos & cloud backup
 
-Arithen combines an everyday scientific calculator with a private encrypted library for photos, videos and files. Keep originals and capture dates, browse Memories, and optionally back up encrypted copies to your own MEGA or Blomp account. A separate recovery key restores a complete backup.
+Arithen combines an everyday scientific calculator with a private encrypted library for photos, videos and files. Keep originals and capture dates, browse Memories, and optionally back up encrypted copies to your own MEGA or Koofr account. A separate recovery key restores a complete backup.
 
 Use the same spelling on the repository, release names, support page and a future product website. Describe the vault honestly in any store listing and review notes. The installed name is Arithen and the calculator screen stays understated. No search ranking or name/trademark clearance is promised.
 

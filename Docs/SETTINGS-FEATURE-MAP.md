@@ -21,8 +21,8 @@ selection count, above the export actions. No saved preferences or permissions c
 
 Cloud Copies and Cloud Recovery offer MEGA and Koofr. Each has its own Keychain
 entry, receipt, manual selection, automatic policy and Never Upload list. Koofr
-starts empty. A separate legacy recovery link opens old Blomp copies, supports
-disconnect and cannot start uploads. The existing Connected Folder picker also
+starts empty. Cloud Copies and Cloud Recovery offer only those two sign-ins.
+The existing Connected Folder picker also
 opens from Cloud Copies, with explicit full-library coverage and remote sync limits.
 Files credentials stay with the system file provider. The version label now scrolls with the setup form so it cannot cover the saved-key switch.
 
@@ -36,7 +36,7 @@ button while editing, interactive scroll dismissal, and focus clearing on naviga
 Returning from cloud recovery preserves the setup key and draft without reopening
 the keyboard. No keys, existing libraries, credentials or backup formats migrate.
 Cloud Recovery presents "Bring your memories back" as a noninteractive section
-heading. MEGA and Blomp keep their native navigation links with prominent provider
+heading. Cloud services keep their native navigation links with prominent provider
 names, recovery action descriptions, and accessibility hints. Real account sign-in
 and transfers remain unverified; navigation checks do not claim provider success.
 
@@ -133,7 +133,7 @@ All model/store names below remain the production implementations. “Unchanged�
 | Photo Indexing toggle / scan / pause / clear damaged index | Privacy & Access → same detail | `vault.textSearch`, encrypted PrivateSearchIndex, existing enabled preference | Original state/task owner, busy/power/unlocked gates, errors, post-import scheduling; no data sent to providers |
 | Private storage/export-location guidance | Privacy & Access → same grouped information | Existing static text | Keep actual privacy limitations |
 | Cloud Back Up Now / Pause / progress/error | Cloud Copies → unchanged | CloudBackupModel | Existing connection/busy gates, retries, pause and job ownership preserved |
-| MEGA / Blomp connection and saved status | Cloud Copies → same provider rows with shared row label | cloud.connected/receipts, CloudCredentials Keychain | Real account state; no mock connection data |
+| MEGA / Koofr connection and saved status | Cloud Copies → same provider rows with shared row label | cloud.connected/receipts, CloudCredentials Keychain | Check approval for each account and library |
 | Allow cellular data | Cloud Copies → unchanged | cloudUseCellular, `cloud.connectionChanged()` | Immediate preference semantics and busy gate preserved |
 | Cloud “How it works” | Cloud Copies long footer → How Cloud Copies Work detail | Existing text | Full eligibility, foreground, retention, verification and free-space guidance retained |
 | Provider sign-in | Provider detail → unchanged | Email/password/appKey/OTP drafts, CloudBackupModel/Keychain | MEGA app-key link and warning, secure fields, sign-in gates, secret cleanup, failures unchanged |

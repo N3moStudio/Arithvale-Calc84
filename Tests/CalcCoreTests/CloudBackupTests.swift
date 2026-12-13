@@ -254,18 +254,13 @@ final class CloudBackupTests: XCTestCase {
         let bad = CloudSnapshot(id: snapshot.id, vaultID: snapshot.vaultID, created: snapshot.created, header: snapshot.header, index: snapshot.index, records: [])
         XCTAssertThrowsError(try VaultRepository.validateCloudRecovery(bad, password: password))
     }
-    func testCatalogBoundsAndTransportURLRestrictions() throws {
+    func testCatalogBoundsAndObjectPathRestrictions() throws {
         let repo = try library(); try repo.add(data: Data([1]), name: "a", contentType: "public.data")
         let snapshot = try repo.cloudPlanIncludingAllForTest().snapshot
         let record = CloudRecord(id: UUID(), bytes: 30, sha256: "../../outside")
         let bad = CloudSnapshot(id: UUID(), vaultID: snapshot.vaultID, created: Date(), header: snapshot.header, index: snapshot.index, records: [record])
         XCTAssertThrowsError(try bad.validate())
-        let base = try BlompEndpoint.storage("http://swiftproxy.acs.ai.net:8080/v1/AUTH_example")
-        XCTAssertEqual(base.scheme, "https"); XCTAssertNil(base.port)
-        for url in ["https://evil.example/v1/AUTH_a", "https://swiftproxy.acs.ai.net.evil.example/v1/AUTH_a", "https://user:pass@swiftproxy.acs.ai.net/v1/AUTH_a", "https://swiftproxy.acs.ai.net/v1/AUTH_a?token=secret"] {
-            XCTAssertThrowsError(try BlompEndpoint.storage(url))
-        }
-        XCTAssertThrowsError(try BlompEndpoint.object(base: base, container: "mail@example.com", path: "c84/v1/../../secret"))
-        XCTAssertThrowsError(try BlompEndpoint.object(base: base, container: "../outside", path: snapshot.path))
+        XCTAssertNoThrow(try CloudObjectPath.validateObjectPath(snapshot.path))
+        XCTAssertThrowsError(try CloudObjectPath.validateObjectPath("c84/v1/../../secret"))
     }
 }

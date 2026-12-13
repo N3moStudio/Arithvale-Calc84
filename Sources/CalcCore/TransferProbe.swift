@@ -1,7 +1,7 @@
 import Foundation
 
 #if DEBUG
-extension BlompEndpoint {
+extension CloudObjectPath {
     /// Restrict simulator cleanup to a single generated file outside every library.
     public static func isTransferProbe(_ path: String) -> Bool {
         let prefix = "c84/v1/transfer-probes/"

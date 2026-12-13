@@ -7,7 +7,7 @@ This branch is for testing the rename and reliability work before merging it int
 - Arithvale is the installed and visible product name. The calculator appearance stays discreet. Bundle identity, Keychain records, encrypted storage and backup formats remain compatible.
 - Setup retains one recovery key until cancellation or completion and never enables creation with an empty key.
 - Cloud discovery loads bounded pages, preserves valid backups alongside damaged catalogs, and distinguishes account/network failures from damage.
-- Backup summaries include Files, MEGA and Blomp. Recovery checks identify the selected backup.
+- Backup summaries include Files, MEGA and Koofr. Recovery checks identify the selected backup.
 - Imports continue past individual failures, allow retry/cancellation, and show the import review before automatic backup. PhotoKit resources stream into protected files.
 - Tapping Equals only calculates. Enter the existing code and hold Equals to open the private library.
 - Media browsing adds Previous/Next, Live Photo playback, clearer accessibility labels and optional photo copies without source metadata.
@@ -24,7 +24,7 @@ Verification completed 2026-10-23 at 06:59 UTC against unchanged source inputs:
 | Release iOS arm64 compilation and IPA packaging | Passed |
 | IPA metadata, compatibility identifiers, privacy manifest and archive integrity | Passed |
 | Physical iPhone installation and interface behavior | Pending |
-| Real MEGA/Blomp account transfer round trips | Pending |
+| Real MEGA/Koofr account transfer round trips | Pending |
 
 IPA: `Arithvale-0.4.0-test.ipa`, build 4, minimum iOS 17.0.
 

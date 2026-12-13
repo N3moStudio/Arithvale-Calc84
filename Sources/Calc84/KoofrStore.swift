@@ -28,7 +28,7 @@ actor KoofrStore: CloudStore {
     private func request(_ method: String, _ path: String) throws -> URLRequest {
         try Task.checkCancellation()
         if !path.isEmpty && path != "c84/" && path != "c84/v1/" {
-            try BlompEndpoint.validateObjectPath(path.hasSuffix("/") ? String(path.dropLast()) : path)
+            try CloudObjectPath.validateObjectPath(path.hasSuffix("/") ? String(path.dropLast()) : path)
         }
         guard let url = URL(string: KoofrDAV.root.absoluteString + path) else { throw CloudError.unsafeEndpoint }
         var request = URLRequest(url: url)
@@ -83,7 +83,7 @@ actor KoofrStore: CloudStore {
     }
 
     func size(path: String) async throws -> Int? {
-        try BlompEndpoint.validateObjectPath(path)
+        try CloudObjectPath.validateObjectPath(path)
         let (_, response) = try await send(request("HEAD", path))
         if response.statusCode == 404 { return nil }
         try check(response.statusCode)
@@ -94,7 +94,7 @@ actor KoofrStore: CloudStore {
     }
 
     func upload(file: URL, path: String) async throws {
-        try BlompEndpoint.validateObjectPath(path)
+        try CloudObjectPath.validateObjectPath(path)
         var folder = ""
         for component in path.split(separator: "/").dropLast() {
             folder += String(component) + "/"
@@ -111,7 +111,7 @@ actor KoofrStore: CloudStore {
         var put = try request("PUT", path)
         put.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         #if DEBUG && targetEnvironment(simulator)
-        let probe = BlompEndpoint.isTransferProbe(path)
+        let probe = CloudObjectPath.isTransferProbe(path)
         if probe { put.setValue("*", forHTTPHeaderField: "If-None-Match") }
         #endif
         let (_, response) = try await send(put, upload: file)
@@ -142,7 +142,7 @@ actor KoofrStore: CloudStore {
 
     #if DEBUG && targetEnvironment(simulator)
     func removeProbe(path: String) async throws {
-        guard BlompEndpoint.isTransferProbe(path) else { throw CloudError.unsafeEndpoint }
+        guard CloudObjectPath.isTransferProbe(path) else { throw CloudError.unsafeEndpoint }
         let (_, head) = try await send(request("HEAD", path))
         if head.statusCode == 404 { probes.remove(path); return }
         try check(head.statusCode)

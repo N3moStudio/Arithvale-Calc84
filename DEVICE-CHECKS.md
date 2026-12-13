@@ -243,7 +243,7 @@ These are pending phone checks, not claimed pass results. Keep your original bac
 Use disposable samples first. Do not delete your only library to test recovery.
 
 1. Update over the old app using the same installer/signing identity. Check that the existing calculator code, photos, videos, and recovery key still work.
-2. Open Settings → Cloud Copies. Sign in to your own service. MEGA also asks for a developer app key from https://mega.nz/sdk; this is not a recovery key. Koofr requires a dedicated app password. Check the read-only Blomp recovery link separately. Keep certificate checks enabled.
+2. Open Settings → Cloud Copies. Sign in to your own service. MEGA also asks for a developer app key from https://mega.nz/sdk; this is not a recovery key. Koofr requires a dedicated app password. Confirm the address under Allow Backups. Disconnect, switch accounts and check that uploads stay paused until you approve the new destination. Keep certificate checks enabled.
 3. Import one old-dated photo, one video, and a Live Photo if available. Back Up Now. Wait for the completed catalog, not just an individual upload. Open a photo → Backup Status; check the provider and saved time.
 4. Check the cloud account in its own website/app. Files under c84/v1 should be opaque encrypted objects, with no ordinary media thumbnails or original filenames. Save the Arithen recovery key separately.
 5. Add another sample. Back up again: it should upload only new resource objects plus a catalog. Recheck All Remote Files also downloads unchanged files and consumes bandwidth.
@@ -255,7 +255,7 @@ Use disposable samples first. Do not delete your only library to test recovery.
 11. Delete a sample locally and back up. An older remote snapshot must still restore it. No automatic cloud cleanup is implemented, so retained history uses storage.
 12. Disconnect a provider. Its cloud data must remain, while this phone requires sign-in again. Download a complete cloud library folder to a computer and test Scripts/recover.py on one snapshots/*.c84cloud file for independent recovery.
 
-Check [cloud test evidence](Docs/CLOUD-TESTS.md) separately from phone results. The documented Blomp storage host failed a certificate check from the build environment. Actual account and iPhone verification must be recorded separately.
+Check [cloud test evidence](Docs/CLOUD-TESTS.md) separately from phone results. Actual account and iPhone verification must be recorded separately.
 
 ## Gallery and Files backup checks
 

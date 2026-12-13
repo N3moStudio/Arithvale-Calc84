@@ -1,13 +1,11 @@
 import Foundation
 
 public enum CloudProvider: String, Codable, CaseIterable, Identifiable, Sendable {
-    case blomp, mega, koofr
-    /// Blomp is retained for old settings, receipts and recovery only.
-    public static let backupProviders: [CloudProvider] = [.mega, .koofr]
+    case mega, koofr
+    public static var backupProviders: [CloudProvider] { allCases }
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .blomp: return "Blomp"
         case .mega: return "MEGA"
         case .koofr: return "Koofr"
         }
@@ -31,21 +29,20 @@ public struct CloudBackupPolicy: Codable, Equatable, Sendable {
 }
 
 public struct CloudPreferences: Codable, Equatable, Sendable {
-    public var blomp = CloudBackupPolicy()
     public var mega = CloudBackupPolicy()
     public var koofr = CloudBackupPolicy()
     public init() {}
-    private enum CodingKeys: String, CodingKey { case blomp, mega, koofr }
+    // Ignore retired destinations in old manifests. Their choices must never
+    // migrate to another provider or be written back on the next save.
+    private enum CodingKeys: String, CodingKey { case mega, koofr }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        blomp = try values.decode(CloudBackupPolicy.self, forKey: .blomp)
         mega = try values.decode(CloudBackupPolicy.self, forKey: .mega)
         // A missing key means an older library. A malformed policy must still fail.
         if values.contains(.koofr) { koofr = try values.decode(CloudBackupPolicy.self, forKey: .koofr) }
     }
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(blomp, forKey: .blomp)
         try values.encode(mega, forKey: .mega)
         // Avoid expanding a legacy manifest near the size limit until Koofr is used.
         if koofr != CloudBackupPolicy() { try values.encode(koofr, forKey: .koofr) }
@@ -53,14 +50,12 @@ public struct CloudPreferences: Codable, Equatable, Sendable {
     public subscript(_ provider: CloudProvider) -> CloudBackupPolicy {
         get {
             switch provider {
-            case .blomp: return blomp
             case .mega: return mega
             case .koofr: return koofr
             }
         }
         set {
             switch provider {
-            case .blomp: blomp = newValue
             case .mega: mega = newValue
             case .koofr: koofr = newValue
             }

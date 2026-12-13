@@ -91,7 +91,7 @@ public enum CloudBackup {
 }
 
 public enum CloudError: Error, LocalizedError {
-    case unsafeEndpoint, authentication, permission, quota, retry, service, missing, configuration, recoveryOnly
+    case unsafeEndpoint, authentication, permission, quota, retry, service, missing, configuration
     public var errorDescription: String? {
         switch self {
         case .unsafeEndpoint: return "The service returned an unsupported or insecure connection. No files or login tokens were sent to it."
@@ -102,7 +102,6 @@ public enum CloudError: Error, LocalizedError {
         case .service: return "The service did not complete the request. Your local library and previous backups are unchanged."
         case .missing: return "A backup file is missing. Choose another saved backup."
         case .configuration: return "Finish connecting this service first."
-        case .recoveryOnly: return "Blomp is available only for recovering earlier backups."
         }
     }
 }

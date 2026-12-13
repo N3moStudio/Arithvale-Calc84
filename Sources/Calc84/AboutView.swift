@@ -19,7 +19,7 @@ struct AboutView: View {
                         .navigationTitle("Recovery Guide").navigationBarTitleDisplayMode(.inline)
                 } label: { SettingsRow("Recovery guide", symbol: "arrow.counterclockwise") }
                 NavigationLink {
-                    ThemedList { Section { Text("Arithen encrypts its local library. There is no developer account or analytics. Optional backups send encrypted files to your own MEGA or Koofr account. Blomp is available for recovery only. Those services receive account and connection information under their own policies. Exported originals are ordinary files and may include location. The app does not block screenshots. Your recovery key cannot be reset by the developer.") } }
+                    ThemedList { Section { Text("Arithen encrypts its local library. There is no developer account or analytics. Optional backups send encrypted files to your own MEGA or Koofr account. Those services receive account and connection information under their own policies. Exported originals are ordinary files and may include location. The app does not block screenshots. Your recovery key cannot be reset by the developer.") } }
                         .navigationTitle("Privacy").navigationBarTitleDisplayMode(.inline)
                 } label: { SettingsRow("Privacy", symbol: "hand.raised") }
                 NavigationLink { NoticesView() } label: { SettingsRow("Third-party notices", symbol: "doc.text") }

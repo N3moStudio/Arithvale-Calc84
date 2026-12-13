@@ -28,7 +28,7 @@ private actor ProbeNamespace: CloudStore {
     func upload(file: URL, path: String) async throws {
         guard names[path] == nil, names.count < 4 else { throw VaultError.exists }
         let target = "c84/v1/transfer-probes/" + UUID().uuidString.lowercased() + ".bin"
-        guard BlompEndpoint.isTransferProbe(target), try await writer.size(path: target) == nil else {
+        guard CloudObjectPath.isTransferProbe(target), try await writer.size(path: target) == nil else {
             throw VaultError.exists
         }
         names[path] = target
@@ -56,7 +56,7 @@ private actor LocalProbe: ProbeTransport {
     private var files: [String: Data] = [:]
     func size(path: String) async throws -> Int? { files[path]?.count }
     func upload(file: URL, path: String) async throws {
-        guard BlompEndpoint.isTransferProbe(path), files[path] == nil else { throw CloudError.unsafeEndpoint }
+        guard CloudObjectPath.isTransferProbe(path), files[path] == nil else { throw CloudError.unsafeEndpoint }
         files[path] = try Data(contentsOf: file)
     }
     func download(path: String, to: URL, maximum: Int) async throws {
@@ -67,7 +67,7 @@ private actor LocalProbe: ProbeTransport {
         throw CloudError.configuration
     }
     func removeProbe(path: String) async throws {
-        guard BlompEndpoint.isTransferProbe(path), files.removeValue(forKey: path) != nil else {
+        guard CloudObjectPath.isTransferProbe(path), files.removeValue(forKey: path) != nil else {
             throw CloudError.unsafeEndpoint
         }
     }
@@ -83,10 +83,10 @@ final class CloudProbeTests: XCTestCase {
     func testOnlyExactProbePathsCanBeRemoved() {
         let prefix = "c84/v1/transfer-probes/"
         let name = "abcdef01-2345-4678-9012-3456789abcde.bin"
-        XCTAssertTrue(BlompEndpoint.isTransferProbe(prefix + name))
+        XCTAssertTrue(CloudObjectPath.isTransferProbe(prefix + name))
         for path in [prefix, prefix + name.uppercased(), prefix + "../" + name, prefix + name + "/",
                      prefix + name + ".enc", "c84/v1/objects/" + name, prefix + "no.bin", prefix + name + "?q"] {
-            XCTAssertFalse(BlompEndpoint.isTransferProbe(path))
+            XCTAssertFalse(CloudObjectPath.isTransferProbe(path))
         }
     }
 

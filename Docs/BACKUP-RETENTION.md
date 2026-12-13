@@ -8,7 +8,7 @@ In Library Settings → Backups → Connected Folder, connect an external folder
 - Work requires the unlocked, active library and existing power/thermal gates. A foreground timer waits for the due time; returning to the app or unlocking catches up. This is not a guaranteed iOS background schedule.
 - Manual Create Backup and Back Up to Connected Folder remain immediate and outside retention. They can be kept independently.
 - Existing legacy backups and files from another installation/library are not adopted or deleted. Reinstalling loses local ownership receipts, so old files remain protected.
-- MEGA/Blomp snapshot/object storage is unchanged; automatic folder cleanup never deletes provider API objects.
+- MEGA/Koofr snapshot/object storage is unchanged; automatic folder cleanup never deletes provider API objects.
 
 ## Safe rotation
 

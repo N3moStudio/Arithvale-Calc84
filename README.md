@@ -36,7 +36,7 @@ New `.arithenbackup` files have redundant authenticated recovery catalogs, indiv
 - **Direct imports.** Photos & Videos starts importing after system selection. Files and backup screens support direct Files selection. Import enables after a usable selection is prepared; backups also require the source recovery key.
 - **Original dates.** Save to Photos preserves available capture dates after recovery. For Android, **Photo Copies with Capture Date** embeds the timestamp in JPEG stills without GPS. [Export options and backup formats](Docs/BACKUP-AND-PHOTOS.md).
 - **Photo Indexing.** On-device text search defaults on and starts after imports finish. Turn it off in Privacy & Access. Its encrypted index stays local; Low Power Mode, heat, inactivity, and other library operations pause work.
-- **Cloud Copies** keeps separate selections and Never Upload lists for MEGA and Koofr. Connect an iCloud Drive or Files folder for full backups. Blomp is recovery-only. See [cloud testing](Docs/CLOUD-TESTS.md).
+- **Cloud Copies** keeps separate selections and Never Upload lists for MEGA and Koofr. Connect an iCloud Drive or Files folder for full backups. See [cloud testing](Docs/CLOUD-TESTS.md).
 
 ### Appearance
 
@@ -111,5 +111,5 @@ New original additions are reserved under the [rights notice](LICENSE): no unaut
 Keep the applicable copyright and dependency notices. The software is provided as is.
 
 Built with SwiftUI, CryptoKit, and the official MEGA SDK. Independent of Apple,
-MEGA, Koofr and Blomp. This repository keeps its original URL and internal compatibility
+MEGA and Koofr. This repository keeps its original URL and internal compatibility
 identifiers so existing libraries and backups continue to work.
