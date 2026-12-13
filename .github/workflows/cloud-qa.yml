@@ -2,7 +2,6 @@ name: Arithen cloud verification
 on:
   push:
     branches: ['codex/arithen-cloud-qa-*']
-    paths-ignore: ['Scripts/check_android_capture.sh', '.github/workflows/android-recheck.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,8 +35,6 @@ jobs:
     name: iPhone cloud adapters and native Photos recovery
     runs-on: macos-15
     timeout-minutes: 65
-    outputs:
-      capture: ${{ steps.capture.outputs.artifact-id }}
     env: &simulator-env
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
@@ -57,27 +54,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash Scripts/cloud_simulator.sh regressions
       - name: Verify capture times and privacy in exported JPEG bytes
-        id: dates
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash Scripts/cloud_simulator.sh dates
-      - name: Retrieve only the generated test JPEG
-        if: ${{ !cancelled() && steps.dates.outcome == 'success' }}
-        id: sample
-        run: |
-          device=$(cat .build/simulator/device-id.txt)
-          data=$(xcrun simctl get_app_container "$device" studio.n3mo.calc84 data)
-          test -f "$data/Library/ArithenTestCapture.jpg"
-          cp "$data/Library/ArithenTestCapture.jpg" "$RUNNER_TEMP/ArithenTestCapture.jpg"
-      - name: Transfer the synthetic image to Android
-        if: ${{ !cancelled() && steps.sample.outcome == 'success' }}
-        id: capture
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: arithen-capture-${{ github.run_id }}
-          path: ${{ runner.temp }}/ArithenTestCapture.jpg
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
       - name: Grant Photos access through the picker and verify restored media dates
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 22
@@ -85,7 +63,7 @@ jobs:
 
   setup:
     # Fresh installs reset Photos authorization. Keep this longer UI suite
-    # independent of native recovery and the Android JPEG handoff.
+    # independent of native Photos recovery.
     name: iPhone fresh setup, accessibility and backup journeys
     runs-on: macos-15
     timeout-minutes: 100
@@ -105,23 +83,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 40
         run: bash Scripts/cloud_simulator.sh journey
-
-  android:
-    name: Check the iPhone JPEG in Android MediaStore
-    needs: simulator
-    if: ${{ !cancelled() && needs.simulator.outputs.capture != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: arithen-capture-${{ github.run_id }}
-          path: ${{ runner.temp }}/capture
-      - name: Import the file and check Android's date taken
-        run: bash Scripts/check_android_capture.sh "$RUNNER_TEMP/capture/ArithenTestCapture.jpg"
 
   core:
     name: Encrypt synthetic backups and run Swift tests

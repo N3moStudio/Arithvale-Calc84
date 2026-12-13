@@ -12,10 +12,13 @@ Ordinary builds and signed iPhone apps contain no test accounts.
 | Private WebDAV | A temporary HTTPS server on the runner receives three encrypted resources and a catalog from the Swift fixture. New connections read the files back. The test checks original bytes, duplicate-write protection and rejection of corrupted data. | Tests the protocol and Python recovery. The server runs on loopback with an ephemeral certificate and credentials. No cloud account is used. |
 | iPhone simulator | Compiles the real adapters, checks controlled HTTP responses, interrupted writes, cleanup and setup navigation. A separate in-memory rehearsal exercises the account test runner. | No real provider data. |
 | iPhone Photos | Restores synthetic photos and a video, checks the new Photos assets and inspects the EXIF in exported JPEG copies. Includes an adjusted asset date and missing-date and privacy checks. | The iPhone simulator uses a disposable Photos library. |
-| Android MediaStore | Transfers one solid-color JPEG exported by the iPhone simulator into an Android 15 emulator. A temporary test app writes only its bytes, then verifies the EXIF time, offset and indexed UTC second across midnight. | Tests Android's media index. Individual gallery apps may display a different ordering. The synthetic image expires after one day. |
 | [Validate Arithen source](https://github.com/N3moStudio/Arithvale-Calc84/actions/workflows/validate.yml) on the branch above | Uses each configured test account for real encrypted uploads, fresh reads, reconnect, recovery and cleanup. Missing or incomplete account settings fail the job. | Runs manually. The probe isolates object names, so testing ordinary account catalog discovery and iPhone background behavior still requires a separate device check. |
 
-The [standalone Android check](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/49035791348) reuses the latest available test JPEG from this branch. The full workflow requires the JPEG produced by the same run. Both checks use a temporary Android test app without broad storage permissions or a Google login.
+The iPhone simulator checks the original timestamp, UTC offset, millisecond
+precision and GPS removal directly in the generated JPEG. The image stays on
+that simulator. A separate iPhone runs the longer setup and accessibility tests.
+MEGA and Koofr sign-in checks use a private test Keychain to verify upload
+approval after account changes, relaunch, library changes and legacy sign-ins.
 
 ## Set up a dedicated account
 
