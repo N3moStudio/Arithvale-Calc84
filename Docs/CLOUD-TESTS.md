@@ -1,7 +1,20 @@
 # Testing a cloud backup
 
-Branch `codex/arithen-cloud-qa-2026-12-12` has two separate checks.
+Branch `codex/arithen-cloud-qa-2026-12-12` separates automated tests,
+the optional live-account workflow and the on-device connection check.
 Ordinary builds and signed iPhone apps contain no test accounts.
+
+## Test an approved connection on iPhone
+
+In **Settings → Cloud Copies**, choose your approved MEGA or Koofr account.
+Tap **Test Connection** and confirm the account. The app creates a 4 KiB
+synthetic sample, encrypts it with a temporary key, uploads it under a random
+test name, downloads it and verifies the decrypted bytes. Cleanup is limited
+to the sample created by this test. A cancellation, network loss or missing
+provider proof of ownership can leave encrypted test data behind.
+
+A pass confirms that the account handled this small transfer. Run **Test
+Cloud Recovery** separately to verify an actual backup with its recovery key.
 
 ## What a green check means
 
@@ -19,6 +32,12 @@ precision and GPS removal directly in the generated JPEG. The image stays on
 that simulator. A separate iPhone runs the longer setup and accessibility tests.
 MEGA and Koofr sign-in checks use a private test Keychain to verify upload
 approval after account changes, relaunch, library changes and legacy sign-ins.
+
+The automated suite also covers 5,000 simulated item records, 2,000 encrypted
+one-pixel images, interrupted and damaged video parts, selective recovery,
+insufficient temporary space and a short synthetic 4K video. The archive
+transfer test uses separate local directories for two libraries. Testing
+AirDrop delivery, sustained video throughput and battery use requires devices.
 
 ## Set up a dedicated account
 

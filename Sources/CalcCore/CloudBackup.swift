@@ -12,6 +12,9 @@ public struct CloudRecord: Codable, Equatable, Sendable {
     public let bytes: Int
     public let sha256: String
     public var filename: String { id.uuidString + "-" + sha256 + ".enc" }
+    // A checked set of parts doesn't vouch for a separate whole file of
+    // the same total length, or vice versa.
+    public var partsReceipt: String { filename + ".parts" }
 }
 
 public struct CloudSnapshot: Codable, Sendable {
@@ -160,10 +163,16 @@ public enum CloudTransfer {
     /// on incremental uploads. Pass an empty set to recheck every remote digest.
     @discardableResult
     public static func upload(_ plan: CloudPlan, store: any CloudStore, scratch: URL, previouslyVerified: Set<String> = [],
+                              requireSpace: @Sendable (Int64) async throws -> Void = { _ in },
                               verified: @Sendable (String) async -> Void = { _ in },
                               progress: @Sendable (CloudTransferProgress) async -> Void) async throws -> String {
         try Task.checkCancellation()
         try plan.snapshot.validate()
+        // Parts, readback and catalog use bounded space even for long videos.
+        // Older single-file objects may need more when actually read back.
+        let workspace = Int64(2 * max(partBytes, CloudSnapshot.maximumBytes))
+        try await requireSpace(workspace)
+        try Task.checkCancellation()
         try await store.refresh()
         let total = plan.snapshot.records.count + 1
         let totalBytes = plan.snapshot.records.reduce(Int64(0)) { $0 + Int64($1.bytes) }
@@ -183,16 +192,20 @@ public enum CloudTransfer {
                 guard let source = plan.sources[record.id] else { throw VaultError.missing }
                 let base = completedBytes
                 try await uploadParts(record, source: source, path: path, store: store, scratch: scratch,
-                                      trusted: previouslyVerified.contains(record.filename)) { count in
+                                      trusted: previouslyVerified.contains(record.partsReceipt)) { count in
                     await progress(.init(completed: position, total: total, phase: "Checking video and file parts",
                                          completedBytes: base + Int64(count), totalBytes: totalBytes))
                 }
                 segmented.append(record.id)
-                await verified(record.filename)
+                await verified(record.partsReceipt)
                 continue
             }
+            if remoteSize == record.bytes, previouslyVerified.contains(record.filename) { continue }
+            if Int64(record.bytes) > workspace {
+                try await requireSpace(Int64(record.bytes))
+                try Task.checkCancellation()
+            }
             if remoteSize == record.bytes {
-                if previouslyVerified.contains(record.filename) { continue }
                 let check = scratch.appendingPathComponent(UUID().uuidString)
                 defer { try? FileManager.default.removeItem(at: check) }
                 try await store.download(path: path, to: check, maximum: record.bytes)

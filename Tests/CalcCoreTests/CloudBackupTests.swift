@@ -139,6 +139,37 @@ final class CloudBackupTests: XCTestCase {
         var wrong = snapshot
         wrong.segmentedIDs = [UUID()]
         XCTAssertThrowsError(try wrong.validate())
+
+        // A receipt for an older whole object cannot skip checking the parts.
+        let record = snapshot.records[0]
+        let repair = try repo.cloudPlanIncludingAllForTest()
+        try await CloudTransfer.upload(repair, store: store, scratch: root,
+            previouslyVerified: [record.filename], progress: { _ in })
+        let repaired = await store.raw(paths[1])
+        XCTAssertTrue(repaired == part)
+
+        // A newly visible, damaged full-size file must also be checked.
+        let full = snapshot.objectPath(record)
+        await store.replace(full, with: Data(repeating: 0, count: record.bytes))
+        let again = try repo.cloudPlanIncludingAllForTest()
+        try await CloudTransfer.upload(again, store: store, scratch: root,
+            previouslyVerified: [record.partsReceipt], progress: { _ in })
+        let fixed = await store.raw(full)
+        XCTAssertTrue(fixed == (try Data(contentsOf: XCTUnwrap(again.sources[record.id]))))
+    }
+    func testInsufficientTransferWorkspaceStopsBeforeWriting() async throws {
+        let repo = try library()
+        try repo.add(data: Data([1]), name: "a", contentType: "public.data")
+        let plan = try repo.cloudPlanIncludingAllForTest(), store = MemoryCloud()
+        do {
+            try await CloudTransfer.upload(plan, store: store, scratch: root, requireSpace: { bytes in
+                XCTAssertGreaterThanOrEqual(bytes, Int64(2 * CloudTransfer.partBytes))
+                throw VaultError.limit
+            }, progress: { _ in })
+            XCTFail("Cloud upload must respect the device space check")
+        } catch VaultError.limit {}
+        let paths = await store.uploads()
+        XCTAssertTrue(paths.isEmpty)
     }
     func testDelayedVisibilityRetriesReadOnlyAndRemovesPartialFile() async throws {
         let repo = try library()

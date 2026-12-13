@@ -77,6 +77,19 @@ container. Uninstalling or replacing that container can remove its local library
 
 [Follow the short setup guide →](SETUP.md)
 
+## What's new on the iPhone QA branch
+
+| Open | What you can do |
+| --- | --- |
+| Settings → Backups → Backup Status | Review protected, pending, failed and unprotected originals. Turn on a fresh cloud check before removing imported originals from Photos. |
+| Settings → Cloud Copies → MEGA or Koofr | Test an approved connection with an encrypted sample, resume interrupted large uploads or restore selected items and albums. |
+| Settings → Backups → Transfer to iPhone | Prepare an encrypted archive to share by AirDrop. Keep the recovery key separate. |
+| Settings → Storage Optimizer | Review exact duplicates and estimate when your destination may run out of space. |
+| Albums | Browse On This Day, Screenshots, Videos, Documents, Large Files and Unprotected. |
+| Library | Jump to a month and year. Use Date & Location on a saved item to correct its capture details. |
+
+The [backup guide](Docs/CLOUD-BACKUP.md) explains recovery compatibility, what counts as protected and which files are included.
+
 ## Know where your copies are
 
 | Destination | What it contains |

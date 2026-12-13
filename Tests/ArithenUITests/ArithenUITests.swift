@@ -565,6 +565,7 @@ final class ArithenUITests: XCTestCase {
 
         albumsTab.tap()
         assertLibraryTabSelected("Albums")
+        XCTAssertTrue(app.buttons["album.smart.anniversary"].waitForExistence(timeout: 10))
         let deleted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recently Deleted")).firstMatch
         reveal(deleted); deleted.tap()
         let nothingDeleted = app.staticTexts["Nothing Deleted"]
@@ -600,6 +601,10 @@ final class ArithenUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Find Exact Duplicates"].exists)
         capture("largest-items-empty")
         back()
+        tap("Storage Optimizer")
+        tap("Find Exact Copies")
+        XCTAssertTrue(app.navigationBars["Exact Copies"].waitForExistence(timeout: 10))
+        back(); back()
         tap("Privacy & Access"); tap("Photo Indexing")
         let indexing = app.switches["Photo Indexing"]
         XCTAssertTrue(indexing.waitForExistence(timeout: 5))
@@ -621,6 +626,17 @@ final class ArithenUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Choose Backup Folder"].exists)
         capture("06-backup-check")
         checkFilesPickerAndCancel()
+        back()
+        tap("Transfer to iPhone")
+        XCTAssertTrue(app.buttons["transfer.prepare"].waitForExistence(timeout: 10))
+        back()
+        tap("Backup Status")
+        let deletionGuard = app.switches["backup.requireBeforeDeletion"].firstMatch
+        XCTAssertTrue(app.navigationBars["Backup Status"].waitForExistence(timeout: 10))
+        reveal(deletionGuard)
+        let toggle = deletionGuard.switches.firstMatch.exists ? deletionGuard.switches.firstMatch : deletionGuard
+        XCTAssertEqual(toggle.value as? String, "0", "A new library must not require a cloud account")
+        capture("backup-health")
         back(); back(); tap("Done")
         searchTab.tap()
         let namesOnly = app.textFields["Search names, albums or tags"]

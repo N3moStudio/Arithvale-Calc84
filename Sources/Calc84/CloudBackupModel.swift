@@ -290,17 +290,17 @@ final class CloudBackupModel: ObservableObject {
                         continue
                     }
                     guard !plan.itemIDs.isEmpty else { empty.append(provider.title); continue }
-                    try StoragePreflight.require(bytes: Int64(plan.snapshot.records.map(\.bytes).max() ?? 0) + Int64(CloudSnapshot.maximumBytes) * 2)
                     let scratch = try Self.scratch()
                     defer { try? FileManager.default.removeItem(at: scratch) }
                     let store = try await self.store(provider, uploading: plan.snapshot.vaultID)
                     let catalogSHA256 = try await CloudTransfer.upload(plan, store: store, scratch: scratch,
                         previouslyVerified: verifyAll || previous.vaultID != plan.snapshot.vaultID ? [] : previous.objects,
+                        requireSpace: { bytes in try await MainActor.run { try StoragePreflight.require(bytes: bytes) } },
                         verified: { name in await self.recordObject(name, provider: provider) },
                         progress: { value in await self.showProgress(value, provider: provider) })
                     try Task.checkCancellation()
                     var receipt = self.receipts[provider] ?? .init()
-                    receipt.objects = Set(plan.snapshot.records.map(\.filename))
+                    receipt.objects.formIntersection(plan.snapshot.records.flatMap { [$0.filename, $0.partsReceipt] })
                     receipt.itemIDs = plan.itemIDs
                     receipt.vaultID = plan.snapshot.vaultID; receipt.saved = Date(); receipt.needsBackup = false
                     receipt.snapshotID = plan.snapshot.id
@@ -329,6 +329,9 @@ final class CloudBackupModel: ObservableObject {
         guard !Task.isCancelled else { return }
         var receipt = receipt(for: provider) ?? .init()
         receipt.vaultID = libraryID; receipt.connectionID = connectionIDs[provider]
+        if receipt.objects.contains(name) { return }
+        let suffix = ".parts"
+        receipt.objects.remove(name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name + suffix)
         receipt.objects.insert(name)
         receipts[provider] = receipt; persist(provider)
     }

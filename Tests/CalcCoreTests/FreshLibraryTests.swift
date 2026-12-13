@@ -199,6 +199,52 @@ final class FreshLibraryTests: XCTestCase {
         }
         XCTAssertEqual(try restored.contents(of: item.id), Data([1, 2, 3]))
     }
+    func testTwoThousandEncryptedImagesSurviveArchiveUpgradeAndRestore() throws {
+        // Two generated one-pixel PNGs, deliberately repeated. Full recovery
+        // must preserve every identity and timestamp, including exact copies.
+        let pixels = try [
+            XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg2HYPAAJOAZU/IUjnAAAAAElFTkSuQmCC")),
+            XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4v+0eAAVLApR2MWucAAAAAElFTkSuQmCC"))
+        ]
+        let recovery = VaultCode.generateRecovery()
+        let header = VaultHeader(id: UUID(), salt: VaultCrypto.random(32), rounds: VaultCrypto.rounds)
+        let key = try VaultCrypto.derive(password: recovery, salt: header.salt, rounds: header.rounds)
+        let base = "Calc84/v1/\(header.id.uuidString)/"
+        let added = Date(timeIntervalSince1970: 1_700_000_000)
+        var items: [VaultItem] = []
+        for index in 0..<2_000 {
+            items.append(VaultItem(id: UUID(), name: "image-\(index).png", contentType: "public.png",
+                                   byteCount: pixels[index % 2].count, added: added,
+                                   captured: added.addingTimeInterval(-Double(index))))
+        }
+        // Build the input in one pass to avoid rewriting the entire index
+        // 2,000 times before the restore test even starts.
+        let legacy = directory.appendingPathComponent("photos.c84backup")
+        let output = try VaultStream.newFile(legacy)
+        defer { try? output.close() }
+        try output.write(contentsOf: Data("C84B0001".utf8))
+        try VaultStream.block(JSONEncoder().encode(header), to: output)
+        let indexData = try JSONEncoder().encode(VaultManifest(version: 1, items: items))
+        try VaultStream.block(VaultCrypto.seal(indexData, key: key, context: base + "manifest"), to: output)
+        try VaultStream.number(UInt64(items.count), to: output)
+        for (index, item) in items.enumerated() {
+            try output.write(contentsOf: Data(item.id.uuidString.utf8))
+            let sealed = try VaultCrypto.seal(pixels[index % 2], key: key, context: base + item.id.uuidString)
+            try VaultStream.block(sealed, to: output)
+        }
+        try output.close()
+        let source = repo(), restored = repo()
+        try source.restore(from: legacy, password: recovery)
+        try restored.restore(from: archive(source), password: recovery)
+        XCTAssertEqual(restored.items.count, items.count)
+        let byID = Dictionary(uniqueKeysWithValues: restored.items.map { ($0.id, $0) })
+        for (index, item) in items.enumerated() {
+            XCTAssertEqual(byID[item.id]?.name, item.name)
+            XCTAssertEqual(byID[item.id]?.captured, item.captured)
+            XCTAssertEqual(try restored.contents(of: item.id), pixels[index % 2])
+        }
+    }
+
     func testEmptyBackupAlsoCreatesIndependentKeys() throws {
         let sourceRecovery = VaultCode.generateRecovery(), original = repo(); try original.create(password: sourceRecovery)
         let destination = repo()

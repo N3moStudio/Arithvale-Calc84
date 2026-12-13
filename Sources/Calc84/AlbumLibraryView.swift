@@ -44,7 +44,6 @@ struct AlbumLibraryView: View {
                     }
                 }
             }.padding(.horizontal, 15)
-            smartAlbums
             Button { open("Recently Deleted") } label: {
                 HStack(spacing: 13) {
                     Image(systemName: "trash").font(.title3).frame(width: 38, height: 38)
@@ -55,6 +54,7 @@ struct AlbumLibraryView: View {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
                 }.padding(16).background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
             }.buttonStyle(.plain).padding(15)
+            smartAlbums
             Color.clear.frame(height: 90)
         }
         .sheet(item: $editing) { album in NavigationStack {
