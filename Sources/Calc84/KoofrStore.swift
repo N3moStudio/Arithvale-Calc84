@@ -2,16 +2,15 @@
 import Foundation
 import CalcCore
 
-/// One fixed HTTPS WebDAV root and one app password per instance. Only a backup
-/// creates folders. Signing in and discovering snapshots are read-only.
-actor KoofrStore: CloudStore {
+/// One fixed HTTPS WebDAV root and one app password per instance.
+/// Signing in and discovering snapshots are read-only.
+actor KoofrStore: CloudProbeTransport {
     private let authorization: String
     private let cellular: Bool
     private let protocolClasses: [AnyClass]?
     private var folders: Set<String> = []
-    #if DEBUG && targetEnvironment(simulator)
-    private var probes: Set<String> = []
-    #endif
+    // Keep only small synthetic ciphertexts until the matching cleanup.
+    private var probes: [String: Data] = [:]
 
     init(email: String, password: String, cellular: Bool, protocolClasses: [AnyClass]? = nil) throws {
         let user = email.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -110,15 +109,23 @@ actor KoofrStore: CloudStore {
         }
         var put = try request("PUT", path)
         put.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        #if DEBUG && targetEnvironment(simulator)
-        let probe = CloudObjectPath.isTransferProbe(path)
-        if probe { put.setValue("*", forHTTPHeaderField: "If-None-Match") }
-        #endif
+        var sample: Data?
+        if CloudObjectPath.isTransferProbe(path) {
+            let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
+                  (1...1_048_576).contains(size) else { throw CloudError.configuration }
+            sample = try Data(contentsOf: file)
+            guard sample?.count == size else { throw CloudError.service }
+            put.setValue("*", forHTTPHeaderField: "If-None-Match")
+        }
         let (_, response) = try await send(put, upload: file)
-        try check(response.statusCode, allowed: [200, 201, 204])
-        #if DEBUG && targetEnvironment(simulator)
-        if probe { probes.insert(path) }
-        #endif
+        if let sample {
+            // A replacement response is never evidence of ownership.
+            try check(response.statusCode, allowed: [201])
+            probes[path] = sample
+        } else {
+            try check(response.statusCode, allowed: [200, 201, 204])
+        }
     }
 
     func download(path: String, to: URL, maximum: Int) async throws {
@@ -140,25 +147,28 @@ actor KoofrStore: CloudStore {
         }
     }
 
-    #if DEBUG && targetEnvironment(simulator)
     func removeProbe(path: String) async throws {
         guard CloudObjectPath.isTransferProbe(path) else { throw CloudError.unsafeEndpoint }
-        let (_, head) = try await send(request("HEAD", path))
-        if head.statusCode == 404 { probes.remove(path); return }
-        try check(head.statusCode)
-        guard probes.contains(path) else { throw CloudError.permission }
+        guard let sample = probes.removeValue(forKey: path) else {
+            guard try await size(path: path) == nil else { throw CloudError.permission }
+            return
+        }
         // WebDAV DELETE on a collection would be recursive. Require this run's
         // uploaded file to be a non-collection before issuing the request.
         _ = try await properties(path, collection: false)
+        // Match both our private ciphertext and the exact revision returned by
+        // the provider. Never send an unconditional DELETE or accept a tag list.
+        let (current, read) = try await send(request("GET", path), limit: sample.count)
+        try check(read.statusCode)
+        guard current == sample, let tag = read.value(forHTTPHeaderField: "ETag"),
+              (3...512).contains(tag.utf8.count), tag.first == "\"", tag.last == "\"",
+              tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) })
+        else { throw CloudError.permission }
         var remove = try request("DELETE", path)
-        if let tag = head.value(forHTTPHeaderField: "ETag"), tag.hasPrefix("\""), tag.hasSuffix("\"") {
-            remove.setValue(tag, forHTTPHeaderField: "If-Match")
-        }
+        remove.setValue(tag, forHTTPHeaderField: "If-Match")
         let (_, response) = try await send(remove)
         try check(response.statusCode, allowed: [200, 204, 404])
         guard try await size(path: path) == nil else { throw CloudError.service }
-        probes.remove(path)
     }
-    #endif
 }
 #endif

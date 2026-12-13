@@ -23,6 +23,7 @@ struct MemoryGrid: UIViewControllerRepresentable {
     var contentRevision: UUID? = nil
     var beginSelection: ((VaultItem) -> Void)? = nil
     var theme: ArithenTheme = .bloom
+    var jump: LibraryMonthJump? = nil
     func makeUIViewController(context: Context) -> MemoryGridController { MemoryGridController(self, typeSize: context.environment.dynamicTypeSize) }
     func updateUIViewController(_ controller: MemoryGridController, context: Context) { controller.update(self, typeSize: context.environment.dynamicTypeSize) }
     static func dismantleUIViewController(_ controller: MemoryGridController, coordinator: ()) { controller.tearDown() }
@@ -131,6 +132,7 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
         for cell in grid.visibleCells.compactMap({ $0 as? MemoryCell }) { cell.clear() }
     }
     func update(_ next: MemoryGrid, typeSize: DynamicTypeSize) {
+        let jump = next.jump?.id != model.jump?.id ? next.jump : nil
         let typeChanged = self.typeSize != typeSize; self.typeSize = typeSize
         let newContent: Bool
         if let previous = model.contentRevision, let revision = next.contentRevision { newContent = previous != revision }
@@ -186,6 +188,10 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
             refreshSelection(model.selection)
         }
         if newContent || newLayout || reset { updateDate(show: false) }
+        if let jump, let index = model.sections.firstIndex(where: { $0.id == jump.sectionID }) {
+            grid.layoutIfNeeded()
+            jumpToSection(index)
+        }
     }
     private func path(for id: UUID) -> IndexPath? {
         for (section, group) in model.sections.enumerated() {
@@ -352,7 +358,9 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
     }
     private func jumpSection(_ delta: Int) {
         guard !model.sections.isEmpty else { return }
-        let next = max(0, min(model.sections.count - 1, currentSection + delta))
+        jumpToSection(max(0, min(model.sections.count - 1, currentSection + delta)))
+    }
+    private func jumpToSection(_ next: Int) {
         let path = IndexPath(item: 0, section: next)
         if let header = layout.layoutAttributesForSupplementaryView(ofKind: UICollectionView.elementKindSectionHeader, at: path) ?? layout.layoutAttributesForItem(at: path) {
             let maxY = max(0, grid.contentSize.height - grid.bounds.height)

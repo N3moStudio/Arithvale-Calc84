@@ -18,14 +18,12 @@ struct Request final : MegaRequestListener {
 struct Transfer final : MegaTransferListener {
     C84MegaCallback callback; void *context; int temporaryCode = 0;
     Transfer(C84MegaCallback cb, void *ctx) : callback(cb), context(ctx) {}
-    void onTransferFinish(MegaApi *, [[maybe_unused]] MegaTransfer *transfer, MegaError *error) override {
+    void onTransferFinish(MegaApi *, MegaTransfer *transfer, MegaError *error) override {
         const int code = temporaryCode ? temporaryCode : error->getErrorCode();
         std::string result;
-#if TARGET_OS_SIMULATOR
-        // A live test can remove only the node returned by this upload.
+        // A connection test may remove only the node returned by this upload.
         if (!code && transfer && transfer->getType() == MegaTransfer::TYPE_UPLOAD)
             result = std::to_string(transfer->getNodeHandle());
-#endif
         callback(context, code, result.c_str()); delete this;
     }
     void onTransferTemporaryError(MegaApi *api, MegaTransfer *transfer, MegaError *error) override {
@@ -116,6 +114,10 @@ void c84mega_upload(void *client, const char *local, const char *parent, const c
     std::unique_ptr<MegaNode> node(api(client)->getNodeByPath(parent));
     if (!node) { cb(ctx, MegaError::API_ENOENT, ""); return; }
     if (!node->isFolder()) { cb(ctx, MegaError::API_EEXIST, ""); return; }
+    if (std::string(parent) == "/c84/v1/transfer-probes/") {
+        std::unique_ptr<MegaNode> existing(api(client)->getChildNode(node.get(), name));
+        if (existing) { cb(ctx, MegaError::API_EEXIST, ""); return; }
+    }
     MegaUploadOptions options;
     options.fileName = name;
     options.isSourceTemporary = false;
@@ -133,7 +135,6 @@ void c84mega_download(void *client, const char *path, const char *local, int64_t
                                MegaTransfer::COLLISION_CHECK_ALWAYSERROR, MegaTransfer::COLLISION_RESOLUTION_NEW_WITH_N,
                                false, new Transfer(cb, ctx));
 }
-#if TARGET_OS_SIMULATOR
 void c84mega_remove_probe(void *client, const char *filename, uint64_t handle, C84MegaCallback cb, void *ctx) {
     const std::string name(filename ? filename : "");
     if (name.size() != 40 || name.substr(36) != ".bin" || !uuidName(name.substr(0, 36)) ||
@@ -148,7 +149,6 @@ void c84mega_remove_probe(void *client, const char *filename, uint64_t handle, C
     }
     api(client)->remove(node.get(), new Request(cb, ctx));
 }
-#endif
 void c84mega_cancel(void *client) {
     api(client)->cancelTransfers(MegaTransfer::TYPE_UPLOAD);
     api(client)->cancelTransfers(MegaTransfer::TYPE_DOWNLOAD);

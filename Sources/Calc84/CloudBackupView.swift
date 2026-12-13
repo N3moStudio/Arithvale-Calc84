@@ -110,6 +110,27 @@ private struct CloudCopyHelpView: View {
     }
 }
 
+private struct ConnectionTestButton: View {
+    let provider: CloudProvider
+    @EnvironmentObject private var vault: VaultModel
+    @EnvironmentObject private var cloud: CloudBackupModel
+    @State private var destination: CloudUploadDestination?
+
+    var body: some View {
+        Button("Test Connection") { destination = cloud.destinationForReview(provider) }
+            .disabled(vault.busy || !vault.unlocked)
+            .accessibilityIdentifier("cloud.test." + provider.rawValue)
+            .alert("Test \(provider.title)?",
+                   isPresented: Binding(get: { destination != nil }, set: { if !$0 { destination = nil } }),
+                   presenting: destination) { target in
+                Button("Test Connection") { cloud.testConnection(target, vault: vault) }
+                Button("Cancel", role: .cancel) {}
+            } message: { target in
+                Text("\(target.email)\n\nArithen will upload, read back and remove a small encrypted sample. No library items are included. An interruption may leave the sample in your account.")
+            }
+    }
+}
+
 struct CloudProviderView: View {
     let provider: CloudProvider
     var restoring = false
@@ -153,6 +174,7 @@ struct CloudProviderView: View {
                     if !restoring {
                         if cloud.backupConnections.contains(provider) {
                             Button("Back Up to \(provider.title)") { cloud.backup(vault: vault, only: provider) }.disabled(vault.busy)
+                            ConnectionTestButton(provider: provider)
                             Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
                         } else {
                             Text("Uploads are paused. Check your saved choices below before allowing this account to receive backups.")
@@ -162,7 +184,7 @@ struct CloudProviderView: View {
                                 .accessibilityIdentifier("cloud.review." + provider.rawValue)
                         }
                     }
-                    NavigationLink(restoring ? "Find & Restore a Backup" : "Test Cloud Recovery") {
+                    NavigationLink(restoring ? "Find & Restore a Backup" : "Restore Items or Test Recovery") {
                         CloudRestoreView(provider: provider, testOnly: !restoring, setup: setup)
                     }.disabled(vault.busy)
                     Button("Disconnect", role: .destructive) { disconnecting = true }.disabled(vault.busy)
@@ -171,7 +193,7 @@ struct CloudProviderView: View {
             if !restoring {
                 CloudPolicySection(provider: provider)
             }
-            if cloud.running || cloud.error != nil {
+            if cloud.connected.contains(provider) || cloud.running || cloud.error != nil {
                 Section {
                     Text(cloud.phase)
                     if cloud.running { ProgressView(); Button("Pause") { cloud.pause() } }
@@ -219,6 +241,8 @@ struct CloudRestoreView: View {
     @EnvironmentObject private var vault: VaultModel
     @EnvironmentObject private var cloud: CloudBackupModel
     @State private var selected: CloudSnapshotSummary?
+    @State private var review: CloudRecoveryReview?
+    @State private var visit = UUID()
     @State private var recovery = ""
     @State private var code = ""
     @State private var repeatCode = ""
@@ -227,12 +251,12 @@ struct CloudRestoreView: View {
     var body: some View {
         ThemedList {
             Section {
-                Text(testOnly ? "Download and authenticate a backup without replacing your library." : "Start a new library from a cloud backup. Your photos and dates are copied under a fresh key. The original cloud backup keeps its old key.")
+                Text(testOnly ? "Choose individual items or albums to add, or test an entire backup without changing your library." : "Start a new library from a cloud backup. Your photos and dates are copied under a fresh key. The original cloud backup keeps its old key.")
                 Button("Find Backups") { selected = nil; cloud.findBackups(provider, vault: vault) }.disabled(vault.busy)
             }
             Section("Saved backups") {
                 ForEach(cloud.snapshots, id: \.path) { record in
-                    Button { selected = record } label: {
+                    Button { if selected != record { recovery = "" }; selected = record } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(record.created, format: .dateTime.year().month().day().hour().minute())
@@ -254,6 +278,21 @@ struct CloudRestoreView: View {
                 Section {
                     SecureField("Source backup’s recovery key", text: $recovery).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .focused($focusedField, equals: .sourceRecovery)
+                    if testOnly {
+                        Button("Choose Items to Restore") {
+                            focusedField = nil
+                            let currentVisit = visit
+                            cloud.reviewItems(selected, provider: provider, recovery: recovery, vault: vault) { result in
+                                guard currentVisit == visit, selected == self.selected else { return }
+                                review = result
+                            }
+                            recovery = ""
+                        }.disabled(vault.busy || recovery.isEmpty)
+                            .accessibilityIdentifier("cloud.reviewItems")
+                        Text("Review downloads the encrypted catalog. You'll see the download size before adding anything.")
+                            .font(.footnote)
+                    }
+                    if testOnly { Text("Full recovery test").font(.headline) }
                     StorageEstimateView(bytes: selected.bytes)
                     if !testOnly {
                         SecureField("New calculator code", text: $code).keyboardType(.numberPad)
@@ -273,7 +312,7 @@ struct CloudRestoreView: View {
                         Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
                     }
                 } header: { Text("Unlock the source backup") } footer: {
-                    Text(testOnly ? "This only checks the backup with its existing key. It does not create a library or change any key. Allow up to three times the backup size in free storage."
+                    Text(testOnly ? "Test Recovery checks the entire backup with its existing key. It does not add items or change any key. Allow up to three times the backup size in free storage."
                          : "Keep both keys: the old key for the source, and the new key for future backups. Allow up to three times the backup size in free storage while it is checked and copied.")
                 }
             }
@@ -283,10 +322,18 @@ struct CloudRestoreView: View {
                 if let error = cloud.error { Text(error).foregroundStyle(ArithenPalette.color(.muted)) }
             }
         }
-        .navigationTitle(testOnly ? "Test Recovery" : "Restore Library").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(testOnly ? "Restore or Test" : "Restore Library").navigationBarTitleDisplayMode(.inline)
         .modifier(SetupKeyboard(focus: $focusedField))
         .onAppear { selected = nil; cloud.snapshots = []; cloud.nextPage = nil }
-        .onDisappear { recovery = ""; code = ""; repeatCode = "" }
+        .sheet(item: $review) { value in
+            if let selected, testOnly, vault.unlocked {
+                CloudRecoveryPicker(review: value, summary: selected, provider: provider)
+            }
+        }
+        .onChange(of: vault.unlocked) { _, unlocked in
+            if !unlocked { review = nil; recovery = ""; visit = UUID() }
+        }
+        .onDisappear { recovery = ""; code = ""; repeatCode = ""; review = nil; visit = UUID() }
     }
 }
 

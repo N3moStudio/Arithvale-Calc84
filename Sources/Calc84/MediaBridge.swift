@@ -78,7 +78,8 @@ enum MediaBridge {
                 }
                 try Task.checkCancellation()
                 let details = MediaDetails(captured: captured, duration: asset.mediaType == .video ? asset.duration : nil,
-                    latitude: asset.location?.coordinate.latitude, longitude: asset.location?.coordinate.longitude)
+                    latitude: asset.location?.coordinate.latitude, longitude: asset.location?.coordinate.longitude,
+                    isScreenshot: asset.mediaType == .image ? asset.mediaSubtypes.contains(.photoScreenshot) : nil)
                 return PreparedMedia(url: url, name: main.originalFilename, type: main.uniformTypeIdentifier,
                     details: details, companion: companion, thumbnail: await thumbnail(url, type: main.uniformTypeIdentifier),
                     original: original, retentionReason: retentionReason)

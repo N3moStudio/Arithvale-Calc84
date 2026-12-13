@@ -28,6 +28,8 @@ public struct VaultItem: Codable, Identifiable, Equatable, Sendable {
     public var duration: Double? = nil
     public var latitude: Double? = nil
     public var longitude: Double? = nil
+    /// Older imports without PhotoKit classification can use filename hints.
+    public var isScreenshot: Bool? = nil
     public var favorite: Bool? = nil
     public var album: String? = nil
     // Optional additions keep pre-0.10 archives readable. `album` mirrors the first membership.
@@ -51,8 +53,11 @@ public struct MediaDetails: Sendable {
     public var duration: Double?
     public var latitude: Double?
     public var longitude: Double?
-    public init(captured: Date? = nil, duration: Double? = nil, latitude: Double? = nil, longitude: Double? = nil) {
+    public var isScreenshot: Bool?
+    public init(captured: Date? = nil, duration: Double? = nil, latitude: Double? = nil, longitude: Double? = nil,
+                isScreenshot: Bool? = nil) {
         self.captured = captured; self.duration = duration; self.latitude = latitude; self.longitude = longitude
+        self.isScreenshot = isScreenshot
     }
 }
 

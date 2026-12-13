@@ -452,6 +452,25 @@ class RedundantRecoveryTests(unittest.TestCase):
         self.assertEqual(photo["captureDateUnixMs"], 1680000000125)
         self.assertEqual((photo["latitude"], photo["longitude"]), (-33.75, -118.25))
 
+    def test_segmented_cloud_recovers_and_rejects_changed_parts(self):
+        catalog = self.cloud_fixture()
+        snapshot = json.loads(catalog.read_text())
+        record = snapshot["records"][0]
+        snapshot.update(version=3, segmentedIDs=[record["id"]])
+        catalog.write_text(json.dumps(snapshot))
+        obj = catalog.parent.parent / "objects" / f'{record["id"]}-{record["sha256"]}.enc'
+        data = obj.read_bytes()
+        obj.unlink()
+        with mock.patch("recover.CLOUD_PART_BYTES", 16):
+            for i in range(0, len(data), 16):
+                obj.with_name(f"{obj.name}.part-{i // 16}").write_bytes(data[i:i+16])
+            result = recover(catalog, SECRET, self.base / "recovered")
+            self.assertTrue(result["complete"])
+            obj.with_name(f"{obj.name}.part-0").write_bytes(bytes(16))
+            with self.assertRaises(ValueError):
+                recover(catalog, SECRET, self.base / "corrupt")
+            self.assertFalse((self.base / "corrupt").exists())
+
     def test_v2_cloud_outer_inventory_tampering_and_missing_objects_leave_no_output(self):
         catalog = self.cloud_fixture()
         snapshot = json.loads(catalog.read_text())

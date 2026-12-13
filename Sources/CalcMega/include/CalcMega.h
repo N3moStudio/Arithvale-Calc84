@@ -17,9 +17,8 @@ int64_t c84mega_size(void *client, const char *path);
 void c84mega_list(void *client, const char *after, int32_t limit, C84MegaCallback callback, void *context);
 void c84mega_upload(void *client, const char *local, const char *parent, const char *name, C84MegaCallback callback, void *context);
 void c84mega_download(void *client, const char *path, const char *local, int64_t expectedSize, C84MegaCallback callback, void *context);
-#if TARGET_OS_SIMULATOR
+// Only an exact, unversioned file in the connection-test namespace, by upload handle.
 void c84mega_remove_probe(void *client, const char *filename, uint64_t handle, C84MegaCallback callback, void *context);
-#endif
 void c84mega_cancel(void *client);
 #ifdef __cplusplus
 }

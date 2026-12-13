@@ -36,8 +36,9 @@ case "${1:-}" in
         run_step providers test-without-building -only-testing:ArithenAppTests/CloudHTTPTests \
             -only-testing:ArithenAppTests/MegaStoreTests -only-testing:ArithenAppTests/KoofrStoreTests \
             -only-testing:ArithenAppTests/CloudConsentTests \
+            -only-testing:ArithenAppTests/CloudConnectionTests \
             -only-testing:ArithenAppTests/CloudProbeTests/testOnlyExactProbePathsCanBeRemoved
-        for suite in CloudHTTPTests MegaStoreTests KoofrStoreTests CloudConsentTests CloudProbeTests; do
+        for suite in CloudHTTPTests MegaStoreTests KoofrStoreTests CloudConsentTests CloudConnectionTests CloudProbeTests; do
             grep -Fq "Test Suite '$suite' passed" "$sim/providers.log" || {
                 echo "Missing or failed provider suite: $suite" >&2
                 exit 1
@@ -48,7 +49,12 @@ case "${1:-}" in
     regressions)
         run_step regressions test-without-building -only-testing:ArithenAppTests/DeviceAccessTests \
             -only-testing:ArithenAppTests/BackupPresentationTests -only-testing:ArithenAppTests/FilesImportModelTests \
+            -only-testing:ArithenAppTests/PhotoBackupGuardTests -only-testing:ArithenAppTests/OfflineTransferTests \
+            -only-testing:ArithenAppTests/LibraryContentStoreTests \
             -only-testing:ArithenAppTests/MemoryGridTests
+        for suite in PhotoBackupGuardTests OfflineTransferTests LibraryContentStoreTests; do
+            grep -Fq "Test Suite '$suite' passed" "$sim/regressions.log"
+        done
         ;;
     dates)
         run_step dates test-without-building -only-testing:ArithenAppTests/MediaMetadataTests \

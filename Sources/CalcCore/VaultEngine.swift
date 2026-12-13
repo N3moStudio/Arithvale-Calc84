@@ -47,6 +47,10 @@ public actor VaultEngine {
     public func duplicates() throws -> [DuplicateGroup] { try repository.duplicates() }
     public func materialize(id: UUID, to: URL) throws { try repository.materialize(id: id, to: to) }
     public func verifyImportedCopies(_ ids: [UUID]) throws { try repository.verifyImportedCopies(ids) }
+    public func updateCaptureMetadata(id: UUID, captured: Date?, latitude: Double?, longitude: Double?) throws -> [VaultItem] {
+        try repository.updateCaptureMetadata(id: id, captured: captured, latitude: latitude, longitude: longitude)
+        return repository.items
+    }
     public func update(id: UUID, favorite: Bool? = nil, album: String? = nil, deleted: Bool? = nil) throws -> [VaultItem] {
         try repository.update(id: id, favorite: favorite, album: album, deleted: deleted)
         return repository.items

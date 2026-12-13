@@ -57,20 +57,18 @@ final class MegaSessionCache {
 
 /// Official MEGA SDK handles its account encryption and protocol. Arithen sends
 /// only its own ciphertext through it; it never implements MEGA cryptography.
-final class MegaStore: CloudStore, @unchecked Sendable {
+final class MegaStore: CloudProbeTransport, @unchecked Sendable {
     private let client: UnsafeMutableRawPointer
     private let cache: MegaSessionCache
     private let cellular: Bool
     private let monitor = NWPathMonitor()
     private let networkLock = NSLock()
-#if DEBUG && targetEnvironment(simulator)
     private actor ProbeHandles {
         private var handles: [String: UInt64] = [:]
-        func set(_ handle: UInt64?, for path: String) { handles[path] = handle }
-        func get(_ path: String) -> UInt64? { handles[path] }
+        func set(_ handle: UInt64, for path: String) { handles[path] = handle }
+        func take(_ path: String) -> UInt64? { handles.removeValue(forKey: path) }
     }
     private let probeHandles = ProbeHandles()
-#endif
     private var permitted = false
     private var networkKnown = false
     init(appKey: String, cellular: Bool) throws {
@@ -162,14 +160,10 @@ final class MegaStore: CloudStore, @unchecked Sendable {
             parent += part + "/"
         }
         let result = try await request { c84mega_upload(client, file.path, parent, parts.last!, $0, $1) }
-#if DEBUG && targetEnvironment(simulator)
         if CloudObjectPath.isTransferProbe(path) {
             guard let handle = UInt64(result), handle != UInt64.max else { throw CloudError.service }
             await probeHandles.set(handle, for: path)
         }
-#else
-        _ = result
-#endif
     }
     static func validateUploadSource(_ file: URL) throws {
         // The SDK also accepts directories and uploads them recursively.
@@ -177,12 +171,11 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else { throw VaultError.invalidBackup }
     }
-#if DEBUG && targetEnvironment(simulator)
     func removeProbe(path: String) async throws {
         guard CloudObjectPath.isTransferProbe(path), let filename = path.split(separator: "/").last else {
             throw CloudError.unsafeEndpoint
         }
-        guard let handle = await probeHandles.get(path) else {
+        guard let handle = await probeHandles.take(path) else {
             // A failed upload may have no handle. Never delete an unowned node.
             guard try await size(path: path) == nil else { throw CloudError.permission }
             return
@@ -190,9 +183,7 @@ final class MegaStore: CloudStore, @unchecked Sendable {
         _ = try await request { c84mega_remove_probe(client, String(filename), handle, $0, $1) }
         try await refresh()
         guard try await size(path: path) == nil else { throw CloudError.service }
-        await probeHandles.set(nil, for: path)
     }
-#endif
     func download(path: String, to: URL, maximum: Int) async throws {
         guard let size = try await size(path: path) else { throw CloudError.missing }
         try await Self.receiveFile(size: size, maximum: maximum, to: to) { staged in

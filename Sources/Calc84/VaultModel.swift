@@ -517,14 +517,22 @@ final class VaultModel: ObservableObject {
     /// Recheck the committed vault copies and exact source assets only after the
     /// user's explicit choice. PhotoKit supplies the final system confirmation.
     func deleteImportedOriginals(_ review: PhotoImportReview) async -> String? {
-        guard unlocked, !busy, photoImportReview?.id == review.id, !review.originals.isEmpty else { return "Unlock the library and try again." }
+        guard unlocked, !busy, let current = photoImportReview, current.id == review.id, !current.originals.isEmpty else { return "Unlock the library and try again." }
+        let requireBackup = UserDefaults.standard.bool(forKey: PhotoBackupProof.preference)
         let operationToken = beginOperation(); let ticket = generation
         defer { endOperation(operationToken) }
         do {
             status = "Checking imported copies…"
-            try await engine.verifyImportedCopies(review.originals.map(\.vaultID))
+            try await engine.verifyImportedCopies(current.originals.map(\.vaultID))
             guard ticket == generation, unlocked else { return nil }
-            let assets = try MediaBridge.originalsForDeletion(review.originals.map(\.source))
+            guard photoImportReview?.id == current.id else { return "Review the imported items again." }
+            if requireBackup || UserDefaults.standard.bool(forKey: PhotoBackupProof.preference) {
+                cloud.refresh()
+                guard checkedDestination(for: current) != nil else {
+                    return "Back up and check these items in a connected cloud account first. Originals remain in Photos."
+                }
+            }
+            let assets = try MediaBridge.originalsForDeletion(current.originals.map(\.source))
             guard ticket == generation, unlocked else { return nil }
             status = "Confirm deletion in Photos."
             try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetChangeRequest.deleteAssets(assets as NSArray) }

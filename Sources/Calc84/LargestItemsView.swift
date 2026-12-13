@@ -152,7 +152,7 @@ private struct LargestItemRow: View {
     }
 }
 
-private struct LargestItemPreview: View {
+struct LargestItemPreview: View {
     let items: [VaultItem]
     let initial: UUID
     @Environment(\.dismiss) private var dismiss

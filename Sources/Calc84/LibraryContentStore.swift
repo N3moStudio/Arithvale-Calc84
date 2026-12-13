@@ -10,6 +10,9 @@ struct LibraryQuery: Equatable {
     var search: String
     var dateSource: LibraryDateSource
     var newestFirst: Bool
+    var albumDay: Date = .distantPast
+    var unprotected: Set<UUID> = []
+    var includeSmartCounts = false
 }
 
 /// Only item/query changes rebuild the index. A selection sweep never sorts it.
@@ -19,6 +22,7 @@ final class LibraryContentStore: ObservableObject {
     private(set) var visible: [VaultItem] = []
     private(set) var albumItems: [VaultItem] = []
     private(set) var albums: [String] = []
+    private(set) var smartCounts: [LibrarySmartAlbum: Int] = [:]
     private(set) var revision = UUID()
     private var items: [VaultItem] = []
     private var query: LibraryQuery?
@@ -48,10 +52,18 @@ final class LibraryContentStore: ObservableObject {
             albums = Array(Set(albumItems.flatMap(\.albumNames))).sorted()
         }
         self.query = query
+        let smart = LibrarySmartAlbum(route: query.filter)
+        let index = SmartAlbumIndex(today: query.albumDay, unprotected: query.unprotected)
+        if query.includeSmartCounts {
+            smartCounts = albumItems.reduce(into: [:]) { counts, item in
+                for group in index.memberships(of: item) { counts[group, default: 0] += 1 }
+            }
+        }
         let terms = LibraryOrganization.searchTerms(query.search)
         visible = items.filter { item in
             guard item.visible, (query.filter == "Recently Deleted" ? item.deletedAt != nil : item.deletedAt == nil) else { return false }
             if !LibraryOrganization.matches(document: documents[item.id] ?? "", terms: terms) { return false }
+            if let smart { return index.memberships(of: item).contains(smart) }
             switch query.filter {
             case "Photos": return UTType(item.contentType)?.conforms(to: .image) == true
             case "Videos": return UTType(item.contentType)?.conforms(to: .movie) == true

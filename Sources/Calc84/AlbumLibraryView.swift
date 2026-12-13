@@ -10,6 +10,7 @@ struct AlbumLibraryView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     let items: [VaultItem]
     let engine: VaultEngine
+    let smartCounts: [LibrarySmartAlbum: Int]
     let open: (String) -> Void
     private struct EditingAlbum: Identifiable { let name: String; var id: String { name } }
     @State private var editing: EditingAlbum?
@@ -43,6 +44,7 @@ struct AlbumLibraryView: View {
                     }
                 }
             }.padding(.horizontal, 15)
+            smartAlbums
             Button { open("Recently Deleted") } label: {
                 HStack(spacing: 13) {
                     Image(systemName: "trash").font(.title3).frame(width: 38, height: 38)
@@ -58,6 +60,30 @@ struct AlbumLibraryView: View {
         .sheet(item: $editing) { album in NavigationStack {
             AlbumCustomizationView(name: album.name, preference: vault.albumPreferences[album.name] ?? .init())
         } }
+    }
+    private var smartAlbums: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Smart Albums").font(.headline).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(LibrarySmartAlbum.allCases) { group in
+                    if group != .anniversary { Divider() }
+                    Button { open(group.route) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: group.symbol)
+                                .frame(width: 25).foregroundStyle(ArithenPalette.color(.accent, theme: theme))
+                            Text(group.title).multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Text((smartCounts[group] ?? 0).formatted())
+                                .monospacedDigit().foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                .foregroundStyle(ArithenPalette.color(.muted, theme: theme)).accessibilityHidden(true)
+                        }.padding(.vertical, 5).frame(minHeight: 52).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint(group.detail)
+                        .accessibilityIdentifier("album.smart." + group.rawValue)
+                }
+            }.padding(.horizontal, 14)
+                .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
+        }.padding(.horizontal, 15).padding(.top, 18)
     }
     private func album(_ name: String, values: [VaultItem], filter: String) -> some View {
         Button { open(filter) } label: {

@@ -1,5 +1,18 @@
 # Native Settings Kit adoption - Arithen
 
+## Library and recovery tools
+
+| Location | Added control | Behavior |
+| --- | --- | --- |
+| Settings | Storage Optimizer | Review exact duplicates, potential savings and provider storage forecasts. No automatic removal. |
+| Backups | Transfer to iPhone | Send an encrypted portable archive with AirDrop. The recovery key travels separately. |
+| Backups → Backup Status | Backup health and Require Cloud Backup Before Deletion | Per-item coverage. The optional deletion check uses the local preference requireCloudCopyBeforePhotoDeletion and starts off. |
+| Cloud Copies → Approved account | Test Connection | Confirm the account before testing an isolated encrypted sample. |
+| Cloud Copies → Restore Items or Test Recovery | Choose Items to Restore | Authenticate a snapshot, then choose items or albums to import into the open library. |
+
+Existing backup and recovery controls remain available. Gallery additions
+include date navigation, smart albums and capture metadata editing.
+
 ## Cloud upload confirmation
 
 The MEGA and Koofr detail pages add **Allow Backups**. Each approval belongs

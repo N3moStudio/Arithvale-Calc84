@@ -24,12 +24,21 @@ public struct CloudSnapshot: Codable, Sendable {
     public let index: Data
     public let records: [CloudRecord]
     public var archiveEnvelope: Data? = nil
+    // Version 3 adds only transport layout. Original lengths and digests
+    // still have to match the authenticated portable recovery envelope.
+    public var segmentedIDs: [UUID]? = nil
     public var prefix: String { "c84/v1/" + vaultID.uuidString + "/" }
     public var path: String { self.prefix + "snapshots/" + id.uuidString + ".c84cloud" }
     public func objectPath(_ record: CloudRecord) -> String { self.prefix + "objects/" + record.filename }
     public func validate() throws {
-        guard [1, 2].contains(version), created.timeIntervalSince1970.isFinite,
-              (version == 1 && archiveEnvelope == nil) || (version == 2 && archiveEnvelope != nil),
+        if version == 3 {
+            guard let ids = segmentedIDs, !ids.isEmpty, ids.count <= records.count,
+                  Set(ids).count == ids.count,
+                  Set(ids).isSubset(of: Set(records.filter { $0.bytes > CloudTransfer.partBytes }.map(\.id)))
+            else { throw VaultError.invalidBackup }
+        } else if segmentedIDs != nil { throw VaultError.invalidBackup }
+        guard [1, 2, 3].contains(version), created.timeIntervalSince1970.isFinite,
+              (version == 1 && archiveEnvelope == nil) || (version >= 2 && archiveEnvelope != nil),
               (archiveEnvelope?.count ?? 0) <= ArithenBackupArchive.envelopeLimit,
               header.count <= 4096, index.count <= VaultLimits.manifestBytes,
               records.count <= VaultLimits.itemCount,
@@ -127,7 +136,7 @@ public struct CloudTransferProgress: Sendable {
 public enum CloudTransfer {
     /// A successful write can briefly precede visibility in a provider's read path.
     /// Retry only the read, never the upload. Both callers own a fresh scratch URL.
-    private static func readPublished(_ path: String, store: any CloudStore, to file: URL, maximum: Int) async throws {
+    static func readPublished(_ path: String, store: any CloudStore, to file: URL, maximum: Int) async throws {
         try Task.checkCancellation()
         do {
             try await store.download(path: path, to: file, maximum: maximum)
@@ -159,6 +168,7 @@ public enum CloudTransfer {
         let total = plan.snapshot.records.count + 1
         let totalBytes = plan.snapshot.records.reduce(Int64(0)) { $0 + Int64($1.bytes) }
         var completedBytes: Int64 = 0
+        var segmented: [UUID] = []
         for (position, record) in plan.snapshot.records.enumerated() {
             try Task.checkCancellation()
             defer { completedBytes += Int64(record.bytes) }
@@ -168,6 +178,19 @@ public enum CloudTransfer {
             var matches = false
             let remoteSize = try await store.size(path: path)
             try Task.checkCancellation()
+            // Do not duplicate an already uploaded full-size legacy object.
+            if record.bytes > partBytes, plan.snapshot.version == 2, remoteSize != record.bytes {
+                guard let source = plan.sources[record.id] else { throw VaultError.missing }
+                let base = completedBytes
+                try await uploadParts(record, source: source, path: path, store: store, scratch: scratch,
+                                      trusted: previouslyVerified.contains(record.filename)) { count in
+                    await progress(.init(completed: position, total: total, phase: "Checking video and file parts",
+                                         completedBytes: base + Int64(count), totalBytes: totalBytes))
+                }
+                segmented.append(record.id)
+                await verified(record.filename)
+                continue
+            }
             if remoteSize == record.bytes {
                 if previouslyVerified.contains(record.filename) { continue }
                 let check = scratch.appendingPathComponent(UUID().uuidString)
@@ -200,7 +223,13 @@ public enum CloudTransfer {
         // same catalog bytes and receipt, even if the first write actually landed.
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(plan.snapshot)
+        var published = plan.snapshot
+        if !segmented.isEmpty {
+            published.version = 3
+            published.segmentedIDs = segmented
+        }
+        try published.validate()
+        let data = try encoder.encode(published)
         guard data.count <= CloudSnapshot.maximumBytes else { throw VaultError.limit }
         await progress(.init(completed: total - 1, total: total, phase: "Saving recovery catalog", completedBytes: totalBytes, totalBytes: totalBytes))
         try Task.checkCancellation()
@@ -229,7 +258,7 @@ public enum CloudTransfer {
             try Task.checkCancellation()
             let url = scratch.appendingPathComponent(UUID().uuidString)
             objects[record.id] = url
-            try await store.download(path: snapshot.objectPath(record), to: url, maximum: record.bytes)
+            try await downloadObject(record, snapshot: snapshot, store: store, to: url)
         }
         try Task.checkCancellation()
         await progress(.init(completed: snapshot.records.count, total: snapshot.records.count + 1, phase: "Checking recovery files"))

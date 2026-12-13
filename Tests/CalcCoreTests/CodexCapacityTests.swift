@@ -4,7 +4,8 @@ import XCTest
 
 final class CodexCapacityTests: XCTestCase {
     func testStreamedVaultCapacity() throws {
-        guard ProcessInfo.processInfo.environment["ARITHEN_CAPACITY_QA"] == "1" else { throw XCTSkip("Opt-in disk benchmark") }
+        let mode = ProcessInfo.processInfo.environment["ARITHEN_CAPACITY_QA"]
+        guard mode == "1" || mode == "bounded" else { throw XCTSkip("Opt-in disk benchmark") }
         func report(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -33,7 +34,8 @@ final class CodexCapacityTests: XCTestCase {
         XCTAssertTrue(repo.items.isEmpty)
         try fm.removeItem(at: oversized)
         var stored = 0
-        for size in [gib / 2, gib, 5 * gib, 16 * gib, 24 * gib, 20 * gib] {
+        let sizes = mode == "bounded" ? [gib / 2, gib] : [gib / 2, gib, 5 * gib, 16 * gib, 24 * gib, 20 * gib]
+        for size in sizes {
             // Allow room for output/materialization plus six GiB for the runner.
             let available = try XCTUnwrap((fm.attributesOfFileSystem(forPath: root.path)[.systemFreeSize] as? NSNumber)?.int64Value)
             guard available >= Int64(2 * size + 6 * gib) else {

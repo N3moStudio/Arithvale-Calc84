@@ -317,6 +317,7 @@ private struct MediaDetailsView: View {
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.dismiss) private var dismiss
     var body: some View {
+        let item = vault.items.first(where: { $0.id == self.item.id }) ?? self.item
         NavigationStack {
             ThemedForm {
                 Section("File") {
@@ -330,6 +331,12 @@ private struct MediaDetailsView: View {
                     if let date = item.captured { LabeledContent("Captured") { Text(date, format: .dateTime) } }
                     else { Text("Original capture date unavailable.") }
                     LabeledContent("Imported") { Text(item.added, format: .dateTime) }
+                    if item.deletedAt == nil,
+                       let type = UTType(item.contentType), type.conforms(to: .image) || type.conforms(to: .movie) {
+                        NavigationLink("Edit Date & Location") { CaptureMetadataEditor(item: item) }
+                            .disabled(vault.busy)
+                            .accessibilityIdentifier("media.editMetadata")
+                    }
                 }
                 if let duration = item.duration { Section { LabeledContent("Duration", value: Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond))) } }
                 if item.companionID != nil { Section { Text("Live Photo · hold the image to play. Both original resources are retained for export.") } }

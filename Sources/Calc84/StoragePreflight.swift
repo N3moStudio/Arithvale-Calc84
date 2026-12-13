@@ -11,7 +11,10 @@ enum StoragePreflight {
     static func require(bytes: Int64) throws {
         // Application Support may not exist on an empty installation. The app's
         // home already exists on the same volume, including in LiveContainer.
-        guard let available = try available() else { return }
+        try require(bytes: bytes, available: available())
+    }
+    static func require(bytes: Int64, available: Int64?) throws {
+        guard let available else { return }
         let needed = StorageBudget.required(sourceBytes: bytes, copies: 1)
         guard available >= needed else {
             throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError,

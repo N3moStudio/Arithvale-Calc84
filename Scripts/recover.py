@@ -504,11 +504,22 @@ def recover_v3(backup, secret, output=None, include_deleted=False, salvage=False
             shutil.rmtree(stage)
 
 
+CLOUD_PART_BYTES = 16 * 1024**2
+
+
+def _cloud_sources(source, length, segmented):
+    if not segmented:
+        yield source, length
+        return
+    for offset in range(0, length, CLOUD_PART_BYTES):
+        yield source.with_name(f"{source.name}.part-{offset // CLOUD_PART_BYTES}"), min(CLOUD_PART_BYTES, length - offset)
+
+
 def assemble_cloud(catalog: Path, secret: str, destination: Path):
     if catalog.stat().st_size > 32 * 1024**2:
         raise ValueError("Oversized recovery catalog.")
     snapshot = decode(catalog.read_bytes())
-    if snapshot.get("version") not in (1, 2):
+    if snapshot.get("version") not in (1, 2, 3):
         raise ValueError("Unsupported cloud backup version.")
     header_data = base64.b64decode(snapshot["header"], validate=True)
     index_data = base64.b64decode(snapshot["index"], validate=True)
@@ -522,7 +533,7 @@ def assemble_cloud(catalog: Path, secret: str, destination: Path):
     records = snapshot["records"]
     items = manifest["items"]
     envelope = None
-    if snapshot["version"] == 2:
+    if snapshot["version"] in (2, 3):
         envelope = base64.b64decode(snapshot["archiveEnvelope"], validate=True)
         if not 0 < len(envelope) <= MAX_ENVELOPE:
             raise ValueError("Oversized portable recovery envelope.")
@@ -534,6 +545,17 @@ def assemble_cloud(catalog: Path, secret: str, destination: Path):
             raise ValueError("Cloud backup exceeds the supported limit.")
     if not isinstance(records, list) or len(records) > 5000 or len(records) != len(items):
         raise ValueError("Invalid recovery inventory.")
+    segmented = set()
+    if snapshot["version"] == 3:
+        ids = snapshot.get("segmentedIDs")
+        if not isinstance(ids, list) or not 0 < len(ids) <= len(records):
+            raise ValueError("Invalid segmented inventory.")
+        segmented = {str(uuid.UUID(ident)).upper() for ident in ids}
+        eligible = {str(uuid.UUID(r["id"])).upper() for r in records if r["bytes"] > CLOUD_PART_BYTES}
+        if len(segmented) != len(ids) or not segmented.issubset(eligible):
+            raise ValueError("Unexpected segmented resource.")
+    elif "segmentedIDs" in snapshot:
+        raise ValueError("Unexpected segmented inventory.")
     lookup = {str(uuid.UUID(item["id"])).upper(): item for item in items}
     if len(lookup) != len(items):
         raise ValueError("Duplicate library records.")
@@ -568,18 +590,18 @@ def assemble_cloud(catalog: Path, secret: str, destination: Path):
             if total > MAX_BACKUP:
                 raise ValueError("Cloud backup exceeds the supported limit.")
             source = objects / f"{ident}-{digest}.enc"
-            if source.is_symlink() or source.stat().st_size != length:
-                raise ValueError("Missing or damaged cloud object.")
             if envelope is None:
                 stream.write(ident.encode()); stream.write(struct.pack(">Q", length))
             check = hashlib.sha256()
-            with source.open("rb") as encrypted:
-                remaining = length
-                while remaining:
-                    data = exact(encrypted, min(CHUNK, remaining)); remaining -= len(data)
-                    check.update(data); stream.write(data)
-                if encrypted.read(1):
-                    raise ValueError("Cloud object changed while being read.")
+            for part, remaining in _cloud_sources(source, length, ident in segmented):
+                if part.is_symlink() or not part.is_file() or part.stat().st_size != remaining:
+                    raise ValueError("Missing or damaged cloud object.")
+                with part.open("rb") as encrypted:
+                    while remaining:
+                        data = exact(encrypted, min(CHUNK, remaining)); remaining -= len(data)
+                        check.update(data); stream.write(data)
+                    if encrypted.read(1):
+                        raise ValueError("Cloud object changed while being read.")
             if check.hexdigest() != digest:
                 raise ValueError("Damaged cloud object.")
         if envelope is not None:

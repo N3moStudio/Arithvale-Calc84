@@ -95,6 +95,7 @@ jobs:
       - name: Run the production core and generate recovery fixtures
         env:
           CALC84_CORE_ONLY: '1'
+          ARITHEN_CAPACITY_QA: bounded
           C84_FIXTURE_DIR: ${{ runner.temp }}/arithen-fixtures
         run: |
           set -eo pipefail

@@ -86,6 +86,11 @@ private struct LibraryPane: View {
     @Environment(\.arithenTheme) private var theme
     @AppStorage("libraryDateSource") private var dateSource = LibraryDateSource.captured.rawValue
     @AppStorage("libraryNewestFirst") private var newestFirst = true
+    @AppStorage("lastEncryptedExport") private var lastExport = 0.0
+    @AppStorage("libraryNeedsBackup") private var needsBackup = true
+    @State private var today = Calendar.current.startOfDay(for: Date())
+    @State private var choosingMonth = false
+    @State private var monthJump: LibraryMonthJump?
     let close: () -> Void
     @State private var photos: [PhotosPickerItem] = []
     @State private var files = false
@@ -125,7 +130,17 @@ private struct LibraryPane: View {
     private var visible: [VaultItem] { content.visible }
     private var sections: [LibrarySection] { content.sections }
     private var query: LibraryQuery {
-        LibraryQuery(filter: filter, search: search, dateSource: LibraryDateSource(rawValue: dateSource) ?? .captured, newestFirst: newestFirst)
+        var query = LibraryQuery(filter: filter, search: search, dateSource: LibraryDateSource(rawValue: dateSource) ?? .captured, newestFirst: newestFirst)
+        if showingAlbums && isActive {
+            query.albumDay = today
+            query.includeSmartCounts = navigation.albumPath.isEmpty
+            if query.includeSmartCounts || filter == LibrarySmartAlbum.unprotected.route {
+                // Refresh after Files changes too, even when no cloud receipt changes.
+                _ = (lastExport, needsBackup)
+                query.unprotected = cloud.backupHealth(for: vault).unprotectedIDs
+            }
+        }
+        return query
     }
     private var selectedItems: [VaultItem] { visible.filter { selection.contains($0.id) } }
     var body: some View {
@@ -156,6 +171,11 @@ private struct LibraryPane: View {
         }
         .background(ArithenPalette.color(.canvas, theme: theme).ignoresSafeArea())
         .sheet(isPresented: $settings) { NavigationStack { VaultSettingsView().environmentObject(vault) } }
+        .sheet(isPresented: $choosingMonth) {
+            LibraryMonthPicker(sections: sections, source: LibraryDateSource(rawValue: dateSource) ?? .captured) {
+                monthJump = $0
+            }
+        }
         .sheet(isPresented: $showingPhotoIndexing) {
             NavigationStack {
                 PrivateSearchSettings(search: vault.textSearch)
@@ -181,6 +201,9 @@ private struct LibraryPane: View {
         .onChange(of: selection) { _, value in if value.isEmpty { selecting = false } }
         .onChange(of: search) { _, _ in selection = [] }
         .onChange(of: isActive) { _, active in if !active { searchFocused = false } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            today = Calendar.current.startOfDay(for: Date())
+        }
         .onChange(of: navigation.albumPath) { _, _ in if showingAlbums { selection = []; selecting = false } }
         .onReceive(vault.$items) { items in
             guard isActive else { return }
@@ -202,6 +225,7 @@ private struct LibraryPane: View {
         }
         .task(id: isActive) {
             guard isActive else { return }
+            today = Calendar.current.startOfDay(for: Date())
             let index = vault.textSearch.index
             content.update(items: vault.items, query: query, recognizedText: index.enabled ? index.entries : [:])
             selection.formIntersection(Set(content.visible.map(\.id)))
@@ -223,7 +247,8 @@ private struct LibraryPane: View {
         } message: { Text(vault.message ?? "") }
     }
     private func albumTitle(_ route: String) -> String {
-        route.hasPrefix("album:") ? String(route.dropFirst(6)) : route == "All" ? "All Items" : route
+        if let smart = LibrarySmartAlbum(route: route) { return smart.title }
+        return route.hasPrefix("album:") ? String(route.dropFirst(6)) : route == "All" ? "All Items" : route
     }
     private func screen(albumDetail: Bool) -> some View {
         VStack(spacing: 0) {
@@ -233,6 +258,10 @@ private struct LibraryPane: View {
             if sharedFiles.hasPending { receivedFiles }
             if searching { searchField }
             if !showingAlbums || albumDetail { filters }
+            if albumDetail, let smart = LibrarySmartAlbum(route: filter), !visible.isEmpty {
+                Text(smart.detail).font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 15).padding(.vertical, 6)
+            }
             if vault.busy {
                 let progressLayout = textSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -250,7 +279,7 @@ private struct LibraryPane: View {
                 Button("Retry \(vault.failedImportCount) Unimported Items") { vault.retryImports() }.frame(minHeight: 44)
             }
             if showingAlbums && !albumDetail {
-                AlbumLibraryView(items: content.albumItems, engine: vault.engine) { value in
+                AlbumLibraryView(items: content.albumItems, engine: vault.engine, smartCounts: content.smartCounts) { value in
                     navigation.openAlbum(value); selection = []
                 }
             } else {
@@ -258,7 +287,7 @@ private struct LibraryPane: View {
                     style: style == .albumsFirst ? .photoLibrary : style, grouping: "Snaps", selection: selection, selecting: selecting,
                     busy: vault.busy, setSelection: { selection = $0; selecting = !$0.isEmpty },
                     identity: filter + "|" + search + "|" + dateSource + "|" + String(newestFirst), open: open, action: itemAction,
-                    viewerVault: vault, contentRevision: content.revision, beginSelection: { item in selection = [item.id]; selecting = true }, theme: theme)
+                    viewerVault: vault, contentRevision: content.revision, beginSelection: { item in selection = [item.id]; selecting = true }, theme: theme, jump: monthJump)
                     .opacity(visible.isEmpty ? 0 : 1)
                     .overlay {
                         // Keep the presentation owner alive if unfavoriting the
@@ -322,7 +351,7 @@ private struct LibraryPane: View {
                 : filter == "Favorites" ? "Open a snap and use its options menu to add it to Favs."
                 : filteringUnfiledSnaps ? "Snaps appear here until you add them to an album."
                 : filter.hasPrefix("album:") ? "Select snaps in Library and choose Add to Album."
-                : "Tap + to add photos, videos, files or a backup.")
+                : LibrarySmartAlbum(route: filter)?.detail ?? "Tap + to add photos, videos, files or a backup.")
         } actions: {
             if !search.isEmpty {
                 if !photoIndexingEnabled { Button("Photo Indexing") { showingPhotoIndexing = true } }
@@ -333,6 +362,9 @@ private struct LibraryPane: View {
     }
     private var emptyTitle: String {
         if !search.isEmpty { return filteringUnfiledSnaps ? "No Unfiled Matches" : "No Matches" }
+        if let smart = LibrarySmartAlbum(route: filter) {
+            return smart == .anniversary ? "No Memories Today" : smart == .unprotected ? "No Unprotected Items" : "No \(smart.title)"
+        }
         switch filter {
         case "Recently Deleted": return "Nothing Deleted"
         case "Photos": return "No Photos"
@@ -447,13 +479,16 @@ private struct LibraryPane: View {
         }
         .accessibilityLabel("Sort Snaps")
         .accessibilityValue("\((LibraryDateSource(rawValue: dateSource) ?? .captured).title), \(order)\(albumScope)")
-        .accessibilityHint(showingAlbums ? Text("") : Text("Also filters snaps by album membership."))
+        .accessibilityHint(showingAlbums ? Text("Jump to a month.") : Text("Jump to a month or filter by album membership."))
     }
     @ViewBuilder private var sortAndFilterOptions: some View {
         Picker("Sort by", selection: $dateSource) {
             ForEach(LibraryDateSource.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
         }
         Toggle("Newest First", isOn: $newestFirst)
+        if !sections.isEmpty {
+            Button("Jump to Month", systemImage: "calendar") { choosingMonth = true }
+        }
         if !showingAlbums {
             Section("Filter") {
                 Toggle(LibraryQuery.notInAnAlbum, isOn: Binding(

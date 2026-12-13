@@ -39,6 +39,28 @@ final class PhotosRestoreTests: XCTestCase {
         try await roundTrip(file, type: UTType.quickTimeMovie.identifier, details: details, importIntoNewVault: true)
     }
 
+    func test4KMovieSurvivesEncryptedRecoveryAndPhotoKitImport() async throws {
+        let file = try await video(width: 3840, height: 2160)
+        let tracks = try await AVURLAsset(url: file).loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let size = try await track.load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 3840, height: 2160))
+        let details = await MediaBridge.metadata(file, type: UTType.quickTimeMovie.identifier)
+        try assertDetails(details)
+        try await roundTrip(file, type: UTType.quickTimeMovie.identifier, details: details, importIntoNewVault: true)
+    }
+
+    func testNearFullStorageRejectsStagingBeforeWriting() throws {
+        let size: Int64 = 5 * 1024 * 1024 * 1024
+        let required = StorageBudget.required(sourceBytes: size, copies: 1)
+        for free in [0, size, required - 1] {
+            XCTAssertThrowsError(try StoragePreflight.require(bytes: size, available: free)) { error in
+                XCTAssertEqual((error as NSError).code, NSFileWriteOutOfSpaceError)
+            }
+        }
+        XCTAssertNoThrow(try StoragePreflight.require(bytes: size, available: required))
+    }
+
     func testLegacyPhotoUsesEmbeddedCaptureDateAfterRestoreAndSaveToPhotos() async throws {
         // Older archives may retain original EXIF bytes without manifest fields.
         try await roundTrip(photo(), type: UTType.jpeg.identifier, details: .init(), importIntoNewVault: false)
@@ -197,7 +219,7 @@ final class PhotosRestoreTests: XCTestCase {
         return url
     }
 
-    private func video() async throws -> URL {
+    private func video(width: Int = 64, height: Int = 64) async throws -> URL {
         let url = root.appendingPathComponent(UUID().uuidString + ".mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let date = AVMutableMetadataItem()
@@ -210,18 +232,18 @@ final class PhotosRestoreTests: XCTestCase {
         location.dataType = "com.apple.metadata.datatype.UTF-8"
         writer.metadata = [date, location]
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height
         ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64
+            kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height
         ])
         guard writer.canAdd(input) else { throw fixtureError("Cannot add synthetic video track") }
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? fixtureError("Cannot start synthetic video") }
         writer.startSession(atSourceTime: .zero)
         var buffer: CVPixelBuffer?
-        guard CVPixelBufferCreate(kCFAllocatorDefault, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer) == kCVReturnSuccess,
+        guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &buffer) == kCVReturnSuccess,
               let buffer else { throw fixtureError("Cannot allocate video frame") }
         CVPixelBufferLockBaseAddress(buffer, [])
         if let base = CVPixelBufferGetBaseAddress(buffer) {

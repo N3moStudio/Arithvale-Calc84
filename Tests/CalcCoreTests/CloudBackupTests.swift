@@ -96,6 +96,50 @@ final class CloudBackupTests: XCTestCase {
         XCTAssertEqual(paths.filter { $0.contains("/objects/") }.count, 2, "Resume should reuse the first object")
         XCTAssertEqual(paths.last, plan.snapshot.path)
     }
+    func testLargeTransferResumesAcrossPlansAndRejectsCorruptParts() async throws {
+        let repo = try library()
+        let bytes = Data(repeating: 0x9d, count: 2 * CloudTransfer.partBytes + 511)
+        let large = try repo.add(data: bytes, name: "movie.mov", contentType: "com.apple.quicktime-movie")
+        let plan = try repo.cloudPlanIncludingAllForTest()
+        let store = MemoryCloud()
+        await store.configure(failAfter: 1)
+        do {
+            try await CloudTransfer.upload(plan, store: store, scratch: root, progress: { _ in })
+            XCTFail("Interrupted transfer published a catalog")
+        } catch CloudError.retry {}
+        let initial = await store.uploads()
+        XCTAssertEqual(initial.count, 1)
+        XCTAssertTrue(initial[0].hasSuffix(".part-0"))
+        await store.configure()
+        let retry = try repo.cloudPlanIncludingAllForTest()
+        try await CloudTransfer.upload(retry, store: store, scratch: root, progress: { _ in })
+        let paths = await store.uploads()
+        XCTAssertEqual(paths.filter { $0 == initial[0] }.count, 1)
+        XCTAssertEqual(paths.count, 4)
+        let catalog = await store.raw(retry.snapshot.path)
+        let snapshot = try CloudSnapshot.decode(XCTUnwrap(catalog))
+        XCTAssertEqual(snapshot.version, 3)
+        XCTAssertEqual(snapshot.segmentedIDs, [large.id])
+        XCTAssertEqual(try VaultRepository.validateCloudRecovery(snapshot, password: password), 1)
+        let copy = root.appendingPathComponent("restored.arithenbackup")
+        try await CloudTransfer.download(snapshot, store: store, scratch: root, destination: copy, progress: { _ in })
+        let restored = VaultRepository(root: root.appendingPathComponent("reopened"))
+        try restored.restore(from: copy, password: password)
+        XCTAssertEqual(try restored.contents(of: large.id), bytes)
+        let part = await store.raw(paths[1])
+        var damaged = try XCTUnwrap(part)
+        damaged[0] ^= 1
+        await store.replace(paths[1], with: damaged)
+        let invalid = root.appendingPathComponent("bad")
+        do {
+            try await CloudTransfer.downloadObject(snapshot.records[0], snapshot: snapshot, store: store, to: invalid)
+            XCTFail("A modified part must not be restored")
+        } catch VaultError.invalidBackup {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalid.path))
+        var wrong = snapshot
+        wrong.segmentedIDs = [UUID()]
+        XCTAssertThrowsError(try wrong.validate())
+    }
     func testDelayedVisibilityRetriesReadOnlyAndRemovesPartialFile() async throws {
         let repo = try library()
         try repo.add(data: Data([1]), name: "a", contentType: "public.data")

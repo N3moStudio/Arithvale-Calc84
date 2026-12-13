@@ -12,6 +12,9 @@ struct VaultSettingsView: View {
                 NavigationLink { BackupSettingsView() } label: { SettingsRow("Backups", symbol: "externaldrive") }
                 NavigationLink { CloudBackupView() } label: { SettingsRow("Cloud Copies", symbol: "icloud") }
                 NavigationLink { LargestItemsView() } label: { SettingsRow("Largest Items", symbol: "arrow.down.to.line", detail: "Review your largest photos, videos and files") }
+                NavigationLink { StorageOptimizerView() } label: {
+                    SettingsRow("Storage Optimizer", symbol: "externaldrive.badge.checkmark", detail: "Review duplicates and estimate space")
+                }.disabled(vault.busy)
                 NavigationLink { PrivacyAccessView() } label: { SettingsRow("Privacy & Access", symbol: "lock") }
             }
             Section("Help") {
@@ -99,6 +102,9 @@ struct BackupSettingsView: View {
                     .disabled(vault.busy)
                 NavigationLink { RecoveryTestView() } label: { SettingsRow("Check a Backup", symbol: "checkmark.shield", detail: "Verify a file and key without importing") }
                     .disabled(vault.busy)
+                NavigationLink { OfflineTransferView() } label: {
+                    SettingsRow("Transfer to iPhone", symbol: "square.and.arrow.up", detail: "Send an encrypted backup with AirDrop")
+                }.disabled(vault.busy)
             } footer: {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Save to a separate folder in Files.")

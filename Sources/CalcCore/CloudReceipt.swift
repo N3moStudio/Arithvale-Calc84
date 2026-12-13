@@ -9,6 +9,10 @@ public struct CloudReceipt: Codable, Sendable {
     public var snapshotID: UUID? = nil
     public var catalogSHA256: String? = nil
     public var revision: Data? = nil
+    // Both were absent in old receipts. Account-specific evidence is established
+    // only on the next completed or failed upload under the current sign-in.
+    public var connectionID: UUID? = nil
+    public var failedItemIDs: Set<UUID>? = nil
     public init() {}
     public func matches(libraryID: UUID?) -> Bool {
         guard let libraryID else { return false }

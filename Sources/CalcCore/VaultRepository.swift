@@ -93,6 +93,7 @@ public final class VaultRepository {
         guard data.count <= VaultLimits.memoryBytes, next.items.count < VaultLimits.itemCount,
               next.items.reduce(0, { $0 + $1.byteCount }) + data.count < VaultLimits.libraryBytes else { throw VaultError.limit }
         var item = VaultItem(id: UUID(), name: String(name.prefix(180)), contentType: String(contentType.prefix(120)), byteCount: data.count, added: Date())
+        item.isScreenshot = details.isScreenshot
         item.captured = details.captured; item.duration = details.duration
         item.latitude = details.latitude; item.longitude = details.longitude; item.storageVersion = 2; item.pendingImport = pending
         let path = assetURL(item.id)
@@ -113,6 +114,7 @@ public final class VaultRepository {
         guard size >= 0, size <= VaultLimits.fileBytes, next.items.count < VaultLimits.itemCount,
               next.items.reduce(0, { $0 + $1.byteCount }) + size < VaultLimits.libraryBytes else { throw VaultError.limit }
         var item = VaultItem(id: UUID(), name: String(name.prefix(180)), contentType: String(contentType.prefix(120)), byteCount: size, added: Date())
+        item.isScreenshot = details.isScreenshot
         item.captured = details.captured; item.duration = details.duration
         item.latitude = details.latitude; item.longitude = details.longitude; item.storageVersion = 2; item.pendingImport = pending
         let path = assetURL(item.id)
@@ -148,6 +150,7 @@ public final class VaultRepository {
         }
 
         var main = try fileRecord(file, name, contentType)
+        main.isScreenshot = details.isScreenshot
         let motion = try companion.map { url -> VaultItem in
             var item = try fileRecord(url, "Live Photo video.mov", companionType ?? "com.apple.quicktime-movie")
             item.isCompanion = true
@@ -254,6 +257,25 @@ public final class VaultRepository {
     }
     public func update(id: UUID, favorite: Bool? = nil, album: String? = nil, deleted: Bool? = nil) throws {
         try updateMany(ids: [id], favorite: favorite, album: album, deleted: deleted)
+    }
+    /// Write one manifest transaction for a snap and any paired video. Original bytes stay intact.
+    public func updateCaptureMetadata(id: UUID, captured: Date?, latitude: Double?, longitude: Double?) throws {
+        guard let key, let header, var next = manifest else { throw VaultError.locked }
+        guard let root = next.items.first(where: { $0.id == id && $0.visible && $0.deletedAt == nil }) else {
+            throw VaultError.missing
+        }
+        guard captured?.timeIntervalSince1970.isFinite ?? true,
+              (latitude == nil && longitude == nil) ||
+              (latitude.map { (-90.0...90.0).contains($0) } == true &&
+               longitude.map { (-180.0...180.0).contains($0) } == true) else { throw VaultError.invalidBackup }
+        for i in next.items.indices where next.items[i].id == id || next.items[i].id == root.companionID {
+            next.items[i].captured = captured
+            next.items[i].latitude = latitude
+            next.items[i].longitude = longitude
+        }
+        try Task.checkCancellation()
+        try persist(next, key: key, header: header)
+        manifest = next
     }
     public func updateMany(ids: Set<UUID>, favorite: Bool? = nil, album: String? = nil, deleted: Bool? = nil) throws {
         guard let key, let header, var next = manifest else { throw VaultError.locked }
@@ -473,6 +495,11 @@ public final class VaultRepository {
 
     /// Authenticate the small catalog before trusting its download inventory.
     public static func validateCloudRecovery(_ snapshot: CloudSnapshot, password: String) throws -> Int {
+        try authenticatedCloudInventory(snapshot, password: password).items.filter(\.visible).count
+    }
+
+    static func authenticatedCloudInventory(_ snapshot: CloudSnapshot, password: String) throws
+        -> (header: VaultHeader, credential: VaultCredential, items: [VaultItem]) {
         try snapshot.validate()
         let header = try JSONDecoder().decode(VaultHeader.self, from: snapshot.header)
         let key = try recoveryKey(password, header: header)
@@ -487,7 +514,7 @@ public final class VaultRepository {
         guard records.count == manifest.items.count, manifest.items.allSatisfy({ item in
             records[item.id]?.bytes == (item.storageVersion == 2 ? VaultStream.encryptedSize(item.byteCount) : item.byteCount + 28)
         }) else { throw VaultError.invalidBackup }
-        return manifest.items.filter(\.visible).count
+        return (header, VaultCredential(id: header.id, key: key.withUnsafeBytes { Data($0) }), manifest.items)
     }
 
     public func exportBackup(to url: URL, progress: @Sendable (BackupProgress) -> Void = { _ in }) throws {
@@ -773,6 +800,7 @@ public final class VaultRepository {
                     // Fill missing capture dates only. Keep local adjustments,
                     // import times and location choices, including removed GPS.
                     if next.items[index].captured == nil { next.items[index].captured = item.captured }
+                    if next.items[index].isScreenshot == nil { next.items[index].isScreenshot = item.isScreenshot }
                     if let sourceID = item.companionID,
                        let date = resources.first(where: { $0.id == sourceID })?.captured,
                        let localID = next.items[index].companionID,
@@ -798,6 +826,7 @@ public final class VaultRepository {
                 try VaultStream.decrypt(url, to: nil, size: resource.byteCount, key: key, context: context)
                 var copy = VaultItem(id: id, name: resource.name, contentType: resource.contentType, byteCount: resource.byteCount, added: resource.added)
                 copy.captured = resource.captured; copy.duration = resource.duration
+                copy.isScreenshot = resource.isScreenshot
                 copy.latitude = resource.latitude; copy.longitude = resource.longitude
                 copy.favorite = resource.favorite; copy.album = resource.album; copy.storageVersion = 2
                 copy.albums = resource.albums; copy.tags = resource.tags

@@ -4,13 +4,8 @@ import XCTest
 import CalcCore
 @testable import Arithen
 
-// No deletion API in CloudStore or in any iPhone build. Each adapter also
-// requires evidence that this specific client uploaded the target.
-private protocol ProbeTransport: CloudStore {
-    func removeProbe(path: String) async throws
-}
-extension MegaStore: ProbeTransport {}
-extension KoofrStore: ProbeTransport {}
+// The simulator uses the app's restricted, ownership-checked sample cleanup.
+private typealias ProbeTransport = CloudProbeTransport
 
 /// Only synthetic encrypted data can enter this test. Translate every generated
 /// object and catalog to a new random file, never a real account snapshot.
@@ -27,7 +22,7 @@ private actor ProbeNamespace: CloudStore {
     }
     func upload(file: URL, path: String) async throws {
         guard names[path] == nil, names.count < 4 else { throw VaultError.exists }
-        let target = "c84/v1/transfer-probes/" + UUID().uuidString.lowercased() + ".bin"
+        let target = CloudObjectPath.newTransferProbe()
         guard CloudObjectPath.isTransferProbe(target), try await writer.size(path: target) == nil else {
             throw VaultError.exists
         }
