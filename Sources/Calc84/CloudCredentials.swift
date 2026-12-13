@@ -8,15 +8,33 @@ struct CloudLogin: Codable, Sendable {
     // MEGA session, Koofr app password or legacy Blomp token-renewal password.
     let secret: String
     var appKey: String? = nil
+    // Older Keychain entries decode with no approval. A new sign-in never
+    // inherits the old entry's permission, even when using the same address.
+    var connectionID: UUID? = UUID()
+    var approvedLibraryID: UUID? = nil
+
+    func permitsUpload(to provider: CloudProvider, libraryID: UUID?) -> Bool {
+        guard let libraryID, connectionID != nil else { return false }
+        return CloudProvider.backupProviders.contains(provider) && approvedLibraryID == libraryID
+    }
 }
 
-enum CloudCredentials {
-    private static func query(_ provider: CloudProvider) -> [String: Any] {
+/// Only the non-secret parts of the sign-in needed for the confirmation.
+struct CloudUploadDestination: Equatable {
+    let provider: CloudProvider
+    let email: String
+    let connectionID: UUID?
+    let libraryID: UUID
+}
+
+struct CloudCredentials {
+    var service = (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".cloud.v1"
+    private func query(_ provider: CloudProvider) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "studio.n3mo.calc84") + ".cloud.v1",
+         kSecAttrService as String: service,
          kSecAttrAccount as String: provider.rawValue, kSecAttrSynchronizable as String: false]
     }
-    static func load(_ provider: CloudProvider) throws -> CloudLogin? {
+    func load(_ provider: CloudProvider) throws -> CloudLogin? {
         var request = query(provider)
         request[kSecReturnData as String] = true; request[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -25,7 +43,7 @@ enum CloudCredentials {
         guard status == errSecSuccess, let data = result as? Data else { throw CloudError.authentication }
         return try JSONDecoder().decode(CloudLogin.self, from: data)
     }
-    static func save(_ login: CloudLogin, for provider: CloudProvider) throws {
+    func save(_ login: CloudLogin, for provider: CloudProvider) throws {
         let update: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(login),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         var status = SecItemUpdate(query(provider) as CFDictionary, update as CFDictionary)
@@ -35,9 +53,19 @@ enum CloudCredentials {
         }
         guard status == errSecSuccess else { throw CloudError.authentication }
     }
-    static func remove(_ provider: CloudProvider) throws {
+    func remove(_ provider: CloudProvider) throws {
         let status = SecItemDelete(query(provider) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw CloudError.authentication }
+    }
+
+    func approve(_ destination: CloudUploadDestination) throws {
+        guard CloudProvider.backupProviders.contains(destination.provider),
+              var login = try load(destination.provider),
+              login.connectionID == destination.connectionID, login.email == destination.email
+        else { throw CloudError.configuration }
+        if login.connectionID == nil { login.connectionID = UUID() }
+        login.approvedLibraryID = destination.libraryID
+        try save(login, for: destination.provider)
     }
 }
 #endif

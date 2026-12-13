@@ -28,14 +28,20 @@ final class ArithenUITests: XCTestCase {
         // Full-screen covers can leave the calculator in the AX tree. Interact
         // with the visible control, not a same-labelled button behind the cover.
         let candidates = matches.allElementsBoundByIndex
-        let button = candidates.first(where: { $0.isHittable }) ?? candidates.last!
-        reveal(button)
+        let visible = candidates.first(where: { $0.isHittable })
+        guard let button = visible ?? candidates.last else {
+            XCTFail("Button disappeared: \(label)")
+            return
+        }
+        if visible == nil { reveal(button) }
         XCTAssertTrue(button.isEnabled, "Disabled button: \(label)")
         button.tap()
     }
     func enter(_ digits: String) {
         tap("Clear all")
-        for digit in digits { tap(String(digit)) }
+        // After Clear, the keypad is visible and every digit has an exact,
+        // unique label. Avoid enumerating the whole screen for every tap.
+        for digit in digits { app.buttons[String(digit)].tap() }
     }
     func holdEquals() { app.buttons["Equals"].press(forDuration: 0.65) }
     private func selectSeededPhoto() throws {
@@ -442,7 +448,7 @@ final class ArithenUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [retryReady], timeout: 10), .completed)
     }
 
-    func testManualBackupAcrossBackground() {
+    private func openDisposableLibrary() {
         app.launch()
         XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 15))
         // A fresh focused run creates a disposable library; the full suite may
@@ -453,6 +459,33 @@ final class ArithenUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
             createDisposableLibrary()
         }
+    }
+
+    private func importSeededPhoto() throws {
+        tap("Add to Library"); tap("Photos & Videos")
+        try selectSeededPhoto()
+        // Exercise the actual iOS read/write permission prompt. The restore
+        // tests also check the resulting PhotoKit authorization independently.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let imported = app.staticTexts["1 Snap Imported"]
+        let fullAccess = springboard.buttons["Allow Full Access"]
+        let deadline = Date().addingTimeInterval(120)
+        while !imported.exists && Date() < deadline {
+            if fullAccess.exists && fullAccess.isHittable { fullAccess.tap() }
+            if imported.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(imported.exists, "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
+    }
+
+    func testPhotoAccessForRestore() throws {
+        openDisposableLibrary()
+        try importSeededPhoto()
+        tap("Keep Originals")
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 10))
+    }
+
+    func testManualBackupAcrossBackground() {
+        openDisposableLibrary()
         tap("Settings"); tap("Backups")
         verifyPreparedBackupSurvivesBackground()
         tap("Import Backup")
@@ -612,21 +645,10 @@ final class ArithenUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["files.apply"].isEnabled)
         capture("07-files-import"); tap("Close")
-        tap("Add to Library"); tap("Photos & Videos")
-        try selectSeededPhoto()
-        // Import requests Photos access for original metadata/deletion. Exercise
-        // the real permission prompt in this disposable simulator library.
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let imported = app.staticTexts["1 Snap Imported"]
-        let fullAccess = springboard.buttons["Allow Full Access"]
-        let deadline = Date().addingTimeInterval(120)
-        while !imported.exists && Date() < deadline {
-            if fullAccess.exists && fullAccess.isHittable { fullAccess.tap() }
-            if imported.waitForExistence(timeout: 2) { break }
-        }
-        XCTAssertTrue(imported.exists, "Photo import must commit: \(app.debugDescription)\nSystem: \(springboard.debugDescription)")
+        try importSeededPhoto()
         capture("photo-import-completed")
         tap("Delete 1 Original")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let denyDeletion = springboard.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Don't Allow", "Don’t Allow")).firstMatch
         XCTAssertTrue(denyDeletion.waitForExistence(timeout: 30), "Photos must confirm before deleting the disposable original")
         capture("photos-deletion-confirmation")

@@ -5,7 +5,8 @@ import CalcCore
 @MainActor
 final class CloudBackupModel: ObservableObject {
     @Published private(set) var libraryID: UUID?
-    @Published var connected: Set<CloudProvider> = []
+    @Published private(set) var connected: Set<CloudProvider> = []
+    @Published private(set) var backupConnections: Set<CloudProvider> = []
     @Published var receipts: [CloudProvider: CloudReceipt] = [:]
     @Published var phase = "Connect a service to get started."
     @Published var progress: Double?
@@ -17,10 +18,38 @@ final class CloudBackupModel: ObservableObject {
     @Published var skippedCatalogs = 0
     private var listingProvider: CloudProvider?
     private var operation: Task<Void, Never>?
-    private var stores: [CloudProvider: any CloudStore] = [:]
+    private let credentials: CloudCredentials
+    private var stores: [CloudProvider: (id: UUID?, store: any CloudStore)] = [:]
     private var operationID = UUID()
     var wifiOnly: Bool { !AppPreferences.cellular() }
-    var backupConnections: Set<CloudProvider> { connected.intersection(CloudProvider.backupProviders) }
+    init(credentials: CloudCredentials = .init()) {
+        self.credentials = credentials
+    }
+
+    func destinationForReview(_ provider: CloudProvider) -> CloudUploadDestination? {
+        guard !running, let libraryID, CloudProvider.backupProviders.contains(provider),
+              let login = try? credentials.load(provider) else {
+            error = "Unlock your library and check the saved connection."
+            return nil
+        }
+        return CloudUploadDestination(provider: provider, email: login.email,
+                                      connectionID: login.connectionID, libraryID: libraryID)
+    }
+
+    func approve(_ destination: CloudUploadDestination, vault: VaultModel) {
+        guard !running, !vault.busy, vault.unlocked, libraryID == destination.libraryID else { return }
+        do {
+            try credentials.approve(destination)
+            error = nil
+            refresh()
+            if vault.cloudPreferences[destination.provider].mode == .automatic {
+                vault.scheduleAutomaticBackup()
+            }
+        } catch {
+            self.error = "Could not confirm the saved account. Check the connection and try again."
+            refresh()
+        }
+    }
 
     private func clearListing() {
         snapshots = []; nextPage = nil; skippedCatalogs = 0; listingProvider = nil
@@ -28,6 +57,7 @@ final class CloudBackupModel: ObservableObject {
 
     func setLibrary(_ id: UUID?) {
         libraryID = id
+        backupConnections.removeAll()
         if id != nil { refresh() }
     }
     func receipt(for provider: CloudProvider) -> CloudReceipt? {
@@ -46,14 +76,24 @@ final class CloudBackupModel: ObservableObject {
     func refresh() {
         for provider in CloudProvider.allCases {
             do {
-                if try CloudCredentials.load(provider) != nil { connected.insert(provider) } else { connected.remove(provider) }
+                let login = try credentials.load(provider)
+                if login != nil { connected.insert(provider) }
+                else { connected.remove(provider); stores[provider] = nil }
+                if login?.permitsUpload(to: provider, libraryID: libraryID) == true {
+                    backupConnections.insert(provider)
+                } else { backupConnections.remove(provider) }
                 if let data = UserDefaults.standard.data(forKey: "cloudReceipt." + provider.rawValue),
                    let receipt = try? JSONDecoder().decode(CloudReceipt.self, from: data) { receipts[provider] = receipt }
                 else { receipts[provider] = nil }
-            } catch { self.error = "Unlock your phone to access saved cloud connections." }
+            } catch {
+                connected.remove(provider); backupConnections.remove(provider); stores[provider] = nil
+                self.error = "Unlock your phone to access saved cloud connections."
+            }
         }
         if !running, error == nil {
-            if backupConnections.isEmpty { phase = "Connect a service to get started." }
+            if !connected.intersection(CloudProvider.backupProviders).isSubset(of: backupConnections) {
+                phase = "Review connected accounts to allow backups."
+            } else if backupConnections.isEmpty { phase = "Connect a service to get started." }
             else if backupConnections.contains(where: { receipt(for: $0)?.needsBackup != false }) { phase = "Changes waiting for backup" }
             else { phase = "Latest backups completed" }
         }
@@ -72,14 +112,15 @@ final class CloudBackupModel: ObservableObject {
     }
     func pause() { operation?.cancel(); phase = "Pausing…" }
     func lock() {
-        operation?.cancel(); stores.removeAll(); clearListing(); error = nil
+        operation?.cancel(); stores.removeAll(); backupConnections.removeAll(); clearListing(); error = nil
         // Receipts contain only opaque IDs. They are loaded again after unlock.
     }
     func connectionChanged() { stores.removeAll() }
     func disconnect(_ provider: CloudProvider) {
         guard !running else { return }
         do {
-            try CloudCredentials.remove(provider)
+            try credentials.remove(provider)
+            backupConnections.remove(provider)
             if listingProvider == provider { clearListing() }
             stores[provider] = nil; receipts[provider] = nil; connected.remove(provider)
             UserDefaults.standard.removeObject(forKey: "cloudReceipt." + provider.rawValue)
@@ -107,18 +148,27 @@ final class CloudBackupModel: ObservableObject {
                 store = client; login = CloudLogin(email: email, secret: session, appKey: appKey)
             }
             try Task.checkCancellation()
-            try CloudCredentials.save(login, for: provider)
+            try self.credentials.save(login, for: provider)
+            self.backupConnections.remove(provider)
             self.clearListing()
             // Reconnecting may select another account. Never reuse the old receipts.
             self.receipts[provider] = .init(); self.persist(provider)
-            self.stores[provider] = store; self.connected.insert(provider)
-            self.phase = provider == .blomp ? "Connected for recovery only." : "\(provider.title) connected."
+            self.stores[provider] = (login.connectionID, store); self.connected.insert(provider)
+            self.phase = provider == .blomp ? "Connected for recovery only." : "\(provider.title) connected. Review this account to allow backups."
         }
     }
-    private func store(_ provider: CloudProvider) async throws -> any CloudStore {
+    private func store(_ provider: CloudProvider, uploading library: UUID? = nil) async throws -> any CloudStore {
         try Task.checkCancellation()
-        if let store = stores[provider] { return store }
-        guard let login = try CloudCredentials.load(provider) else { throw CloudError.configuration }
+        guard let login = try credentials.load(provider) else { throw CloudError.configuration }
+        // Recheck the actual snapshot and current Keychain entry before using
+        // even a cached client. Recovery never needs write permission.
+        if let library {
+            guard library == libraryID, login.permitsUpload(to: provider, libraryID: library) else {
+                backupConnections.remove(provider)
+                throw CloudError.configuration
+            }
+        }
+        if let cached = stores[provider], cached.id == login.connectionID { return cached.store }
         let store: any CloudStore
         switch provider {
         case .koofr:
@@ -132,7 +182,7 @@ final class CloudBackupModel: ObservableObject {
             try await client.resume(session: login.secret); store = client
         }
         try Task.checkCancellation()
-        stores[provider] = store; return store
+        stores[provider] = (login.connectionID, store); return store
     }
     private func start(_ vault: VaultModel, body: @escaping @MainActor () async throws -> Void) {
         guard !running, !vault.busy else { return }
@@ -173,10 +223,10 @@ final class CloudBackupModel: ObservableObject {
     func backup(vault: VaultModel, only: CloudProvider? = nil, verifyAll: Bool = false, automaticOnly: Bool = false) {
         guard vault.unlocked else { return }
         let providers = CloudProvider.backupProviders.filter {
-            connected.contains($0) && (only == nil || only == $0)
+            backupConnections.contains($0) && (only == nil || only == $0)
                 && (!automaticOnly || vault.cloudPreferences[$0].mode == .automatic)
         }
-        guard !providers.isEmpty else { if !automaticOnly { error = "Connect a service first." }; return }
+        guard !providers.isEmpty else { if !automaticOnly { error = "Connect a service and allow backups first." }; return }
         start(vault) {
             self.phase = "Checking your encrypted library…"
             var failures: [String] = []
@@ -211,7 +261,7 @@ final class CloudBackupModel: ObservableObject {
                     try StoragePreflight.require(bytes: Int64(plan.snapshot.records.map(\.bytes).max() ?? 0) + Int64(CloudSnapshot.maximumBytes) * 2)
                     let scratch = try Self.scratch()
                     defer { try? FileManager.default.removeItem(at: scratch) }
-                    let store = try await self.store(provider)
+                    let store = try await self.store(provider, uploading: plan.snapshot.vaultID)
                     let catalogSHA256 = try await CloudTransfer.upload(plan, store: store, scratch: scratch,
                         previouslyVerified: verifyAll || previous.vaultID != plan.snapshot.vaultID ? [] : previous.objects,
                         verified: { name in await self.recordObject(name, provider: provider) },
@@ -317,6 +367,7 @@ final class CloudBackupModel: ObservableObject {
     }
     func itemStatus(_ item: VaultItem, provider: CloudProvider) -> String {
         guard connected.contains(provider) else { return "Not connected" }
+        guard backupConnections.contains(provider) else { return "Waiting for backup approval" }
         guard receipt(for: provider)?.itemIDs.contains(item.id) == true else { return "Not backed up yet" }
         return "Included in last completed backup"
     }

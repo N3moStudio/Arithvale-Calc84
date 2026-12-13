@@ -52,6 +52,7 @@ struct BackupCoverageView: View {
                 Text(policy.mode == .automatic ? "Automatic" : "Manual").font(.caption).foregroundStyle(ArithenPalette.color(.muted))
             }
             if !cloud.connected.contains(provider) { Text("Not connected").foregroundStyle(ArithenPalette.color(.muted)) }
+            else if !cloud.backupConnections.contains(provider) { Text("Review this account to allow backups.") }
             else if cloud.running && cloud.activeProvider == provider {
                 if let progress = cloud.progress { ProgressView(value: progress) } else { ProgressView() }
                 Text(cloud.phase).font(.footnote)
@@ -65,7 +66,7 @@ struct BackupCoverageView: View {
             HStack {
                 NavigationLink("Manage \(provider.title)") { CloudProviderView(provider: provider) }
                 Spacer()
-                if cloud.connected.contains(provider), !eligible.isEmpty {
+                if cloud.backupConnections.contains(provider), !eligible.isEmpty {
                     Button("Back Up Now") { cloud.backup(vault: vault, only: provider) }.buttonStyle(.borderless).disabled(vault.busy)
                 }
             }.font(.subheadline).frame(minHeight: 44)

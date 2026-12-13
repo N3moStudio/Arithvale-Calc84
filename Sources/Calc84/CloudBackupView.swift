@@ -37,7 +37,7 @@ struct CloudBackupView: View {
                         .accessibilityIdentifier("cloud.recoveryHeading")
                 }
             } footer: {
-                if !restoring { Text("Only items chosen for each service are uploaded.") }
+                if !restoring { Text("Back Up Now uses only approved accounts and their selected items.") }
             }
             Section("Your services") {
                 ForEach(CloudProvider.backupProviders) { provider in
@@ -96,6 +96,7 @@ struct CloudBackupView: View {
     }
     private func summary(_ provider: CloudProvider) -> String {
         guard cloud.connected.contains(provider) else { return "Not connected" }
+        guard cloud.backupConnections.contains(provider) else { return "Connected · review account to allow backups" }
         guard let receipt = cloud.receipt(for: provider), receipt.saved != nil else { return "Connected · first backup needed" }
         return receipt.needsBackup ? "Changes waiting for backup" : "Latest backup completed"
     }
@@ -127,6 +128,7 @@ struct CloudProviderView: View {
     @State private var appKey = ""
     @State private var code = ""
     @State private var disconnecting = false
+    @State private var review: CloudUploadDestination?
     var body: some View {
         ThemedList {
             if !cloud.connected.contains(provider) {
@@ -156,8 +158,16 @@ struct CloudProviderView: View {
                 Section {
                     Label("Connected", systemImage: "checkmark.circle")
                     if !restoring && provider != .blomp {
-                        Button("Back Up to \(provider.title)") { cloud.backup(vault: vault, only: provider) }.disabled(vault.busy)
-                        Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
+                        if cloud.backupConnections.contains(provider) {
+                            Button("Back Up to \(provider.title)") { cloud.backup(vault: vault, only: provider) }.disabled(vault.busy)
+                            Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
+                        } else {
+                            Text("Uploads are paused. Check your saved choices below before allowing this account to receive backups.")
+                                .foregroundStyle(ArithenPalette.color(.muted))
+                            Button("Allow Backups") { review = cloud.destinationForReview(provider) }
+                                .disabled(vault.busy || !vault.unlocked)
+                                .accessibilityIdentifier("cloud.review." + provider.rawValue)
+                        }
                     }
                     NavigationLink(restoring ? "Find & Restore a Backup" : "Test Cloud Recovery") {
                         CloudRestoreView(provider: provider, testOnly: !restoring, setup: setup)
@@ -189,10 +199,27 @@ struct CloudProviderView: View {
         }
         .navigationTitle(provider.title).navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .onDisappear { password = ""; code = ""; appKey = "" }
+        .onDisappear { password = ""; code = ""; appKey = ""; review = nil }
+        .alert("Allow backups to \(provider.title)?",
+               isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }),
+               presenting: review) { destination in
+            Button("Allow Backups") { cloud.approve(destination, vault: vault) }
+            Button("Cancel", role: .cancel) {}
+        } message: { destination in
+            Text(approvalMessage(destination))
+        }
         .confirmationDialog("Disconnect \(provider.title)?", isPresented: $disconnecting, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { cloud.disconnect(provider) }
         } message: { Text("Removes this phone’s saved sign-in. Files already backed up are not deleted.") }
+    }
+
+    private func approvalMessage(_ destination: CloudUploadDestination) -> String {
+        let policy = vault.cloudPreferences[provider]
+        let count = policy.itemIDs(in: vault.items).count
+        let scope = policy.mode == .automatic
+            ? "Automatic backup can start now with \(count) eligible items and include future imports."
+            : "Manual backup includes \(count) selected items when you tap Back Up."
+        return "\(destination.email)\n\n\(scope) Never Upload exclusions still apply."
     }
 }
 

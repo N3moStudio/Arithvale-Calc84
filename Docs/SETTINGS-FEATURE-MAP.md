@@ -1,5 +1,13 @@
 # Native Settings Kit adoption - Arithen
 
+## Cloud upload confirmation
+
+The MEGA and Koofr detail pages add **Allow Backups**. Each approval belongs
+to a single sign-in and library in the existing device-only Keychain entry.
+Cloud Copies, provider details and Backup Status only offer upload actions
+for approved destinations. Existing selections, exclusions, recovery and
+disconnect remain available while uploads are paused.
+
 ## December 12 portable capture dates
 
 Save or Share keeps **Save to Photos**, the two original-file actions and

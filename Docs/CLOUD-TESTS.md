@@ -25,7 +25,7 @@ Keep personal passwords, recovery keys, calculator
 codes and two-factor codes out of GitHub, issue comments and chat. A session
 token gives access to the account. Treat it like a password.
 
-1. Open [GitHub Environments](https://github.com/N3moStudio/Arithvale-Calc84/settings/environments) and choose **arithen-cloud-tests**. Before adding secrets, restrict deployment branches and tags to the reviewed branch above. Check who can push to it. Add a required reviewer if you're working with collaborators.
+1. Open [GitHub Environments](https://github.com/N3moStudio/Arithvale-Calc84/settings/environments) and choose **arithen-cloud-tests**. Before adding secrets, verify the environment allows only the exact QA branch above and zero tags. Review the latest commit and who can push to that branch. Add a required reviewer if you're working with collaborators.
 2. In **Environment secrets**, add the complete set for one or both providers. Use separate secrets for each value. Do not add a secret as a variable or commit it to a file.
 3. Open **Actions → Validate Arithen source → Run workflow**. Select the branch above and verify its commit before running. The default branch runs the existing build validation. This branch runs the live check.
 4. After testing, revoke the test session or app password and remove the secrets when no longer needed. Check for leftover probe files after an interrupted run.

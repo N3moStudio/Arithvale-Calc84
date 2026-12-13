@@ -3,6 +3,14 @@
 Open **Settings → Cloud Copies → MEGA or Koofr**. The two providers have
 independent selections, automatic settings, and Never Upload lists.
 
+After signing in, review the upload mode, selected items and **Never Upload**
+list. Tap **Allow Backups** and check the account address and item count.
+Automatic backup can start as soon as you confirm. Manual mode waits for
+**Back Up**. Cancel keeps uploads paused and leaves recovery available.
+Approvals stay in the device Keychain for this sign-in and library. Sign in
+again, switch libraries, or upgrade from an older connection without an
+approval and you will be asked to confirm before uploading.
+
 | Mode | Included in the next backup |
 | --- | --- |
 | Manual selection (default) | Only items you chose, excluding blocked items |
@@ -12,8 +20,8 @@ independent selections, automatic settings, and Never Upload lists.
 In manual mode, tap **Choose Items**, select or drag across thumbnails, and tap
 **Save**. Then tap **Back Up to…**. Choosing items alone does not start a manual
 upload. Automatic mode queues a backup after changes while the app stays open and
-unlocked. Connecting a service alone does not upload; automatic jobs also run on
-the next unlock/change. Cellular data is enabled by default for new preferences;
+unlocked. After approval, automatic jobs also run on the next unlock or change.
+Cellular data is enabled by default for new preferences and
 an existing explicit opt-out is preserved. Turn it off under Cloud Copies for Wi-Fi only.
 
 **Never Upload** uses the same selection grid. Checked items are blocked. Blocking
@@ -56,7 +64,7 @@ full snapshots and are independent of MEGA/Koofr exclusions.
 See [how to test encrypted transfers](CLOUD-TESTS.md) with a dedicated account.
 
 The IPA contains no shared credentials or developer recovery key. Connecting the
-same provider to another account resets local upload receipts. Provider choices
+same provider to another account resets local upload receipts and approval. Provider choices
 belong to the encrypted library; disconnecting does not erase the choices or
 remote backups. No storage quotas are pooled and there is no two-way phone sync.
 

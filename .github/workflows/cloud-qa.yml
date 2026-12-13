@@ -33,12 +33,12 @@ jobs:
           PY
 
   simulator:
-    name: iPhone cloud adapters and fresh setup
+    name: iPhone cloud adapters and native Photos recovery
     runs-on: macos-15
     timeout-minutes: 65
     outputs:
       capture: ${{ steps.capture.outputs.artifact-id }}
-    env:
+    env: &simulator-env
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
     steps:
@@ -78,12 +78,33 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
-      - name: Check fresh installs, large text, recovery and backup
+      - name: Grant Photos access through the picker and verify restored media dates
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: bash Scripts/cloud_simulator.sh setup
-      - name: Restore photo and video backups into simulator Photos and check asset dates
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 22
         run: bash Scripts/cloud_simulator.sh photos
+
+  setup:
+    # Fresh installs reset Photos authorization. Keep this longer UI suite
+    # independent of native recovery and the Android JPEG handoff.
+    name: iPhone fresh setup, accessibility and backup journeys
+    runs-on: macos-15
+    timeout-minutes: 100
+    env: *simulator-env
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build with a separate disposable iPhone
+        id: build
+        timeout-minutes: 30
+        run: bash Scripts/cloud_simulator.sh build
+      - name: Check setup and keyboard validation at both text sizes
+        timeout-minutes: 25
+        run: bash Scripts/cloud_simulator.sh setup
+      - name: Check calculator, library, backup, recovery and Files
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 40
+        run: bash Scripts/cloud_simulator.sh journey
 
   android:
     name: Check the iPhone JPEG in Android MediaStore

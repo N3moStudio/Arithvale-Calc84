@@ -14,6 +14,7 @@ args=(-project "$sim/ArithenSimulator.xcodeproj" -scheme Arithen
 
 run_step() {
     local name="$1"; shift
+    echo "Running $name"
     if ! xcodebuild "$@" "${args[@]}" > "$sim/$name.log" 2>&1; then
         grep -E 'error:|failed \(|Test Case .*failed|fatal error' "$sim/$name.log" | head -n 45 || true
         tail -n 20 "$sim/$name.log"
@@ -34,13 +35,15 @@ case "${1:-}" in
     providers)
         run_step providers test-without-building -only-testing:ArithenAppTests/BlompStoreTests \
             -only-testing:ArithenAppTests/MegaStoreTests -only-testing:ArithenAppTests/KoofrStoreTests \
+            -only-testing:ArithenAppTests/CloudConsentTests \
             -only-testing:ArithenAppTests/CloudProbeTests/testOnlyExactProbePathsCanBeRemoved
-        for suite in BlompStoreTests MegaStoreTests KoofrStoreTests CloudProbeTests; do
+        for suite in BlompStoreTests MegaStoreTests KoofrStoreTests CloudConsentTests CloudProbeTests; do
             grep -Fq "Test Suite '$suite' passed" "$sim/providers.log" || {
                 echo "Missing or failed provider suite: $suite" >&2
                 exit 1
             }
         done
+        grep -Eq "Test Case .*CloudConsentTests .* passed" "$sim/providers.log"
         ;;
     regressions)
         run_step regressions test-without-building -only-testing:ArithenAppTests/DeviceAccessTests \
@@ -55,18 +58,19 @@ case "${1:-}" in
         done
         ;;
     photos)
-        # Use the actual permission accepted by the preceding picker journey.
-        # Reinstalling the host here can reset PhotoKit to notDetermined, and
-        # simctl privacy grant alone does not enable read/write on this runtime.
+        xcrun simctl addmedia "$device" AppIcon.png
+        xcrun simctl uninstall "$device" studio.n3mo.calc84 || true
+        run_step photoAccess test-without-building -only-testing:ArithenUITests/ArithenUITests/testPhotoAccessForRestore
+        grep -Eq "Test Case .*testPhotoAccessForRestore.* passed" "$sim/photoAccess.log"
+        # Keep the same installation after accepting the real picker prompt.
+        # Reinstallation or a simctl privacy grant alone can leave read/write
+        # access at notDetermined on this runtime.
         run_step photos test-without-building -only-testing:ArithenAppTests/PhotosRestoreTests
         grep -Fq "Test Suite 'PhotosRestoreTests' passed" "$sim/photos.log"
         ;;
     setup)
-        xcrun simctl launch "$device" com.apple.DocumentsApp
-        xcrun simctl addmedia "$device" AppIcon.png
-        xcrun simctl install "$device" "$sim/DerivedData/Build/Products/Debug-iphonesimulator/FilesSampleExporter.app"
         failures=0
-        for test in testSetupKeyboardAndValidation testSetupKeyboardAndValidationAtLargeText testCalculatorSetupLibraryAndBackupJourneys; do
+        for test in testSetupKeyboardAndValidation testSetupKeyboardAndValidationAtLargeText; do
             xcrun simctl uninstall "$device" studio.n3mo.calc84 || true
             if ! run_step "$test" test-without-building -only-testing:"ArithenUITests/ArithenUITests/$test"; then
                 failures=1
@@ -74,5 +78,12 @@ case "${1:-}" in
         done
         exit "$failures"
         ;;
-    *) echo "Expected build, providers, regressions, dates, setup or photos" >&2; exit 2 ;;
+    journey)
+        xcrun simctl launch "$device" com.apple.DocumentsApp
+        xcrun simctl addmedia "$device" AppIcon.png
+        xcrun simctl install "$device" "$sim/DerivedData/Build/Products/Debug-iphonesimulator/FilesSampleExporter.app"
+        xcrun simctl uninstall "$device" studio.n3mo.calc84 || true
+        run_step journey test-without-building -only-testing:ArithenUITests/ArithenUITests/testCalculatorSetupLibraryAndBackupJourneys
+        ;;
+    *) echo "Expected build, providers, regressions, dates, setup, journey or photos" >&2; exit 2 ;;
 esac
