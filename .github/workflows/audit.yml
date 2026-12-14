@@ -1,34 +1,37 @@
-name: Calc84 runner diagnostics
+name: Calc84 Intel simulator compatibility
 on:
   push:
     branches: [review/preflight-32]
 permissions:
-  actions: read
-  checks: read
   contents: read
 jobs:
-  queue:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Identify runner scheduling errors on the two public checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for run in 49405575042 49408077132; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | [.id, .status, .conclusion, .started_at, .runner_name, .labels[]] | @tsv'
-          done
-          for job in 152066721045 152066721799 152075573265; do
-            gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[] | select(.path == ".github" or .path == ".github/workflows/ipa.yml") | .message' | head -c 500
-          done
   sdk:
-    runs-on: macos-26
-    timeout-minutes: 5
-    permissions: {}
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
-      - name: Inventory Xcode and installed iOS versions on an alternate standard runner
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d5e91f35c84b16f1ef5e93b03cb40fa0247c7142
+          persist-credentials: false
+      - name: Check installed Xcode, runtimes, architecture, and pinned MEGA simulator library
         run: |
+          uname -m
           ls -d /Applications/Xcode*
           xcodebuild -version
           xcrun simctl list runtimes available
           df -h "$RUNNER_TEMP"
+          python3 Scripts/prepare_mega.py --simulator
+      - name: Compile both native test targets on Intel
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+          CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+        run: |
+          brew install xcodegen
+          python3 Scripts/prepare_simulator.py
+          PYTHONPATH=Scripts python3 - <<'PY'
+          from review_native import Review
+          review=Review("compile")
+          review.xcode("build")
+          PY
