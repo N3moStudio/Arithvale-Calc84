@@ -1,6 +1,6 @@
 # Folder connection investigation
 
-iOS supports folder selection and persistent security-scoped bookmarks. Arithen uses a folder-opening document picker, retains access across dismissal, verifies a coordinated write/read/delete, then resolves and verifies the bookmark before replacing a working connection. Cancellation, multiple selections and failures cannot report a successful connection.
+iOS supports folder selection and persistent security-scoped bookmarks. Calc84 uses a folder-opening document picker, retains access across dismissal, verifies a coordinated write/read/delete, then resolves and verifies the bookmark before replacing a working connection. Cancellation, multiple selections and failures cannot report a successful connection.
 
 Apple reference: https://developer.apple.com/documentation/uikit/providing-access-to-directories
 

@@ -1,0 +1,291 @@
+"""Run independent native review phases only on disposable CI simulators."""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+
+from review_gates import (APP, BASE, HEAVY, PHASES, PROBE, REVIEW, ROOT, SCREEN_NAMES, SEED, UI,
+                          check_native, check_summary, diagnostics, expected, require, revision,
+                          source_digest, verify_methods)
+
+OUT = ROOT / '.build/review'
+SIM = ROOT / '.build/simulator'
+BUNDLE = 'studio.n3mo.calc84'
+PHOTO = UI + '/' + UI + '/testPhotoAccessForRestore'
+MOTION = UI + '/' + UI + '/testNativeTabsWithReduceMotion'
+JOURNEY = UI + '/' + UI + '/testCalculatorSetupLibraryAndBackupJourneys'
+
+
+def simctl(*args, check=True):
+    return subprocess.run(['xcrun', 'simctl', *args], text=True, check=check,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.strip()
+
+
+def boot(device):
+    simctl('bootstatus', device, '-b')
+
+
+def export_screens(folder, target):
+    """Allowlist named screenshots only. Discard all automatic and failure attachments."""
+    target.mkdir(parents=True, exist_ok=True)
+    hashes = {}
+    for record in json.loads((folder / 'manifest.json').read_text()):
+        for entry in record.get('attachments', []):
+            suggested = entry.get('suggestedHumanReadableName', '')
+            match = re.fullmatch(r'(review-[a-z-]+)(?:_[^/]*)?\.(?:png|jpe?g|heic)', suggested, re.I)
+            if not match or match[1] not in SCREEN_NAMES:
+                continue
+            name = match[1]
+            path = (folder / entry['exportedFileName']).resolve()
+            require(path.parent == folder.resolve() and name not in hashes,
+                    'Duplicate or unsafe attachment path')
+            final = target / (name + '.png')
+            data = path.read_bytes()
+            if data.startswith(b'\x89PNG\r\n\x1a\n'):
+                final.write_bytes(data)
+            else:
+                subprocess.run(['sips', '-s', 'format', 'png', path, '--out', final],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            hashes[name] = hashlib.sha256(final.read_bytes()).hexdigest()
+    require(hashes, 'No approved screenshots')
+    return hashes
+
+
+def baseline_project():
+    """Prepare the unmodified app from the pinned public revision with candidate tests only."""
+    old = ROOT / '.build/before'
+    old.mkdir()
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=old, text=True).strip()
+    git('init', '-q')
+    git('fetch', '--depth=1', 'https://github.com/N3moStudio/Calc84.git', BASE)
+    git('checkout', '--detach', '-q', 'FETCH_HEAD')
+    require(git('rev-parse', 'HEAD') == BASE, 'Wrong baseline revision')
+    (old / 'Vendor').symlink_to(ROOT / 'Vendor', target_is_directory=True)
+    product = json.loads((old / 'Brand.json').read_text())['productName']
+    seed = 'UpgradeContinuityTests.swift'
+    test = (ROOT / 'Tests' / APP / seed).read_text()
+    (old / 'Tests' / (product + 'AppTests') / seed).write_text(
+        test.replace('@testable import Calc84', '@testable import ' + product))
+    review = (ROOT / 'Tests' / UI / 'ReviewScreenshots.swift').read_text()
+    with (old / 'Tests' / (product + 'UITests') / (product + 'UITests.swift')).open('a') as file:
+        file.write('\n' + review.replace(UI, product + 'UITests') + '\n')
+    env = dict(os.environ)
+    env[product.upper() + '_SIMULATOR_RUNTIME'] = env['CALC84_SIMULATOR_RUNTIME']
+    subprocess.run([sys.executable, 'Scripts/prepare_simulator.py'], cwd=old, env=env, check=True)
+    path = old / '.build/simulator'
+    simctl('delete', (path / 'device-id.txt').read_text().strip())
+    return product, path
+
+
+class Review:
+    def __init__(self, phase):
+        self.phase = phase
+        self.device = (SIM / 'device-id.txt').read_text().strip()
+        self.runtime = os.environ['CALC84_SIMULATOR_RUNTIME']
+        self.path, self.product = SIM, 'Calc84'
+        self.report = dict(phase=phase, sha=revision(), source=source_digest(), runtime=self.runtime,
+                           passed=[], runs={}, captures={}, devices={})
+
+    @contextmanager
+    def fresh(self, device_type='com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro'):
+        previous = self.device
+        self.device = simctl('create', 'Calc84 Review', device_type, self.runtime)
+        try:
+            boot(self.device)
+            yield
+        finally:
+            simctl('shutdown', self.device, check=False)
+            simctl('delete', self.device, check=False)
+            self.device = previous
+
+    def product_path(self, name):
+        return self.path / 'DerivedData/Build/Products/Debug-iphonesimulator' / (name + '.app')
+
+    def xcode(self, name, methods=None, motion=False):
+        building = methods is None
+        command = ['xcodebuild', 'build-for-testing' if building else 'test-without-building',
+                   '-project', self.path / (self.product + 'Simulator.xcodeproj'), '-scheme', self.product,
+                   '-destination', 'platform=iOS Simulator,id=' + self.device, '-derivedDataPath',
+                   self.path / 'DerivedData', '-parallel-testing-enabled', 'NO',
+                   'CODE_SIGN_IDENTITY=-', 'CODE_SIGNING_ALLOWED=YES']
+        if self.product != 'Calc84':
+            command.append('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG CALC84_BASELINE')
+        if not building:
+            require(methods, 'Empty test selection')
+            result = self.path / (name + '.xcresult')
+            command.extend(['-resultBundlePath', result])
+            command.extend('-only-testing:' + m for m in sorted(methods))
+        env = dict(os.environ)
+        if motion:
+            env['TEST_RUNNER_CALC84_MOTION_QA'] = '1'
+        print('Running', name, flush=True)
+        logfile = self.path / (name + '.log')
+        with logfile.open('wb') as stream:
+            process = subprocess.run(command, env=env, stdout=stream, stderr=subprocess.STDOUT)
+        log = logfile.read_text(errors='replace')
+        if process.returncode:
+            diagnostics(log)
+            if building:
+                for msg in re.findall(r'([\w.-]+\.swift:\d+:\d+: error: [^\n]{1,200})', log)[:20]:
+                    print(msg, flush=True)
+            raise SystemExit('Xcode failed during ' + name)
+        if building:
+            app = self.product_path(self.product)
+            require(plistlib.loads((app / 'Info.plist').read_bytes())['CFBundleIdentifier'] == BUNDLE,
+                    'Simulator app identifier mismatch')
+            subprocess.run(['codesign', '--verify', app], check=True)
+            return
+        summary = json.loads(subprocess.check_output(
+            ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', result]))
+        check_summary(summary, methods)
+        verify_methods(log, methods)
+        self.report['runs'][name] = len(methods)
+        if self.product == 'Calc84':
+            self.report['passed'].extend(sorted(methods))
+        print(name, 'passed', len(methods), flush=True)
+        return result
+
+    def capture(self, variant):
+        for mode in ('light', 'dark'):
+            name = variant + '-' + mode
+            with self.fresh():
+                simctl('ui', self.device, 'appearance', mode)
+                source = ROOT / '.build/before' if variant == 'before' else ROOT
+                simctl('addmedia', self.device, source / 'AppIcon.png')
+                result = self.xcode(name, {REVIEW.replace(UI, self.product + 'UITests')})
+                folder = self.path / (name + '-raw')
+                subprocess.run(['xcrun', 'xcresulttool', 'export', 'attachments', '--path', result,
+                                '--output-path', folder], stdout=subprocess.DEVNULL, check=True)
+                hashes = export_screens(folder, OUT / 'screens' / name)
+                require(set(hashes) == SCREEN_NAMES, 'Missing review screens ' +
+                        ', '.join(sorted(SCREEN_NAMES - set(hashes))))
+                self.report['captures'][name] = hashes
+
+    def upgrade(self):
+        self.product, self.path = baseline_project()
+        self.xcode('build-before')
+        self.capture('before')
+        self.xcode('seed', {self.product + 'AppTests/UpgradeContinuityTests/testWriteSeed'})
+        self.product, self.path = 'Calc84', SIM
+        # Never uninstall, erase, reset privacy, or change device between the two runs.
+        simctl('install', self.device, self.product_path(self.product))
+        self.xcode('read', {SEED})
+        self.report.update(baseline=BASE, upgraded=['testWriteSeed', 'testReadSeed'])
+
+    def designs(self):
+        self.capture('A')
+        subprocess.run([sys.executable, 'Scripts/prepare_simulator.py', '--variant', 'B', '--build-only'],
+                       check=True)
+        self.path = ROOT / '.build/simulator-B'
+        self.xcode('build-B')
+        self.capture('B')
+
+    def journey(self):
+        simctl('launch', self.device, 'com.apple.DocumentsApp')
+        simctl('addmedia', self.device, ROOT / 'AppIcon.png')
+        simctl('install', self.device, self.product_path('FilesSampleExporter'))
+        self.xcode('journey', {JOURNEY})
+
+    def setup(self):
+        for method in sorted(expected(UI) - {REVIEW, JOURNEY, PHOTO, MOTION}):
+            with self.fresh():
+                simctl('addmedia', self.device, ROOT / 'AppIcon.png')
+                self.xcode(method.rsplit('/', 1)[1], {method})
+        simctl('spawn', self.device, 'defaults', 'write', 'com.apple.Accessibility',
+               'ReduceMotionEnabled', '-bool', 'true')
+        simctl('shutdown', self.device)
+        boot(self.device)
+        require(simctl('spawn', self.device, 'defaults', 'read', 'com.apple.Accessibility',
+                       'ReduceMotionEnabled') == '1', 'Motion preference was not retained')
+        accessibility = {m for m in expected(APP) if '/NativeSelectionAccessibilityTests/' in m}
+        require(accessibility, 'Missing UIKit motion check')
+        self.xcode('motion', accessibility | {MOTION}, motion=True)
+
+    def media(self):
+        simctl('addmedia', self.device, ROOT / 'AppIcon.png')
+        self.xcode('photo-access', {PHOTO})
+        methods = {m for m in expected(APP) - {PROBE, SEED}
+                   if '/NativeSelectionAccessibilityTests/' not in m}
+        require(HEAVY in methods, 'Missing high-bitrate fixture test')
+        if shutil.disk_usage(ROOT).free > 28 * 1024**3:
+            subprocess.run(['bash', 'Scripts/review_media.sh', self.device], check=True)
+            self.report['highBitrate'] = 'available'
+        else:
+            methods.remove(HEAVY)
+            self.report['highBitrate'] = 'unavailable: requires 28 GiB free'
+            print('::warning::4 GiB media case unavailable, requires 28 GiB free.', flush=True)
+        self.xcode('integration', methods)
+        subprocess.run([sys.executable, 'Scripts/cloud_probe.py', 'loopback'], check=True)
+        self.report['loopback'] = True
+        self.report['passed'].append(PROBE)
+
+    def devices(self):
+        inventory = json.loads(simctl('list', '--json'))
+        runtime = next(r for r in inventory['runtimes'] if r['identifier'] == self.runtime)
+        supported = {d['identifier'] for d in runtime.get('supportedDeviceTypes', [])}
+        types = {d['name']: d['identifier'] for d in inventory['devicetypes']
+                 if not supported or d['identifier'] in supported}
+        choices = {'compact': ['iPhone SE (3rd generation)', 'iPhone 13 mini', 'iPhone 16e'],
+                   'large': ['iPhone 17 Pro Max', 'iPhone 16 Pro Max'],
+                   'tablet': ['iPad Pro 13-inch (M5)', 'iPad Pro 13-inch (M4)', 'iPad (A16)']}
+        for label, candidates in choices.items():
+            device = next((name for name in candidates if name in types), None)
+            require(device, 'Missing simulator type for ' + label)
+            with self.fresh(types[device]):
+                test = UI + '/' + UI + '/testCalculatorAcceptsOffCenterAndRapidKeypadTaps'
+                self.xcode(label, {test})
+                self.report['devices'][label] = device
+
+    def run(self):
+        try:
+            boot(self.device)
+            self.xcode('build')
+            getattr(self, self.phase)()
+            require(self.report['source'] == source_digest(), 'Source changed during native QA')
+            self.report['complete'] = True
+        finally:
+            simctl('shutdown', self.device, check=False)
+            simctl('delete', self.device, check=False)
+            (OUT / (self.phase + '.json')).write_text(json.dumps(self.report, indent=2) + '\n')
+
+
+def collect(folder):
+    result = dict(sha=revision(), source=source_digest(), phases={}, captures={}, passed=[])
+    for phase in PHASES:
+        paths = list(folder.rglob(phase + '.json'))
+        require(len(paths) == 1, 'Missing or duplicate phase ' + phase)
+        data = json.loads(paths[0].read_text())
+        require(data.get('complete') is True and data['phase'] == phase and data['sha'] == result['sha']
+                and data['source'] == result['source'], 'Stale or failed ' + phase)
+        result['phases'][phase] = data['runs']
+        result['passed'].extend(data['passed'])
+        result['captures'].update(data['captures'])
+        for name in ('baseline', 'upgraded', 'loopback', 'highBitrate', 'devices'):
+            if data.get(name):
+                result[name] = data[name]
+    result['passed'] = sorted(set(result['passed']))
+    check_native(result)
+    (OUT / 'native-review.json').write_text(json.dumps(result, indent=2) + '\n')
+    print('Verified', len(result['passed']), 'distinct native XCTest methods across', len(PHASES), 'phases')
+    print('High bitrate media', result['highBitrate'])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument('--phase', choices=PHASES)
+    choice.add_argument('--collect', type=Path)
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    if args.collect:
+        collect(args.collect)
+    else:
+        Review(args.phase).run()

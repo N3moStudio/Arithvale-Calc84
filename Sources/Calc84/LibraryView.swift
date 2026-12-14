@@ -358,6 +358,11 @@ private struct LibraryPane: View {
                 Button("Clear Search", action: clearSearch)
             }
             else if !showingAlbums && filter != "All" { Button("Show All Snaps", action: resetFilter) }
+            else if pageTab == .library && filter == "All" && !selecting && !vault.busy {
+                Button("Add Photos or Files", systemImage: "plus") { adding = true }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .accessibilityHint("Choose photos, videos, files or a backup.")
+            }
         }
     }
     private var emptyTitle: String {
@@ -377,29 +382,46 @@ private struct LibraryPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Button("Lock & Return to Calculator", systemImage: "lock.fill") { vault.lock(); close() }
-                    .labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44)
+                Button { vault.lock(); close() } label: {
+                    librarySymbol("lock.fill")
+                }.accessibilityLabel("Lock & Return to Calculator")
+                    .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
                 if !textSize.isAccessibilitySize { headerTitle }
                 Spacer(minLength: 0)
                 if selecting {
                     Button("Cancel") { selection = []; selecting = false }
                         .font(.body.weight(.semibold)).fixedSize(horizontal: true, vertical: false).frame(minHeight: 44)
-                } else {
-                    Button("Add to Library", systemImage: "plus") { adding = true }
-                        .labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44).disabled(vault.busy)
-                    Button("Settings", systemImage: "gearshape") { settings = true }
-                        .labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44)
-                }
+                } else { headerActions }
             }
             // Give large text its own row instead of shrinking it beside the controls.
             if textSize.isAccessibilitySize { headerTitle.padding(.horizontal, 2) }
-        }.padding(.horizontal, 12).padding(.vertical, 8)
+        }.padding(.horizontal, 14).padding(.vertical, Calc84Layout.headerInset)
+    }
+    private func librarySymbol(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.title3.weight(.semibold))
+            .dynamicTypeSize(.xSmall ... .xxxLarge)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    @ViewBuilder private var headerActions: some View {
+        let add = Button { adding = true } label: { librarySymbol("plus") }
+            .accessibilityLabel("Add to Library").disabled(vault.busy)
+        let settingsButton = Button { settings = true } label: { librarySymbol("gearshape") }
+            .accessibilityLabel("Settings")
+        #if targetEnvironment(simulator) && CALC84_REVIEW_B
+        HStack(spacing: 0) {
+            add
+            Divider().frame(height: 20).accessibilityHidden(true)
+            settingsButton
+        }.modifier(Calc84Glass(tint: glassTint, shape: Capsule(), interactive: false))
+        #else
+        add.foregroundStyle(Calc84Palette.color(.onAccent, theme: theme))
+            .background(Calc84Palette.color(.accent, theme: theme).opacity(vault.busy ? 0.45 : 1), in: Circle())
+        settingsButton.modifier(Calc84Glass(tint: glassTint, shape: Circle()))
+        #endif
     }
     private var headerTitle: some View {
         Text(selecting ? "\(selection.count.formatted()) \(selection.count == 1 ? "Snap Selected" : "Snaps Selected")" : showingAlbums ? "Albums" : searching ? "Search" : "Library")
-            .font(.title2.bold()).monospacedDigit()
-            .lineLimit(textSize.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(textSize.isAccessibilitySize ? 1 : 0.75)
+            .font(Calc84Layout.headerFont).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
     private var receivedFiles: some View {
@@ -462,7 +484,7 @@ private struct LibraryPane: View {
                     VStack(alignment: .leading, spacing: 0) { countAndSort; filterButtons }
                 }
             }
-        }.padding(.horizontal, 14).padding(.vertical, 4)
+        }.padding(.horizontal, 14).padding(.vertical, Calc84Layout.headerInset / 2)
             .overlay(alignment: .bottom) { Rectangle().fill(Calc84Palette.color(.text, theme: theme).opacity(0.12)).frame(height: 0.5) }
     }
     private var countAndSort: some View {
@@ -517,15 +539,29 @@ private struct LibraryPane: View {
         return Text(filteringUnfiledSnaps ? "\(count) Without Albums" : count).font(.subheadline.weight(.semibold)).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
     }
+    @ViewBuilder private func filterLabel(_ value: String) -> some View {
+        let text = value == "Favorites" ? "Favs" : value
+        #if targetEnvironment(simulator) && CALC84_REVIEW_B
+        Image(systemName: value == "Photos" ? "photo" : value == "Videos" ? "video" : "heart")
+            .font(.body.weight(.medium)).dynamicTypeSize(.xSmall ... .xxxLarge)
+            .accessibilityLabel(text)
+        #else
+        Text(text).font(.subheadline.weight(filter == value ? .bold : .medium))
+            .fixedSize(horizontal: true, vertical: true)
+        #endif
+    }
     private var filterButtons: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Calc84Layout.filterSpacing) {
             ForEach(["Photos", "Videos", "Favorites"], id: \.self) { value in
                 Button { setFilter(filter == value ? "All" : value) } label: {
-                    Text(value == "Favorites" ? "Favs" : value).font(.subheadline.weight(filter == value ? .bold : .medium))
-                        .fixedSize(horizontal: false, vertical: true)
+                    filterLabel(value)
                         .foregroundStyle(Calc84Palette.color(filter == value ? .accent : .muted, theme: theme))
-                        .frame(minHeight: 44)
-                        .overlay(alignment: .bottom) { if filter == value { Capsule().fill(.tint).frame(height: 2) } }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(Calc84Palette.color(.accent, theme: theme)
+                            .opacity(filter == value ? 0.10 : 0), in: Capsule())
+                        .overlay(alignment: .bottom) {
+                            if filter == value { Capsule().fill(.tint).frame(width: 16, height: 3) }
+                        }.contentShape(Rectangle())
                 }.accessibilityAddTraits(filter == value ? .isSelected : [])
             }
         }

@@ -1,4 +1,8 @@
-# Storage and recovery design · 0.10.0
+# Calc84 storage and recovery
+
+**0.16.0 (32) review.** Preserve the existing app identity, container, Keychain records, preferences, archived identifiers and encryption formats. See the [compatibility inventory](Docs/BRANDING.md) and [device acceptance checks](DEVICE-CHECKS.md). New backup naming requires successful native and offline recovery tests. Dated notes below include previous versions.
+
+Public GitHub testing uses synthetic fixtures only. Do not upload private data, credentials, raw logs, simulator containers or an installable IPA. The workflow must encrypt any device package on the runner before uploading it and keep private decryption material off the service.
 
 ## 0.10.0 additions
 
@@ -38,7 +42,7 @@ crop and still-frame preferences contain only numeric values and opaque item IDs
 
 Encrypt photo/video/file contents and library metadata at rest and in portable backups. The calculator is an appearance choice, not encryption or proof of concealment.
 
-No Arithen account, application telemetry, developer server, or embedded cloud credentials. Optional MEGA and Koofr connections contact the user's provider directly. PhotoKit can fetch iCloud originals when importing; a selected Files provider can also handle snapshot transport. System backups can include encrypted app files, but are not a substitute for tested portable recovery.
+No Calc84 account, application telemetry, developer server, or embedded cloud credentials. Optional MEGA and Koofr connections contact the user's provider directly. PhotoKit can fetch iCloud originals when importing; a selected Files provider can also handle snapshot transport. System backups can include encrypted app files, but are not a substitute for tested portable recovery.
 
 ## Optional cloud transport
 
@@ -112,7 +116,7 @@ A serial storage actor and UI generation checks prevent stale operations from re
 
 ## Portable format
 
-New exports use **ARITHB03 / `.arithenbackup`**: two authenticated recovery catalogs, a per-snapshot HKDF-SHA256 catalog key, header binding and indexed ciphertext digests. Resource AES-GCM remains independently authenticated before publishing restored data. Ordinary restoration is strict; explicitly requested salvage reports unavailable items and requires import confirmation. See [the full protocol, research and limits](Docs/BACKUP-DESIGN-2026-11-22.md).
+New exports use **ARITHB03 / `.calc84backup`**: two authenticated recovery catalogs, a per-snapshot HKDF-SHA256 catalog key, header binding and indexed ciphertext digests. Resource AES-GCM remains independently authenticated before publishing restored data. Ordinary restoration is strict; explicitly requested salvage reports unavailable items and requires import confirmation. See [the full protocol, research and limits](Docs/BACKUP-DESIGN-2026-11-22.md).
 
 ### Legacy C84B0001 / C84B0002 readers
 

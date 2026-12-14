@@ -42,4 +42,43 @@ final class CalculatorTests: XCTestCase {
         }
         XCTAssertThrowsError(try Calculator.evaluate(String(repeating: "(", count: 300)))
     }
+
+    func testDisplayRoundsToTwelveSignificantDigitsAndRemainsAnOperand() throws {
+        for (expression, expected) in [("0.1+0.2", "0.3"), ("1/3", "0.333333333333"),
+                                       ("2/3", "0.666666666667"), ("-0", "0")] {
+            let displayed = Calculator.display(try Calculator.evaluate(expression))
+            XCTAssertEqual(displayed, expected, expression)
+            XCTAssertEqual(Calculator.display(try Calculator.evaluate(displayed)), expected, expression)
+        }
+        let large = Calculator.display(try Calculator.evaluate("10^15"))
+        XCTAssertEqual(try Calculator.evaluate(large + "/10^15"), 1)
+    }
+
+    func testDecimalPointGrammarRejectsAmbiguousSeparators() throws {
+        // The keypad and history use a fixed decimal point in every region.
+        XCTAssertEqual(try Calculator.evaluate(".5+2.25"), 2.75)
+        for expression in ["1,25", "1,234.5", "1.2.3", "2,3,4"] {
+            XCTAssertThrowsError(try Calculator.evaluate(expression), expression)
+        }
+    }
+
+    func testUndefinedAndOverflowingOperandsReportErrorsBeforeTheyCanBecomeFinite() throws {
+        for expression in ["1/(1/0)", "sqrt(-1)^0", "1/10^999"] {
+            XCTAssertThrowsError(try Calculator.evaluate(expression), expression) { error in
+                guard let calculation = error as? CalculationError, case .nonFinite = calculation else {
+                    return XCTFail("Expected an undefined result for \(expression)")
+                }
+            }
+        }
+        XCTAssertThrowsError(try Calculator.evaluate("1/1e999"))
+        XCTAssertEqual(try Calculator.evaluate("1/(1/4)"), 4)
+        XCTAssertEqual(try Calculator.evaluate("2^-3"), 0.125)
+    }
+
+    func testLongInputAtParserLimitAndRecoveryAfterError() throws {
+        let prefix = String(repeating: "1+", count: 127)
+        XCTAssertEqual(try Calculator.evaluate(prefix + "10"), 137)
+        XCTAssertThrowsError(try Calculator.evaluate(prefix + "100"))
+        XCTAssertEqual(try Calculator.evaluate("6/2"), 3)
+    }
 }

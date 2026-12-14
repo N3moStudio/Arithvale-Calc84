@@ -1,5 +1,7 @@
 # November 14 refinement
 
+> **Historical record.** Names, test results and instructions here apply to the earlier revision. See [current status](../PROJECT_STATUS.md) and [setup](../SETUP.md).
+
 Source baseline: `1849f484f5006fb36ae286f76702ce6fc93fc391`, clean main checkout. The local delivery record and source-bound GitHub report establish that 0.12.6/build 22 was built and delivered; the version declaration alone does not. No physical-device acceptance is recorded. This task is local source work, with no IPA, source push, release, signing or other-app changes.
 
 ## Feature and state inventory, before edits
@@ -19,7 +21,7 @@ Source baseline: `1849f484f5006fb36ae286f76702ce6fc93fc391`, clean main checkout
 | Connected folders / retention | BackupFolder bookmark, AutomaticFolderBackups journal; automaticFolderBackup | Dedicated folder page, real connection errors, daily foreground schedule and seven verified automatic copies; external/manual copies untouched. |
 | Cloud | CloudBackupModel, credentials Keychain, encrypted per-provider policy | MEGA/Blomp dedicated details, manual/automatic selection, exclusions, cellular preference, Pause/retry/disconnect/recovery all retained. |
 | OCR/storage/duplicates | LibraryTextSearch encrypted index, LibraryStorage, VaultModel | Privacy & Access → Photo Indexing; Settings → Storage. Preserve opt-outs, post-import scheduling, power gates, scan/cancel/review; no preselected duplicate deletion. |
-| Lock/privacy/appearance/about | AppearanceRoot, ArithenTheme, existing defaults and app identity | Seven themes, standard Liquid Glass/accessibility fallback, larger appearance card, privacy controls and notices. No root replacement or new settings migration. |
+| Lock/privacy/appearance/about | AppearanceRoot, Calc84Theme, existing defaults and app identity | Seven themes, standard Liquid Glass/accessibility fallback, larger appearance card, privacy controls and notices. No root replacement or new settings migration. |
 
 ## Evidence and priorities
 
@@ -55,7 +57,7 @@ Apple guidance supports keeping glass in the controls/navigation layer and prese
 
 ## Subsequent authorized GitHub build and simulator result
 
-The user subsequently authorized the IPA and simulator job. Run [43657145638](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/43657145638), source `ffb987ff55eea2fc495d6a72110f05697d886f24`, passed **141 core / 13 independent recovery tests**, native device compilation/package validation and **1 complete simulator UI test (0 failed, 0 skipped)** on iPhone 17 Pro / iOS 26.2. CI used the pinned recovery dependency. Eleven planned screenshots were reviewed. Build 23 was delivered as Arithen-0.12.7.ipa, replacing only this app's old IPA.
+The user subsequently authorized the IPA and simulator job. Run [43657145638](https://github.com/N3moStudio/Calc84/actions/runs/43657145638), source `ffb987ff55eea2fc495d6a72110f05697d886f24`, passed **141 core / 13 independent recovery tests**, native device compilation/package validation and **1 complete simulator UI test (0 failed, 0 skipped)** on iPhone 17 Pro / iOS 26.2. CI used the pinned recovery dependency. Eleven planned screenshots were reviewed. Build 23 was delivered as Arithen-0.12.7.ipa, replacing only this app's old IPA.
 
 The UI journey covers normal setup/authentication, calculator evaluation and stale-entry hold protection, filter/sort controls, Recently Deleted tab retention and Albums reselect, settings/import/check screens, privacy indexing, lock/unlock, relaunch, largest text and an Ion theme change. It does not populate/import media or exercise real providers.
 

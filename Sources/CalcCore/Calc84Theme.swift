@@ -10,7 +10,7 @@ public enum Calc84Theme: String, CaseIterable, Identifiable, Sendable {
     public var title: String { rawValue.capitalized }
     public var detail: String {
         switch self {
-        case .glacier: return "Ice blue & silver"
+        case .glacier: return "Mint & deep blue"
         case .afterhours: return "Ink & violet"
         case .porcelain: return "Chalk & graphite"
         case .ion: return "Citron & graphite"
@@ -29,8 +29,8 @@ public enum Calc84Theme: String, CaseIterable, Identifiable, Sendable {
         let light: [Int], night: [Int]
         switch self {
         case .glacier:
-            light = [0x255BA4, 0xFFFFFF, 0x3D6594, 0xF2F6FB, 0xFFFFFF, 0x17283B, 0x53667D]
-            night = [0xB5D9FF, 0x10243D, 0xACCCF0, 0x111923, 0x1B2633, 0xEFF5FC, 0xA7BACF]
+            light = [0x006D64, 0xFFFFFF, 0x305F69, 0xEFF7F8, 0xFFFFFF, 0x10273A, 0x4D6474]
+            night = [0x63E6CD, 0x082C30, 0xA7CECE, 0x0B1626, 0x152639, 0xF0F8FD, 0xAAC1D4]
         case .afterhours:
             light = [0x7142A9, 0xFFFFFF, 0x67528F, 0xF4F1FA, 0xFFFFFF, 0x252037, 0x665879]
             night = [0xD1B4FF, 0x271440, 0xBFB0E4, 0x12101B, 0x211D2F, 0xF4EFFF, 0xB8ACCB]

@@ -1,55 +1,72 @@
-# Build Arithen
+# Build Calc84
 
+Use a clean checkout of the approved revision on a Mac with Swift 6, Xcode, the matching iOS SDK and simulator runtime, XcodeGen, Python 3.11+ and xtool. The minimum deployment target is iOS 17.0. Native device and simulator builds need different MEGA dependency slices. Prepare the correct slice before each phase.
 
-GitHub Actions builds each push to `main`; the **Build Arithen IPA** workflow can
-also be started manually. A successful run provides an IPA, source archive, test
-logs, and a build report as its downloadable artifact. Failed runs retain logs
-for diagnosis and do not produce a verified release kit.
+## GitHub simulator testing
 
-For local builds, use Swift 6 and xtool with Xcode's iOS SDK on macOS, or the
-configured iOS 27.1 Darwin SDK in WSL/Linux:
+Use the [Calc84 iPhone review workflow](../.github/workflows/ipa.yml) on `N3moStudio/Calc84`, branch `review/native-32`. Inspect the exact revision, workflow permissions, uploads and trigger before pushing or running it manually. Treat branch content, logs and Actions artifacts as public. Only approved sanitized synthetic screenshots, structured QA results, a summary and the encrypted device package belong in the review artifacts. Keep the decryption key, original app data, raw logs, Xcode result bundles, recovery files and unencrypted IPA private. The app release and website deployment each require separate approval.
+
+From the repository root, install the pinned recovery dependency and start with the core and offline recovery suites.
+
+```sh
+python3 -m venv .build/ci-python
+.build/ci-python/bin/python -m pip install -r Scripts/recovery-requirements.txt
+python3 Scripts/verify_release.py --python "$PWD/.build/ci-python/bin/python"
+```
+
+The verifier runs the Swift and Python tests and records their logs, counts and input hashes under `.build/verification`. Existing reports apply only to the matching source. Apple builds use system CryptoKit and CommonCrypto. The Linux test path uses Swift Crypto with `Scripts/Linux-Package.resolved`. Neither a core build nor a project specification runs the iOS app.
+
+## Native review
+
+Run each phase on the same source revision in a separate clean checkout. Use macOS with an installed runtime and room for synthetic videos, simulator data and DerivedData. Set `phase` to one of `upgrade`, `designs`, `setup`, `journey`, `media` and `devices`. Check the current pinned Xcode version and runtime in the workflow.
+
+```sh
+export CALC84_SIMULATOR_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-26-2
+export CALC84_DEVICE="iPhone 17 Pro"
+phase=upgrade
+python3 Scripts/prepare_mega.py --simulator
+if [ "$phase" = media ]; then bash Scripts/review_media.sh prepare; fi
+python3 Scripts/prepare_simulator.py
+python3 Scripts/review_native.py --phase "$phase"
+```
+
+The upgrade phase builds the prior revision with the test fixture added. It writes an encrypted disposable library, test Keychain entries and backups, then installs the new app on the same simulator without uninstalling the earlier one. A missing seed, wrong credential, lost settings, altered metadata or different bytes blocks the package. Keep the test snapshot on the runner. Never upload it.
+
+Collect the six structured `.build/review/<phase>.json` reports into one folder. Run the following from a final clean checkout of the tested revision with the reports under `.build/review`. Inspect skipped cases, failures and omissions separately.
+
+```sh
+python3 Scripts/review_native.py --collect .build/review
+```
+
+The generator creates `.build/simulator/Calc84Simulator.xcodeproj` with scheme `Calc84`. Require successful `build-for-testing` and `test-without-building` with nonzero counts for **both** `Calc84AppTests` and `Calc84UITests`. Never include the test-only **Calc84 Samples** target, synthetic fixtures or variant B in a device package.
+
+See [provider test boundaries](CLOUD-TESTS.md), [phone acceptance](../DEVICE-CHECKS.md) and [design notes](../DESIGN.md).
+
+## Verified device package
+
+After collecting all six phases, prepare the device slice in the final checkout. The verifier reads the completed native report from `.build/review/native-review.json` by default. Supply the Python environment above.
 
 ```sh
 python3 Scripts/prepare_mega.py
-python3 -m venv .build/recovery-venv
-.build/recovery-venv/bin/python -m pip install -r Scripts/recovery-requirements.txt
-python3 Scripts/verify_release.py --ipa --python "$PWD/.build/recovery-venv/bin/python"
+python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
 ```
 
-The verifier runs tests and build sequentially because they share .build. It writes full logs and input hashes, then produces an ignored `Releases/Arithen-<version>-test-<hash>/` test kit. Any changed source invalidates the evidence. Output: xtool/Arithen.ipa. Bundle identifier: studio.n3mo.calc84.
+This step repeats core and offline checks, invokes xtool and checks the package. Keep unencrypted outputs on the authorized build host. The expected intermediate output is `xtool/Calc84.ipa`. The verified candidate should be named `Calc84-0.16.0-build-32.ipa` in its private `Releases/` subdirectory. Verify `Payload/Calc84.app/Calc84`, identifier `studio.n3mo.calc84`, exact version and build from `Brand.json`, icon, contents, notices, signing and entitlements. Record the size and SHA-256 digest of the actual delivery file. An unsigned package needs a compatible installer and signing identity. Changing the identity or data container can prevent access to the existing library.
 
-Apple builds use system CryptoKit/CommonCrypto. Linux tests use pinned Swift
-Crypto 4.3.1; the verifier copies `Scripts/Linux-Package.resolved` to the ignored
-root `Package.resolved` before running them. When running `swift test` directly
-on Linux, copy that lockfile first. The Linux dependency graph is omitted on
-macOS so packaging cannot request unused Swift Crypto resource bundles.
-
-`prepare_mega.py` downloads checksum-pinned MEGA source and iOS arm64 dependencies into ignored Vendor folders. They are not required for core-only tests. Native builds require them. No credentials are part of the build. The native MEGA dependency bundle is device-only; simulator builds need matching simulator libraries.
-
-The minimum iOS version is 17.0. The verifier records Xcode's selected iOS SDK on
-macOS, or the configured Darwin SDK version on Linux, and passes that version to
-the linker through `ARITHEN_IOS_SDK_VERSION`. This prevents SwiftPM/xtool fallback
-SDK metadata. Linux defaults to 27.1; when changing its SDK, update the package's
-default and verifier SDK value together. Packaging checks the binary against the
-recorded SDK. Rejected packages are saved as `UNVERIFIED-Arithen.ipa` with their
-diagnostic logs, never in a successful release kit.
-
-For independent recovery tests: set C84_FIXTURE_DIR to a new persistent folder, run the Swift fixture test, then Scripts/test_recovery.py with the same environment setting.
-
-See [SECURITY.md](../SECURITY.md), [DESIGN.md](../DESIGN.md), and [DEVICE-CHECKS.md](../DEVICE-CHECKS.md).
-
+For the public Actions run, the workflow invokes `.build/ci-python/bin/python Scripts/seal_ipa.py` before uploading `Calc84.ipa.enc` and `summary.json`. Verify the intended recipient and package digest before use. Keep the private decryption key off GitHub.
 
 ## Recover without the app
 
-Install Python 3.10+ and the dependency once:
+Use a trusted computer. Install Python 3.10+ and the pinned dependency before going offline. Keep the original archive unchanged. Provide the original secret interactively, outside shell history and logs.
 
 ```sh
 python -m pip install -r Scripts/recovery-requirements.txt
-python Scripts/recover.py "Library.c84backup" --verify-only
-python Scripts/recover.py "Library.c84backup" --output "Recovered originals"
+python Scripts/recover.py "Library.calc84backup" --verify-only
+python Scripts/recover.py "Library.calc84backup" --output "Recovered originals"
 ```
 
-On Windows, **Recover Vault.cmd** prompts for the file, a new output folder, and the secret after Python/dependency installation. Recovery runs offline and supports old/new backups. It writes originals plus metadata.json. Add --include-deleted for Recently Deleted. Recovered output is unencrypted.
+Use the archive's actual name. Historical formats remain supported. On Windows, **Recover Vault.cmd** provides prompts for an archive, output folder and secret. Choose a new output folder. Recovered originals and `metadata.json` are ordinary unencrypted files. Add `--include-deleted` for Recently Deleted items. Use `--salvage` only when intentionally requesting partial recovery of a damaged indexed archive.
 
-For cloud recovery without the app, download the entire `c84/v1/<library ID>` folder from the provider, keeping `objects/` and `snapshots/` together. Give `recover.py` a `.c84cloud` file inside `snapshots/` instead of a `.c84backup`. The same recovery key is required. The tool checks and assembles the encrypted records offline before extraction.
+For a provider snapshot, download the complete `c84/v1/<library ID>` folder with `objects/`, all parts and `snapshots/` intact. Give the reader a `.c84cloud` file in `snapshots/`. The tool assembles and verifies encrypted records locally.
 
+[Compatibility](BRANDING.md) · [Security](../SECURITY.md) · [Rights and notices](../NOTICE.md)

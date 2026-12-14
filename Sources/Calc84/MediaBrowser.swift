@@ -316,14 +316,46 @@ private struct MediaDetailsView: View {
     let item: VaultItem
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.calc84Theme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+
+    private func fileDetails(_ value: VaultItem) -> some View {
+        let type = UTType(value.contentType)
+        let sizeText = ByteCountFormatter.string(fromByteCount: Int64(value.byteCount), countStyle: .file)
+        let typeText = type?.localizedDescription ?? value.contentType
+        let symbol = type?.conforms(to: .movie) == true ? "film" : type?.conforms(to: .image) == true ? "photo" : "doc"
+        return Group {
+            #if targetEnvironment(simulator) && CALC84_REVIEW_B
+            let layout = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                Image(systemName: symbol).font(.title2)
+                    .foregroundStyle(Calc84Palette.color(.accent, theme: theme)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(value.name).font(.headline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text("\(typeText) · \(sizeText)").font(.subheadline)
+                        .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }.padding(.vertical, 4)
+            #else
+            Label {
+                Text(value.name).font(.headline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(Calc84Palette.color(.accent, theme: theme))
+            }
+            LabeledContent("Type", value: typeText)
+            LabeledContent("Size", value: sizeText)
+            #endif
+        }
+    }
     var body: some View {
         let item = vault.items.first(where: { $0.id == self.item.id }) ?? self.item
         NavigationStack {
             ThemedForm {
                 Section("File") {
-                    Text(item.name).textSelection(.enabled)
-                    LabeledContent("Type", value: UTType(item.contentType)?.localizedDescription ?? item.contentType)
-                    LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(item.byteCount), countStyle: .file))
+                    fileDetails(item)
                     if !item.albumNames.isEmpty { LabeledContent("Albums", value: item.albumNames.joined(separator: ", ")) }
                     if let tags = item.tags, !tags.isEmpty { LabeledContent("Tags", value: tags.joined(separator: ", ")) }
                 }

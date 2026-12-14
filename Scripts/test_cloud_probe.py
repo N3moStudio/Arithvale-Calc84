@@ -47,8 +47,8 @@ class ProbeRunnerTests(unittest.TestCase):
                 container = Path(base) / device / "test-container"
                 library = container / "Library"
                 library.mkdir(parents=True)
-                config = library / "arithen-probe-input.json"
-                result = library / "arithen-probe-passed"
+                config = library / "calc84-probe-input.json"
+                result = library / "calc84-probe-passed"
                 updated = container.with_name("new-container")
 
                 def command(argv, **options):
@@ -62,8 +62,9 @@ class ProbeRunnerTests(unittest.TestCase):
                         if outcome == "moved":
                             (updated / "Library" / result.name).write_text(data["nonce"])
                         elif outcome != "skipped":
-                            result.write_text(data["nonce"] if outcome == "pass" else "stale")
-                    return subprocess.CompletedProcess(argv, 0, stdout=b"")
+                            result.write_text(data["nonce"] if outcome in ("pass", "wrong-test") else "stale")
+                    output = b"Test Case '-[Calc84AppTests.CloudProbeTests testConfiguredTransfer]' passed (0.1 seconds)."
+                    return subprocess.CompletedProcess(argv, 0, stdout=output if outcome != "wrong-test" else b"")
 
                 def lookup(*args, **kwargs):
                     return str(updated if updated.exists() else container)
@@ -75,7 +76,7 @@ class ProbeRunnerTests(unittest.TestCase):
                             return probe.run("loopback", self.values)
                     finally:
                         self.assertFalse(config.exists() or result.exists())
-                        self.assertFalse(list((updated / "Library").glob("arithen-probe-*")))
+                        self.assertFalse(list((updated / "Library").glob("calc84-probe-*")))
             finally:
                 os.chdir(old)
 
@@ -83,6 +84,7 @@ class ProbeRunnerTests(unittest.TestCase):
         self.assertTrue(self.exercise("pass"))
         self.assertFalse(self.exercise("skipped"))
         self.assertFalse(self.exercise("stale"))
+        self.assertFalse(self.exercise("wrong-test"))
 
     def test_timeout_still_cleans_up(self):
         with self.assertRaises(subprocess.TimeoutExpired):

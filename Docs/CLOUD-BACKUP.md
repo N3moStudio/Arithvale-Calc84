@@ -36,7 +36,7 @@ all future files with similar content or names.
 ## What leaves the phone
 
 The cloud stores separate encrypted objects and recovery catalogs, rather than
-one portable `.arithenbackup` file. [Archive formats, restored dates and safeguards](BACKUP-AND-PHOTOS.md).
+one portable `.calc84backup` file. [Archive formats, restored dates and safeguards](BACKUP-AND-PHOTOS.md).
 
 Only eligible originals and their own thumbnails/Live Photo companions go into a
 provider’s snapshot. Its encrypted catalog excludes other items’ filenames,
@@ -62,7 +62,7 @@ checked Files backup. This status records the last check. Files can serve a
 local cache, an account can change, and later metadata edits can require a new
 backup. Use **Recheck All Remote Files** to read the current eligible set again.
 
-**Require Cloud Backup Before Deletion** starts off. When enabled, Arithen
+**Require Cloud Backup Before Deletion** starts off. When enabled, Calc84
 requires a fresh check covering the entire Photos import in one approved
 MEGA or Koofr account. Review the destination before confirming. In manual
 mode this can add the imported items to the saved selection. Never Upload
@@ -72,7 +72,7 @@ Removing them still requires your confirmation and the iOS Photos prompt.
 ## Resume a large backup
 
 Retry **Back Up** after a disconnect. For new encrypted objects larger than
-16 MiB, Arithen checks completed parts and sends missing or damaged parts.
+16 MiB, Calc84 checks completed parts and sends missing or damaged parts.
 The current part can start over. Previously uploaded whole objects stay in
 place. Checking an older whole object can require space for a full download.
 
@@ -85,7 +85,7 @@ their existing format.
 ## Connect an account
 
 - **MEGA** uses the official SDK 10.20.0. Supply your own developer app key from [MEGA](https://mega.nz/sdk), your sign-in, and a two-factor code if required. Never enter a recovery key in the app key field. The session stays in the device Keychain. Transfer allowances can delay upload verification or recovery.
-- **Koofr** uses [WebDAV](https://koofr.eu/help/koofr_with_webdav/how-do-i-connect-a-service-to-koofr-through-webdav/) over HTTPS. Enter your email and generate an [app password for Arithen](https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/). Koofr starts in manual mode with no items selected. Sign in to Koofr periodically and watch for [inactivity notices](https://koofr.eu/help/privacy-and-safety-on-koofr/i-received-an-email-your-account-will-be-removed-due-to-inactivity-what-does-it-mean/).
+- **Koofr** uses [WebDAV](https://koofr.eu/help/koofr_with_webdav/how-do-i-connect-a-service-to-koofr-through-webdav/) over HTTPS. Enter your email and generate an [app password for Calc84](https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/). Koofr starts in manual mode with no items selected. Sign in to Koofr periodically and watch for [inactivity notices](https://koofr.eu/help/privacy-and-safety-on-koofr/i-received-an-email-your-account-will-be-removed-due-to-inactivity-what-does-it-mean/).
 - **iCloud Drive & Files** connects a private folder for full encrypted archives. Google Drive and OneDrive can also appear in [Files](https://support.apple.com/en-us/102238) after you install their apps and sign in. Some providers allow single-file saves only. Use **Backups → Create Backup** in that case. Files can read a cached copy before remote upload finishes. Open the copy on another device and use **Check a Backup** to verify recovery.
 
 After approval, **Test Connection** asks you to confirm the account. It sends
@@ -102,12 +102,12 @@ remote backups. No storage quotas are pooled and there is no two-way phone sync.
 To add part of a snapshot to an open library, choose **Restore Items or Test
 Recovery → Find Backups**, pick the snapshot and enter its original recovery
 key. Tap **Choose Items to Restore**, choose albums or individual items and
-confirm **Add to Library**. Arithen reads the encrypted catalog, then downloads
+confirm **Add to Library**. Calc84 reads the encrypted catalog, then downloads
 only the chosen originals, their thumbnails and paired videos. Exact matches
 can merge album memberships and tags. The destination keeps its key. Its
 approved automatic backups can include the newly restored items.
 
-**Test Cloud Recovery** downloads and authenticates a snapshot without replacing
+**Test Recovery** downloads and authenticates a snapshot without replacing
 your library. New-library setup requires an empty installation, the source
 recovery key, and saving/confirming a new destination recovery key. A selected-items
 snapshot supplies only its selected items. These are re-encrypted under

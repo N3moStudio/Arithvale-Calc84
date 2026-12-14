@@ -1,0 +1,95 @@
+"""Portable regressions for selectors, approved screenshots and evidence."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from review_gates import (APP, UI, ROOT, HEAVY, SEED, PROBE, REVIEW, PHASES, SCREEN_NAMES,
+                          check_summary, diagnostics, expected, passed_cases, verify_methods)
+from review_native import PHOTO, MOTION, JOURNEY, export_screens
+
+
+class ReviewTests(unittest.TestCase):
+    def test_expected_targets(self):
+        app, ui = expected(APP), expected(UI)
+        self.assertTrue(expected('CalcCoreTests'))
+        self.assertTrue({HEAVY, SEED, PROBE} <= app)
+        self.assertFalse(any(s.endswith('/testWriteSeed') for s in app))
+        self.assertTrue({REVIEW, PHOTO, MOTION, JOURNEY} <= ui)
+        for target, methods in ((APP, app), (UI, ui)):
+            self.assertTrue(all(s.startswith(target + '/') and s.count('/') == 2 for s in methods))
+            print(target, len(methods), 'methods', len({s.split('/')[1] for s in methods}), 'suites')
+
+    def test_xctest_results(self):
+        log = "Test Case '-[Calc84UITests.Calc84UITests testReviewScreenshots]' passed (0.1 seconds)."
+        self.assertEqual(passed_cases(log), {'Calc84UITests/testReviewScreenshots'})
+        self.assertEqual(passed_cases("Test Case 'ResetTests.testGuards' passed"), {'ResetTests/testGuards'})
+        verify_methods(log, {REVIEW})
+        with self.assertRaises(ValueError):
+            verify_methods(log, {REVIEW, PROBE})
+        summary = dict(passedTests=1, totalTestCount=1, skippedTests=0, failedTests=0)
+        check_summary(summary, {REVIEW})
+        for key in summary:
+            with self.assertRaises(ValueError):
+                check_summary(dict(summary, **{key: 2}), {REVIEW})
+        with self.assertRaises(ValueError):
+            check_summary(dict(summary, passedTests=0), set())
+
+    def test_diagnostics_do_not_include_payload(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            diagnostics("AppTests.swift:99: error: Untrusted payload\nTest Case '-[Case testCase]' failed")
+        self.assertIn('AppTests.swift:99', output.getvalue())
+        self.assertNotIn('payload', output.getvalue())
+
+    def test_only_sanitized_screens_export(self):
+        with tempfile.TemporaryDirectory() as base:
+            p = Path(base)
+            (p/'test.png').write_bytes(b'\x89PNG\r\n\x1a\nfixture')
+            def attachment(name):
+                return dict(suggestedHumanReadableName=name + '_0.png', exportedFileName='test.png')
+            names = ['review-calculator', 'automatic', 'failure-screen', 'review-secret']
+            (p/'manifest.json').write_text(json.dumps([{'attachments': list(map(attachment, names))}]))
+            self.assertEqual(list(export_screens(p, p/'out')), ['review-calculator'])
+            for name in ('review-secret', 'review-unlock', 'review-details-private', 'review-screen'):
+                self.assertNotIn(name, SCREEN_NAMES)
+                (p/'manifest.json').write_text(json.dumps([{'attachments': [attachment(name)]}]))
+                with self.assertRaises(ValueError):
+                    export_screens(p, p/name)
+
+    def test_review_upload_allowlist(self):
+        review = (ROOT / '.github/workflows/ipa.yml').read_text()
+        self.assertIn('review/native-32', review)
+        self.assertIn('Scripts/seal_ipa.py', review)
+        self.assertIn('Scripts/verify_release.py --ipa', review)
+        self.assertIn('phase: [' + ', '.join(PHASES) + ']', review)
+        self.assertNotIn('Releases/', review)
+        self.assertNotIn('contents: write', review)
+        allowed = {'.build/review/' + chr(36) + '{{ matrix.phase }}.json',
+                   '.build/review/screens/*/review-*.png', '.build/review/native-review.json',
+                   '.build/sealed/Calc84.ipa.enc', '.build/sealed/summary.json'}
+        lines = review.splitlines()
+        selected = set()
+        for i, line in enumerate(lines):
+            if 'uses: actions/upload-artifact' not in line:
+                continue
+            for j in range(i + 1, len(lines)):
+                key = lines[j].strip()
+                if not key.startswith('path:'):
+                    continue
+                item = key.removeprefix('path:').strip()
+                if item == '|':
+                    for value in lines[j + 1:]:
+                        if not value.startswith('            '):
+                            break
+                        selected.add(value.strip())
+                else:
+                    selected.add(item)
+                break
+        self.assertEqual(allowed, selected)
+
+
+if __name__ == '__main__':
+    unittest.main()

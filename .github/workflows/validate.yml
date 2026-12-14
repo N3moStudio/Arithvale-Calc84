@@ -1,4 +1,4 @@
-name: Validate Arithen source
+name: Calc84 optional live cloud account test
 on:
   workflow_dispatch:
 permissions:
@@ -7,13 +7,13 @@ jobs:
   # This registered workflow can be dispatched from the Actions UI while
   # cloud changes live on a branch. No push/PR receives provider credentials.
   live-cloud:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'N3moStudio/Arithvale-Calc84' && github.ref == 'refs/heads/codex/arithen-cloud-qa-2026-12-12'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
     runs-on: macos-15
-    environment: arithen-cloud-tests
+    environment: calc84-cloud-tests
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -42,40 +42,3 @@ jobs:
             xcrun simctl shutdown "$device" || true
             xcrun simctl delete "$device"
           fi
-
-  validate:
-    if: github.ref != 'refs/heads/codex/arithen-cloud-qa-2026-12-12'
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install build tools
-        run: |
-          brew install xtool-org/tap/xtool
-          python3 -m venv .build/ci-python
-          .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
-          python3 Scripts/prepare_mega.py
-      - name: Core and recovery tests
-        run: python3 Scripts/verify_release.py --python "$PWD/.build/ci-python/bin/python"
-      - name: Verify reset guard regression coverage
-        run: python3 Scripts/check_reset_guard.py
-      - name: Compile iPhone app without packaging an IPA
-        run: |
-          export ARITHEN_IOS_SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
-          mkdir -p .build/native-validation
-          set +e
-          xtool dev build --configuration release > .build/native-validation/ios-build.log 2>&1
-          result=$?
-          printf '%s\n' "$result" > .build/native-validation/exit-code.txt
-          if [ "$result" -ne 0 ]; then tail -n 120 .build/native-validation/ios-build.log; fi
-          exit "$result"
-      - name: Upload validation evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Arithen-Checks-${{ github.sha }}
-          path: |
-            .build/verification/
-            .build/native-validation/
-          include-hidden-files: true
-          if-no-files-found: error

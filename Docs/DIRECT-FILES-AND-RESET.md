@@ -1,10 +1,12 @@
 # Direct Files, recovery and navigation follow-up
 
+> **Historical design notes.** Names, test results and instructions here apply to the earlier revision. See [current status](../PROJECT_STATUS.md) and [setup](../SETUP.md).
+
 ## Import and signing
 
 Direct file selection now accompanies sharing. Backup Import uses the existing document-picker owner and authenticated temporary backup preparation. Choose Files accepts multiple documents through a system copy picker, retains access through dismissal, and queues them through the existing encrypted inbox before Import. Neither route exposes the private library in Files or needs a new iCloud container entitlement. Original files remain unchanged.
 
-FlareStore's official store lists Basic as a distribution certificate without JIT. Its installation guide describes directly signing/installing IPAs. JIT is irrelevant to a standard document picker; no source evidence indicates that Arithen needs a more expensive plan for this feature. This is a compatibility assessment, not a validation of the user's signed app/profile. Do not enable File Browser or iTunes File Sharing merely to import documents: those settings expose app documents and are distinct from user-selected file access.
+FlareStore's official store lists Basic as a distribution certificate without JIT. Its installation guide describes directly signing/installing IPAs. JIT is irrelevant to a standard document picker; no source evidence indicates that Calc84 needs a more expensive plan for this feature. This is a compatibility assessment, not a validation of the user's signed app/profile. Do not enable File Browser or iTunes File Sharing merely to import documents: those settings expose app documents and are distinct from user-selected file access.
 
 Sources checked November 12, 2026:
 - https://flarestore.vip/
@@ -27,6 +29,6 @@ Hide the native tab bar from each tab's content/root/detail and remove the enclo
 Regression tests cover identity-bound erasure, a new empty vault rejecting old credentials, and restoring the untouched external backup. GitHub's source-validation workflow runs core/recovery tests and compiles the iPhone app without creating an IPA. Actual FlareStore picker callbacks, tab-bar appearance, edge-swipe and maximum Dynamic Type require device/simulator acceptance; native compilation is not visual proof.
 
 
-Source validation completed: GitHub run [43373156776](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/43373156776), code commit `d911f52`. All 141 core tests and 13 independent recovery tests passed; the inverted reset guard was rejected and original source restored; iPhone compilation passed. Seven existing MEGA/C++ warnings remained. That validation run did not package an IPA or perform device/simulator visual testing.
+Source validation completed: GitHub run [43373156776](https://github.com/N3moStudio/Calc84/actions/runs/43373156776), code commit `d911f52`. All 141 core tests and 13 independent recovery tests passed; the inverted reset guard was rejected and original source restored; iPhone compilation passed. Seven existing MEGA/C++ warnings remained. That validation run did not package an IPA or perform device/simulator visual testing.
 
-Subsequent delivery: **0.12.6/build 22**, commit `1849f48`, was built and delivered via [43383774456](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/43383774456), with fresh 141 core/13 recovery tests and native/package success. The local delivery record confirms the replacement. November 14 source refinements are separate and are **not** in that IPA; see [current evidence](REFINEMENT-2026-11-14.md). Device acceptance remains unverified.
+Subsequent delivery: **0.12.6/build 22**, commit `1849f48`, was built and delivered via [43383774456](https://github.com/N3moStudio/Calc84/actions/runs/43383774456), with fresh 141 core/13 recovery tests and native/package success. The local delivery record confirms the replacement. November 14 source refinements are separate and are **not** in that IPA; see [current evidence](REFINEMENT-2026-11-14.md). Device acceptance remains unverified.

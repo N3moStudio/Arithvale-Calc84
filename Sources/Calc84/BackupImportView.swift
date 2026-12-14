@@ -170,7 +170,7 @@ struct BackupImportView: View {
                         }
                     }
                     if let error = shared.error ?? input.error ?? review.error {
-                        Section { Label(error, systemImage: "exclamationmark.circle").font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                        Section { OperationFailureLabel(message: error) }
                     }
                     if let notice = input.notice {
                         Section { Text(notice).font(.subheadline).fixedSize(horizontal: false, vertical: true) }

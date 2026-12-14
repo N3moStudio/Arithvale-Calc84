@@ -1,5 +1,25 @@
 # Native Settings Kit adoption - Calc84
 
+## Calc84 build 32 review
+
+Starting commit `5774c88`, build 31. This plan precedes the presentation changes.
+Design A is the normal build. Only a simulator build compiled with
+`CALC84_REVIEW_B` can show design B. The two layouts use identical models,
+navigation, authentication rules and storage. There is no runtime switch.
+
+| Entry | Design A | Design B | Owner and checks |
+| --- | --- | --- | --- |
+| Calculator, History, mode and Settings | Large trailing readout, circular keys and solid Equals | Readout panel and shorter rounded keys | CalculatorView keeps editing, tap, half-second hold, history and lock lifetimes. Check AC, a long result and an error. |
+| Library and selection | Title, quick lock and prominent +. A second Add Photos or Files action opens the same sheet from an empty Library. | Smaller title, grouped actions, photo/video/heart filters and denser grid on wide phones | LibraryPane keeps its tabs, native navigation, query, busy checks and existing picker. Check empty filters, cancel, lock and undo through Recently Deleted. |
+| Item → Details | Readable filename and grouped metadata | Tighter grouping and file summary | MediaDetailsView displays the active item. Preserve the date editor, original files and backup status. |
+| Calculator Settings or private Settings → Make it yours | 70 pt icon and miniature theme previews | 70 pt icon and one swatch row per theme | AppearanceRoot applies compact text once. All seven choices remain. Glacier follows the system with updated teal and ink colors. Bloom stays the default. Titanium and Abyss still read as Bloom. Keep stored theme and surface keys. |
+| Backups, Import Backup, Check a Backup and Files | Grouped action descriptions, full-width progress and explicit warnings | Narrower section spacing and compact progress | Existing task owners, cancellation, recovery key, picker, confirmation and wrong-key paths stay in place. Changing the input or starting a new check clears the previous success. |
+| About → Third-party notices | Source-available license summary, bundled notices including legacy MIT and MediaInfo, selectable text | Same notice route | Existing navigation link, no preference changes. |
+
+Use the original native Back and edge swipe on detail pages. Check both designs
+with enlarged text, Reduce Motion and Reduce Transparency on a simulator or
+device before approving layout. Source checks alone do not verify those states.
+
 ## Library and recovery tools
 
 | Location | Added control | Behavior |
@@ -113,8 +133,8 @@ All model/store names below remain the production implementations. “Unchanged�
 
 | Setting/action | Current location → adopted location | Model/storage | Preserved behavior and gates |
 |---|---|---|---|
-| Theme: all eight choices | Calculator/Library Settings → Appearance; now reached by larger appearance card | `arithen.theme.v1`, `Calc84Theme` | Immediate write only on selection; Bloom fallback/legacy Abyss decoding unchanged; theme never recreates root/navigation |
-| Solid, Liquid Glass, Theme default | Appearance → Surfaces, larger native rows | `arithen.surface.v1`, `ThemeSurface` | Retain all three existing choices, reorder Solid/Glass first; no write on read or theme change; opaque accessibility fallback unchanged |
+| Theme: all eight choices | Calculator/Library Settings → Appearance; now reached by larger appearance card | `Calc84Palette.themeKey`, `Calc84Theme` | Immediate write only on selection; Bloom fallback/legacy Abyss decoding unchanged; theme never recreates root/navigation |
+| Solid, Liquid Glass, Theme default | Appearance → Surfaces, larger native rows | `Calc84Palette.surfaceKey`, `ThemeSurface` | Retain all three existing choices, reorder Solid/Glass first; no write on read or theme change; opaque accessibility fallback unchanged |
 | Reset Appearance | Appearance → same page, separate reset section | Existing Bloom + `theme` defaults | Same explicit reset action; no automatic reset/migration |
 | Scientific buttons / degrees | Calculator Settings → same Calculator group | CalculatorView `@State scientific/degrees` bindings | Original immediate, session-scoped semantics; no new fake persistence |
 | Calculator mode menu/history/clear/evaluation/hold Equals | Calculator → unchanged | CalculatorView, Calculator, DeviceAccess/VaultCode | Outside settings adoption; half-second hold, evaluated-entry guard, throttling, history and lock preserved |

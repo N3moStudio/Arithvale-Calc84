@@ -56,22 +56,31 @@ struct RecoveryTestView: View {
                 Text("Check that this file and recovery key can restore your photos without changing your library. Extra temporary space is required.")
                 SecureField("Recovery key or original password", text: $secret)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(vault.busy)
                 Button("Check Backup") {
-                    if let backup = backupInput.backup { Task { passed = await vault.verifyBackup(url: backup.url, recovery: secret); secret = "" } }
+                    guard let backup = backupInput.backup else { return }
+                    passed = false
+                    Task {
+                        let verified = await vault.verifyBackup(url: backup.url, recovery: secret)
+                        passed = verified && backupInput.backup?.url == backup.url
+                        secret = ""
+                    }
                 }.disabled(backupInput.backup == nil || secret.isEmpty || vault.busy || backupInput.working)
-                if vault.busy { ProgressView("Authenticating backup…") }
+                if vault.busy { OperationProgressView(title: "Authenticating backup…", detail: "") }
                 if vault.canCancelBackup {
                     Button("Cancel Backup", role: .cancel) { vault.cancelBackup() }
                         .disabled(vault.backupActivity?.cancelling == true)
                 }
                 if passed {
-                    Label("Recovery test passed", systemImage: "checkmark.shield.fill")
+                    Label("Recovery test passed", systemImage: "checkmark.shield.fill").font(.headline)
+                        .foregroundStyle(Calc84Palette.color(.accent))
                     Text(vault.status).font(.footnote).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Section { LabeledContent(AppBrand.name, value: AppBrand.version) }
         }.backupPicker(backupInput).navigationTitle("Check a Backup")
             .onChange(of: backupInput.backup?.url) { _, _ in passed = false }
+            .onChange(of: secret) { _, value in if !value.isEmpty { passed = false } }
             .alert("Couldn’t Test Backup", isPresented: Binding(get: { vault.message != nil }, set: { if !$0 { vault.message = nil } })) {
                 Button("Close", role: .cancel) { vault.message = nil }
             } message: { Text(vault.message ?? "") }

@@ -1,8 +1,21 @@
-# Arithen source map
+# Calc84 source map
+
+## 0.16.0 review
+
+See [the active settings map](SETTINGS-FEATURE-MAP.md) and [design guidance](../DESIGN.md) for current navigation. The dated notes below document earlier layouts and components. Their retired controls and historical test results do not describe the current app.
+
+| Area | Main source files and responsibilities |
+| --- | --- |
+| Identity | Brand.json, AppBrand.swift, Info.plist, Calc84Identity.swift and AppIcon.png define the visible name and artwork. See [compatibility constraints](BRANDING.md). |
+| Album browsing | LibrarySmartAlbum.swift, AlbumLibraryView.swift and LibraryMonthPicker.swift group and navigate active items. CaptureMetadataEditor.swift changes the stored date and coordinates. |
+| Backup verification | BackupHealth.swift, BackupHealthView.swift and PhotoBackupProof.swift scope checks to the library and connection. CloudConnectionTest.swift verifies test-only encrypted samples. |
+| Large uploads and recovery | CloudParts.swift handles segmented ciphertext. CloudRecoveryReview.swift and CloudRecoveryPicker.swift authenticate a snapshot and restore selected originals and related resources. |
+| Transfers and storage | OfflineTransferView.swift prepares a full encrypted archive. StorageOptimizerView.swift and StoragePlanning.swift provide duplicate review and provider forecasts. |
+| Credits and licenses | AboutView.swift displays the source license, credits, earlier MIT text and component notices from Resources. [Rights and notices](../NOTICE.md) define the scope. |
 
 ## November 22 backup replacement
 
-`ArithenBackupArchive` owns the ARITHB03 container, redundant authenticated catalogs, HKDF catalog subkeys and indexed resource copies. `VaultRepository` owns source authentication, strict or explicitly recoverable staged restoration and dependency filtering. `CloudSnapshot` v2 embeds the authenticated envelope; `validateCloudRecovery` binds the public download inventory to it. `BackupImportView` / `BackupReviewModel` own explicit partial-recovery confirmation; `BackupReviewTests` exercise its credential gate, cancellation and retry in the simulator. `IndexedBackupRecoveryTests` cover source removal, metadata redundancy, damaged-resource recovery and committed-index export guards. `AutomaticFolderBackups.Receipt.archiveExtension` preserves legacy filenames while new saves use `.arithenbackup`. `Scripts/recover.py` is an independent reader with explicit salvage reporting. See [design and research](BACKUP-DESIGN-2026-11-22.md); new format work supersedes the earlier no-schema-change statement below.
+`Calc84BackupArchive` owns the ARITHB03 container, redundant authenticated catalogs, HKDF catalog subkeys and indexed resource copies. `VaultRepository` owns source authentication, strict or explicitly recoverable staged restoration and dependency filtering. `CloudSnapshot` v2 embeds the authenticated envelope; `validateCloudRecovery` binds the public download inventory to it. `BackupImportView` / `BackupReviewModel` own explicit partial-recovery confirmation; `BackupReviewTests` exercise its credential gate, cancellation and retry in the simulator. `IndexedBackupRecoveryTests` cover source removal, metadata redundancy, damaged-resource recovery and committed-index export guards. `AutomaticFolderBackups.Receipt.archiveExtension` preserves legacy filenames while new saves use `.calc84backup`. `Scripts/recover.py` is an independent reader with explicit salvage reporting. See [design and research](BACKUP-DESIGN-2026-11-22.md); new format work supersedes the earlier no-schema-change statement below.
 
 ## November 22 media chronology follow-up
 
@@ -10,7 +23,7 @@
 
 ## November 21 reliability changes
 
-`VaultOperationGate` owns serial work; VaultModel/CloudBackupModel/shared preparation release only their token. `CloudReceipt.matches` scopes status to library identity. `SharedFileInbox.scan` isolates unreadable entries, `DownloadLength` checks bounded transfer lengths. `VaultRepository.updateMany/removeMany` commit selections once. `DeviceAccessBackoff` preserves existing cooldown policy. `Tests/ArithenAppTests` runs production app-model/picker/coordination tests in the generated simulator host; `ArithenUITests` exercises normal UI. See RELIABILITY-2026-11-21.md.
+`VaultOperationGate` owns serial work; VaultModel/CloudBackupModel/shared preparation release only their token. `CloudReceipt.matches` scopes status to library identity. `SharedFileInbox.scan` isolates unreadable entries, `DownloadLength` checks bounded transfer lengths. `VaultRepository.updateMany/removeMany` commit selections once. `DeviceAccessBackoff` preserves existing cooldown policy. `Tests/Calc84AppTests` runs production app-model/picker/coordination tests in the generated simulator host; `Calc84UITests` exercises normal UI. See RELIABILITY-2026-11-21.md.
 
 ## November 14 source refinement
 
@@ -26,13 +39,13 @@ Delivered 0.12.7/build 23 from `ffb987ff` with passing GitHub native and simulat
 
 - `.github/workflows/ipa.yml`: core storage/recovery gate followed by independent native IPA and arm64 simulator jobs; simulator pins Xcode/iOS 26.2 and creates a fresh disposable device.
 - `Scripts/prepare_simulator.py`: generated Xcode host built from production app sources and real MEGA dependencies; simulator-only resource adapter under ignored build output.
-- `Tests/ArithenUITests/ArithenUITests.swift`: ordinary setup/authentication, calculator, tabs, backup/import/settings, lock and large-text/theme journey with screenshots.
+- `Tests/Calc84UITests/Calc84UITests.swift`: ordinary setup/authentication, calculator, tabs, backup/import/settings, lock and large-text/theme journey with screenshots.
 - `.github/workflows/simulator-diagnostics.yml`: optional xcresult diagnostics export from an existing simulator artifact.
 - `MemoryGrid`, `AlbumLibraryView`, `VaultModel`: removed unused published presentation flags that caused a teardown exclusivity crash; actual media privacy cleanup and lock state remain synchronous.
 
 ## 0.12.4 native settings presentation
 
-`SettingsComponents` keeps decorative row symbols within their slots at accessibility sizes while labels retain full Dynamic Type; it contains host-themed native row labels, the larger branded appearance card and adaptive theme tiles. `ArithenIdentity` shares the original artwork. `Appearance` keeps the existing root/type/storage policy and refines list surfaces/spacing/selection. `VaultSettingsView` owns the overview and backup export/picker state; `BackupSettingsDetails` provides focused folder, status, reminder and help pages without owning that export state. Calculator/Cloud/About reuse the presentation while retaining original task handlers. See [complete feature map](SETTINGS-FEATURE-MAP.md), [adoption and checks](SETTINGS-ADOPTION.md), and `UI/NativeSettingsKit` for the unlinked reference/notices.
+`SettingsComponents` keeps decorative row symbols within their slots at accessibility sizes while labels retain full Dynamic Type; it contains host-themed native row labels, the larger branded appearance card and adaptive theme tiles. `Calc84Identity` shares the original artwork. `Appearance` keeps the existing root/type/storage policy and refines list surfaces/spacing/selection. `VaultSettingsView` owns the overview and backup export/picker state; `BackupSettingsDetails` provides focused folder, status, reminder and help pages without owning that export state. Calculator/Cloud/About reuse the presentation while retaining original task handlers. See [complete feature map](SETTINGS-FEATURE-MAP.md), [adoption and checks](SETTINGS-ADOPTION.md), and `UI/NativeSettingsKit` for the unlinked reference/notices.
 
 ## 0.12.3 calculator entry
 
@@ -50,7 +63,7 @@ Delivered 0.12.7/build 23 from `ffb987ff` with passing GitHub native and simulat
 
 | Area | Files | Responsibility |
 | --- | --- | --- |
-| Themes and typography | `CalcCore/ArithenTheme`, `Calc84/Appearance`, `ArithenGlass` | Eight palettes, Bloom default, Abyss migration, one root compact step, themed forms, persistent surface override |
+| Themes and typography | `CalcCore/Calc84Theme`, `Calc84/Appearance`, `Calc84Glass` | Eight palettes, Bloom default, Abyss migration, one root compact step, themed forms, persistent surface override |
 | Library and selection | `LibraryView`, `MemoryGrid`, `GridDragSelection`, `AlbumLibraryView` | Four portrait columns, count/filters/dock, hold-to-select, batch actions, Recently Deleted |
 | Viewer | `MediaBrowser`, `MediaViewerController` | Full-viewport pager, top options, upward info gesture, zoom-aware gesture gating, privacy lock |
 | Shared ordinary files | `CalcCore/SharedFileInbox`, `SharedFilesImportView`, `Calc84App`, `VaultModel` | Encrypted queue and metadata, device Keychain key, scope retention, explicit import, committed-only queue removal |
@@ -78,8 +91,8 @@ See [UI redesign](UI-REDESIGN.md) and [new-chat handoff](NEW-CHAT-HANDOFF.md). T
 | Library operations | VaultModel, VaultEngine, VaultRepository | Import transactions, cancellation, encrypted storage, backup/restore |
 | Photo pipeline | MediaBridge, PhotoResourceWriter, PhotoImportReview | Original resources, cancellable protected streaming, verified optional deletion |
 | Browsing | LibraryView, MemoryGrid, MediaBrowser, MediaPreviewStore, FilePreview, LivePhotoPreview | Grid/search/filter, native paging, bounded prepared previews, zoom, paired motion |
-| Glass and backgrounds | ArithenGlass, SurfaceAppearanceSettings, Wallpaper, CalcCore/AppearancePolicy | Per-area tints, native/fallback glass, bounded own-video loops, power/accessibility gates and private playback cleanup |
-| Visible identity | ArithenIdentity, AppBrand, Docs/Brand, Scripts/create_icon.py | Approved purple icon, version/build display, reproducible icon export |
+| Glass and backgrounds | Calc84Glass, SurfaceAppearanceSettings, Wallpaper, CalcCore/AppearancePolicy | Per-area tints, native/fallback glass, bounded own-video loops, power/accessibility gates and private playback cleanup |
+| Visible identity | Calc84Identity, AppBrand, Docs/Brand, Scripts/create_icon.py | Approved purple icon, version/build display, reproducible icon export |
 | Selection | GridDragSelection, LibrarySelectionSweep | Horizontal sweep, reversible ranges, edge scrolling and tap/VoiceOver fallback |
 | Files picker | BackupChooserView, BackupFolder, BackupFileProbe, RecoveryViews, PrivateSpaceView | Direct file/folder selection, scoped candidate list, verified local copies and clear invalid-selection feedback |
 | Export | FilePreview, MediaBridge, PrivatePhotoCopy, DatedPhotoCopy | PhotoKit restoration, original sharing, date-bearing JPEGs and optional metadata-free copies |
@@ -131,7 +144,7 @@ changing presentation state; only delegate events complete a selection.
 
 ## December 2 incoming-share removal
 
-The user chose to remove Share -> Arithen while retaining the in-app Files picker. `Calc84App` no longer has an incoming URL handler, and the app no longer declares document-handler types. The backup UTType is retained for picker/export compatibility. Share instructions and empty receiving sections are removed. `SharedBackupModel` only loads/discards older staged backups; existing authenticated import/recovery remains available for them. `SharedFilesModel` still stages files selected by the normal picker and preserves its cancellation, retry and pending-copy behavior. No stored inbox is erased automatically.
+The user chose to remove Share -> Calc84 while retaining the in-app Files picker. `Calc84App` no longer has an incoming URL handler, and the app no longer declares document-handler types. The backup UTType is retained for picker/export compatibility. Share instructions and empty receiving sections are removed. `SharedBackupModel` only loads/discards older staged backups; existing authenticated import/recovery remains available for them. `SharedFilesModel` still stages files selected by the normal picker and preserves its cancellation, retry and pending-copy behavior. No stored inbox is erased automatically.
 
 ## Historical 0.5.3 shared-file receipt
 

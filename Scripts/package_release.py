@@ -7,6 +7,7 @@ import plistlib
 import shutil
 import struct
 import zipfile
+from review_gates import check_native
 from verify_release import ROOT, source_manifest, sha
 
 def packed_version(value):
@@ -17,6 +18,8 @@ def packed_version(value):
     return (parts[0] << 16) | (parts[1] << 8) | parts[2]
 
 def main():
+    if not __debug__:
+        raise SystemExit('Package validation cannot use optimized Python')
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence',type=Path,required=True)
     args=parser.parse_args()
@@ -24,7 +27,10 @@ def main():
     result=json.loads(evidence.read_text())
     assert result.get('completedAt'), 'Verification is incomplete'
     assert result['sourceFiles']==source_manifest(), 'Source differs from tested input'
-    for name in ('core-tests','recovery-tests','ios-build'):
+    check_native(result['nativeReview'])
+    for group in ('coreTests', 'independentRecoveryTests'):
+        assert result[group]['passed'] > 0 and not result[group].get('skipped') and not result[group]['failed']
+    for name in ('core-tests','recovery-tests','ios-build','brand-check'):
         assert result['steps'][name]['exitCode']==0, name
         assert sha(evidence.parent/(name+'.log'))==result['steps'][name]['logSHA256'], name
     brand=json.loads((ROOT/'Brand.json').read_text())
@@ -40,13 +46,27 @@ def main():
         assert not info.get('NSAppTransportSecurity')
         assert info['UIFileSharingEnabled'] is False and info['LSSupportsOpeningDocumentsInPlace'] is False
         assert info['UTExportedTypeDeclarations'][0]['UTTypeIdentifier']=='studio.n3mo.calc84.backup'
+        extensions=info['UTExportedTypeDeclarations'][0]['UTTypeTagSpecification']['public.filename-extension']
+        assert extensions[0]=='calc84backup' and {'c84backup', 'arithenbackup'} <= set(extensions)
         assert not info.get('CFBundleDocumentTypes'), 'Incoming Share/Open In registration must remain removed'
         assert any(n.endswith('PrivacyInfo.xcprivacy') for n in archive.namelist()), 'Privacy manifest absent'
         assert info['CFBundleIconFile']=='AppIcon'
         assert archive.read(app+'AppIcon.png')==(ROOT/'AppIcon.png').read_bytes(), 'Home Screen icon differs from approved export'
-        identity_icons=[n for n in archive.namelist() if n.endswith('/Resources/ArithenIcon.png')]
-        assert len(identity_icons)==1, 'Expected one packaged Arithen identity icon'
-        assert archive.read(identity_icons[0])==(ROOT/'Sources/Calc84/Resources/ArithenIcon.png').read_bytes()
+        identity_icons=[n for n in archive.namelist() if n.endswith('/Resources/Calc84Icon.png')]
+        assert len(identity_icons)==1, 'Expected one packaged Calc84 identity icon'
+        assert archive.read(identity_icons[0])==(ROOT/'Sources/Calc84/Resources/Calc84Icon.png').read_bytes()
+        resources=ROOT/'Sources/Calc84/Resources'
+        for directory in ('ThirdParty','NativeSettingsKit'):
+            notices=[p for p in (resources/directory).rglob('*') if p.is_file()]
+            assert notices, 'Missing third-party notices'
+            for notice in notices:
+                suffix='/Resources/'+notice.relative_to(resources).as_posix()
+                members=[n for n in archive.namelist() if n.endswith(suffix)]
+                assert len(members)==1 and archive.read(members[0])==notice.read_bytes(), suffix
+        assert len(set(archive.namelist())) == len(archive.namelist()), 'Duplicate archive member'
+        assert not any(name.endswith(('.mobileprovision','.p12','.pem','.key','.xcresult','.log','.swift')) or
+                       '.xctest/' in name or 'FilesSampleExporter.app/' in name or '..' in Path(name).parts
+                       for name in archive.namelist()), 'Unwanted release content'
         binary=archive.read(app+info['CFBundleExecutable'])
         # Swift can encode short enum labels as instruction immediates rather
         # than contiguous strings. Layout availability/defaults have core tests;
@@ -79,7 +99,7 @@ def main():
     product=brand['productName']
     output=ROOT/'Releases'/(product+'-'+brand['version']+'-test-'+result['ipaSHA256'][:8])
     output.mkdir(parents=True,exist_ok=True)
-    artifact=output/(product+'-'+brand['version']+'-test.ipa'); shutil.copy2(ipa,artifact)
+    artifact=output/(product+'-'+brand['version']+'-'+brand['build']+'-test.ipa'); shutil.copy2(ipa,artifact)
     with zipfile.ZipFile(output/(product+'-source.zip'),'w',zipfile.ZIP_DEFLATED) as archive:
         files=set(result['sourceFiles'])
         files.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob('*.md'))
@@ -95,11 +115,11 @@ def main():
     (output/'START-HERE.txt').write_text(
         product+' '+brand['version']+' test build\n\n'
         'Update using the same signing identity and data container. Do not uninstall your current library.\n'
-        'Enter your existing code and HOLD =. On an empty installation use 160160 and hold =.\n'
-        'The display name changed; bundle identity and backup formats did not.\n'
+        'Follow the setup instructions on your device.\n'
+        'The app retains the bundle identifier and reads older backup formats.\n'
         'This IPA is unsigned. Use your existing SideStore or other signing setup.\n'
         f"Fresh checks: {result['coreTests']['passed']} Swift tests; {result['independentRecoveryTests']['passed']} independent Python recovery tests; iOS arm64 build.\n"
-        'Phone installation/UI and real MEGA/Koofr account transfers are NOT verified here.\n'
+        'Phone installation and live MEGA/Koofr transfers need separate verification.\n'
         'Follow TEST-ON-YOUR-IPHONE.md with disposable media before relying on this build.\n',encoding='utf-8')
     print('Test kit: '+str(output))
 

@@ -1,0 +1,117 @@
+"""Fail-closed predicates shared by native review, packaging and portable tests."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = 'Calc84AppTests'
+UI = 'Calc84UITests'
+PHASES = ('upgrade', 'designs', 'journey', 'setup', 'media', 'devices')
+SCREEN_NAMES = {'review-' + s for s in (
+    'calculator long error empty library import settings backup verify restore appearance '
+    'selection viewer details metadata').split()}
+BASE = '5774c88f0d419d297ff7fed1351ef5e71911f598'
+REVIEW = UI + '/' + UI + '/testReviewScreenshots'
+SEED = APP + '/UpgradeContinuityTests/testReadSeed'
+PROBE = APP + '/CloudProbeTests/testConfiguredTransfer'
+HEAVY = APP + '/CodexMediaBenchmarks/testMultiGigabyteThirtyMinutePhotoLibraryMovie'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def source_digest():
+    paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
+    digest = hashlib.sha256()
+    for relative in sorted(p for p in paths if p):
+        digest.update(relative.encode() + b'\0')
+        digest.update(hashlib.sha256((ROOT / relative).read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def revision():
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+
+
+def expected(target):
+    """Enumerate XCTest methods in classes and test class extensions."""
+    sources = sorted((ROOT / 'Tests' / target).rglob('*.swift'))
+    require(sources, 'No sources in ' + target)
+    methods = set()
+    for source in sources:
+        suite = None
+        for line in source.read_text(encoding='utf-8').splitlines():
+            declaration = re.search(r'^\s*(?:[\w@]+\s+)*class\s+(\w+)\s*:\s*(?:XCTest\.)?XCTestCase\b|^\s*(?:(?:private|public|internal)\s+)?extension\s+(\w+)\b', line)
+            if declaration:
+                suite = declaration[1] or declaration[2]
+            test = re.search(r'^\s*(?:[\w@]+\s+)*func\s+(test\w+)\s*\(\s*\)', line)
+            if test:
+                require(suite, 'Missing XCTest class for ' + source.name + '/' + test[1])
+                method = '/'.join((target, suite, test[1]))
+                if method != APP + '/UpgradeContinuityTests/testWriteSeed':
+                    methods.add(method)
+    require(methods, 'Zero tests in ' + target)
+    return methods
+
+
+def passed_cases(log):
+    # XCTest uses "-[Module.Case method]" on Apple and "Case.method" on Linux.
+    return {match[1] + '/' + match[2] for match in re.finditer(
+        r"Test Case ['\"](?:-\[)?(?:\w+\.)?(\w+)[ .](test\w+)(?:\(\))?\]?['\"] passed\b", log)}
+
+
+def check_summary(summary, wanted):
+    require(wanted and summary.get('passedTests') == len(wanted)
+            and summary.get('skippedTests') == 0 and summary.get('failedTests') == 0
+            and summary.get('totalTestCount', len(wanted)) == len(wanted),
+            'Unexpected XCTest counts, skips, or failures')
+
+
+def verify_methods(log, methods):
+    expected_names = {case.split('/', 1)[1] for case in methods}
+    missing = sorted(expected_names - passed_cases(log))
+    require(expected_names and not missing, 'Missing passing XCTest methods ' + ', '.join(missing[:20]))
+
+
+def check_native(report):
+    require(report['sha'] == revision() and report['source'] == source_digest(),
+            'Native QA is for different source')
+    require(set(report['phases']) == set(PHASES), 'Incomplete phase list')
+    passed = set(report['passed'])
+    required = expected(APP) | expected(UI)
+    if report.get('highBitrate') == 'unavailable: requires 28 GiB free':
+        required.remove(HEAVY)
+    require(passed == required, 'Incomplete suite ' + ', '.join(sorted(required ^ passed)[:20]))
+    require(set(report['upgraded']) == {'testWriteSeed', 'testReadSeed'} and report['baseline'] == BASE,
+            'Missing same-device upgrade')
+    require(report['loopback'] is True, 'Missing encrypted transfer rehearsal')
+    for variant in ('before', 'A', 'B'):
+        for mode in ('light', 'dark'):
+            captures = report['captures'][variant + '-' + mode]
+            require(set(captures) == SCREEN_NAMES and all(
+                re.fullmatch('[a-f0-9]{64}', digest) for digest in captures.values()),
+                'Missing approved screen')
+    require({'compact', 'large', 'tablet'} <= set(report['devices']), 'Missing device sizes')
+
+
+def diagnostics(log):
+    # Only print code locations, method names and compiler diagnostics.
+    locations = re.findall(r'([\w.-]+\.swift:\d+(?::\d+)?)\s*:\s*(?:fatal )?error:', log)
+    failed = re.findall(r"Test Case ['\"](?:-\[)?(?:\w+\.)?(\w+)[ .](test\w+)\]?['\"] failed", log)
+    for label in sorted(set(locations))[:25]:
+        print('Xcode issue in', label, flush=True)
+    for suite, method in sorted(set(failed))[:25]:
+        print('Failed', suite, method, flush=True)
+    for problem in ('No space left on device', 'Unable to find a destination', 'Simulator device failed to boot',
+                    'Failed to install', 'Testing failed', 'Undefined symbols', 'No such module'):
+        if problem.lower() in log.lower():
+            print(problem, flush=True)
+
+
+if __name__ == '__main__':
+    diagnostics(Path(sys.argv[1]).read_text(errors='replace'))

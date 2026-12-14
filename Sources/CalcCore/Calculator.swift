@@ -103,8 +103,14 @@ public struct Calculator {
         }
         mutating func power() throws -> Double {
             var value = try primary()
+            // A later operation can hide an invalid operand, e.g. 1/(1/0)
+            // or sqrt(-1)^0. Reject it before another operation consumes it.
+            guard value.isFinite else { throw CalculationError.nonFinite }
             while take("%") { value /= 100 }
-            if take("^") { value = pow(value, try unary()) }
+            if take("^") {
+                value = pow(value, try unary())
+                guard value.isFinite else { throw CalculationError.nonFinite }
+            }
             return value
         }
         mutating func primary() throws -> Double {

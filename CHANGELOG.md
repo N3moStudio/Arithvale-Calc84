@@ -1,8 +1,15 @@
 # Changelog
 
+## Calc84 0.16.0 (32) · Review candidate
+
+- Align the app name, icon, product, tests, support links and packaging under Calc84. Preserve the bundle identifier, library storage, settings, account bindings and prior recovery formats.
+- Refresh the calculator and library presentation. Keep standard Liquid Glass and existing appearance choices.
+- Include the Calc84 Source License, earlier MIT text and readable component notices. Keep the website separate from the app package.
+- See [current test status](PROJECT_STATUS.md). This entry describes a review candidate. Historical release names below identify their original files and builds.
+
 ## 0.15.2 cloud backup candidate
 
-**December 12, 2026 · Build 31 · In development**
+**December 12–13, 2026 · Build 31 · Historical test candidate**
 
 - Return originals to iPhone Photos with their saved capture dates. **Photo Copies with Capture Date** makes JPEG stills for Android and other galleries with the date, time offset and milliseconds embedded. These copies omit GPS and are limited to 4096 pixels on the longest edge.
 - Fill missing dates when restoring exact duplicates while keeping existing date adjustments. Offline recovery reports capture dates and import dates separately.
@@ -17,14 +24,14 @@
 **November 24, 2026 · Build 28 · Verified test build**
 
 - Open the system Files picker from the unlocked library. Review an authenticated backup, including its incoming item names, before adding it. Ordinary documents also show their filenames before import.
-- Verified on iPhone 17 Pro / iOS 26.2 under **On My iPhone → Arithen Samples → Downloads**, a test-only app folder. The system picker selected a current .arithenbackup export, the same archive renamed .bin, a plain .txt file and an invalid archive. Cancel, retry and persistence after relaunch passed. A signed-in iCloud Drive provider and physical installations still need device testing. [Simulator and build results](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45500316596/attempts/2)
+- Verified on iPhone 17 Pro / iOS 26.2 under **On My iPhone → Arithen Samples → Downloads**, a test-only app folder. The system picker selected a current .arithenbackup export, the same archive renamed .bin, a plain .txt file and an invalid archive. Cancel, retry and persistence after relaunch passed. A signed-in iCloud Drive provider and physical installations still need device testing. [Simulator and build results](https://github.com/N3moStudio/Calc84/actions/runs/45500316596/attempts/2)
 
 ## 0.13.2 · Calculator taps
 
 **November 23, 2026 · Build 27 · Verified test build**
 
 - The keypad accepts taps across each button, including the full AC half of the shared capsule. Scrolling is available when the calculator needs more vertical space.
-- The iPhone 17 Pro simulator verified off-center taps, repeated digits, ordinary Equals and hold-to-unlock. All 234 automated tests passed. [Verification run](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45325814299)
+- The iPhone 17 Pro simulator verified off-center taps, repeated digits, ordinary Equals and hold-to-unlock. All 234 automated tests passed. [Verification run](https://github.com/N3moStudio/Calc84/actions/runs/45325814299)
 
 ## 0.13.1 · Recovery and calculator reliability
 
@@ -33,7 +40,7 @@
 - Recover originals with long Unicode names and preserve their full names in the metadata. Bound exported filenames to fit on disk.
 - Match cloud recovery evidence to the exact checked snapshot and avoid repeating unchanged automatic cloud backups. Keep Blomp cancellation from publishing incomplete transfers.
 - Show and announce calculator errors, and apply +/− to the current operand.
-- Verified the arm64 IPA and 183 core, 28 independent recovery and 22 simulator tests at `a2331f2`. The simulator exercised the real Photos picker and save flow, calculator and library access, and interrupted transfers. Compared all 15 UI screenshots with build 25. [Verification run](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45318353340)
+- Verified the arm64 IPA and 183 core, 28 independent recovery and 22 simulator tests at `a2331f2`. The simulator exercised the real Photos picker and save flow, calculator and library access, and interrupted transfers. Compared all 15 UI screenshots with build 25. [Verification run](https://github.com/N3moStudio/Calc84/actions/runs/45318353340)
 
 ## 0.13.0 · Recoverable backups
 
@@ -307,5 +314,5 @@ Included in 0.9.0; not previously published as a separate GitHub release.
 
 ## Earlier releases
 
-See [GitHub Releases](https://github.com/N3moStudio/Calc-84/releases) for 0.6.0
+See [GitHub Releases](https://github.com/N3moStudio/Calc84/releases) for 0.6.0
 and earlier assets and historical release notes.

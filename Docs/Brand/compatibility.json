@@ -1,0 +1,114 @@
+{
+  "compatibility": {
+    "Scripts/recover.py": {
+      "literals": [
+        "ARITHEND",
+        "Arithen/backup/v3/",
+        "arithenbackup"
+      ],
+      "reason": "Offline recovery and fixtures for historical authenticated archives."
+    },
+    "Scripts/test_recovery.py": {
+      "literals": [
+        "ARITHEND",
+        "Arithen/backup/v3/",
+        "arithenbackup"
+      ],
+      "reason": "Offline recovery and fixtures for historical authenticated archives."
+    },
+    "Sources/Calc84/Appearance.swift": {
+      "literals": [
+        "arithen.theme.v1",
+        "arithen.surface.v1"
+      ],
+      "reason": "Keep installed themes and surface preferences."
+    },
+    "Sources/Calc84/Info.plist": {
+      "literals": [
+        "arithenbackup"
+      ],
+      "reason": "Register, read and verify the original file extension."
+    },
+    "Sources/CalcCore/BackupFileProbe.swift": {
+      "literals": [
+        "arithenbackup"
+      ],
+      "reason": "Register, read and verify the original file extension."
+    },
+    "Scripts/package_release.py": {
+      "literals": [
+        "arithenbackup"
+      ],
+      "reason": "Register, read and verify the original file extension."
+    },
+    "Sources/Calc84/LibraryTextSearch.swift": {
+      "literals": [
+        "arithen.photoIndexing.enabled.v1"
+      ],
+      "reason": "Honor the user's existing indexing consent."
+    },
+    "Sources/Calc84/SharedBackupView.swift": {
+      "literals": [
+        "ArithvaleIncomingBackup"
+      ],
+      "reason": "Retain pending shared backups after an upgrade."
+    },
+    "Sources/Calc84/SharedFilesImportView.swift": {
+      "literals": [
+        "ArithenIncomingFiles"
+      ],
+      "reason": "Retain pending file imports after an upgrade."
+    },
+    "Sources/CalcCore/Calc84BackupArchive.swift": {
+      "literals": [
+        "ARITHEND",
+        "Arithen/backup/v3/"
+      ],
+      "reason": "The v3 footer, authenticated data and key derivation are immutable."
+    },
+    "Tests/CalcCoreTests/Calc84RecoveryFixtureTests.swift": {
+      "literals": [
+        "ARITHEND",
+        "arithenbackup"
+      ],
+      "reason": "Verify old signatures and import formats still work."
+    },
+    ".gitignore": {
+      "literals": [
+        "*.arithenbackup"
+      ],
+      "reason": "Exclude original encrypted backups."
+    },
+    "Tests/Calc84AppTests/UpgradeContinuityTests.swift": {
+      "literals": [
+        "arithen.theme.v1"
+      ],
+      "reason": "Set a real preference shared by the original and current test apps."
+    },
+    "Tests/Calc84UITests/ReviewScreenshots.swift": {
+      "literals": [
+        "arithen.theme.v1"
+      ],
+      "reason": "Set a real preference shared by the original and current test apps."
+    }
+  },
+  "historicalReason": "These unchanged Git blobs record earlier versions, product names, commands or measurements. New entries must use current names.",
+  "historicalBlobs": {
+    "CHANGELOG.md": "d69d0ce06e14dcbec9442c215674cdf5b1f3697a",
+    "Docs/BACKUP-DESIGN-2026-11-22.md": "4c6771a2e5daf0266e2bb9a4b7ace370e6d3bbda",
+    "Docs/REFINEMENT-2026-11-14.md": "4c52d80d9c982f2c0318f8de0c025cff6be29828",
+    "Docs/RELIABILITY-2026-11-21.md": "832c0329e9d92a80976eb7aafbc5bd4d5e51ddbd",
+    "Docs/TEST-BUILD.md": "8e2ec3e817868b7eb6cce05609f06a94be66b5f5",
+    "Docs/UPDATE-0.10.0.md": "2a53201b00f34322d72eb7c2624917c0d083d5ee",
+    "Docs/UPDATE-0.11.0.md": "cf7887d72f09054f9a8fba033369a7911405acd9",
+    "Docs/UPDATE-0.4.1.md": "d228ae83e5cb57e1aff71d2202890ad65b3f8637",
+    "Docs/UPDATE-0.5.0.md": "2d2aa7833370b956da438fa8ba7b07abc839018e",
+    "Docs/UPDATE-0.5.1.md": "ebd7dd46374011c54fa34b25d701c10ea709a30c",
+    "Docs/UPDATE-0.5.2.md": "d0f5f966c674eb68ef9fba8902a56a9187e67d39",
+    "Docs/UPDATE-0.5.3.md": "1d8480769d76c9611c9ace9f788c4be3d521ecb7",
+    "Docs/UPDATE-0.6.0.md": "0db1024e539406a3999a19e8e336bbcf94f654db",
+    "Docs/UPDATE-0.7.0.md": "97b43e8a64f1ebad9e4a3bc4098e6f715d174fe9",
+    "Docs/UPDATE-0.8.0.md": "0f7710bd1b9332ac749cc5981a2584f386fd754f",
+    "Docs/UPDATE-0.9.0.md": "f5de203060b863a0e2a30a085249147023eb694e"
+  }
+}

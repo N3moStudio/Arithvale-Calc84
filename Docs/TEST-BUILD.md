@@ -1,5 +1,7 @@
 # Arithvale 0.4.0 test build
 
+> **Historical record.** Names, test results and instructions here apply to the earlier revision. See [current status](../PROJECT_STATUS.md) and [setup](../SETUP.md).
+
 This branch is for testing the rename and reliability work before merging it into main. Uploading the branch does not publish an app release or submit anything to Apple. The existing repository name and main branch are unchanged.
 
 ## Changes

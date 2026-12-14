@@ -23,12 +23,11 @@ finally:
     source.write_bytes(original)
 assert source.read_bytes() == original
 text = log.read_text(encoding='utf-8', errors='replace')
-detected = result.returncode != 0 and re.search(r'Executed 2 tests?, with [1-9][0-9]* failures?', text) is not None
+detected = result.returncode != 0 and re.search(r'Executed [1-9][0-9]* tests?, with [1-9][0-9]* failures?', text) is not None
 (output / 'reset-guard-mutation.json').write_text(json.dumps({
     'invertedIdentityGuardRejected': detected, 'sourceRestored': True,
     'testProcessExitCode': result.returncode
 }, indent=2) + '\n')
 if not detected:
-    print(text[-5000:])
     raise SystemExit('Reset tests did not demonstrate rejection of the inverted guard')
 print('Reset tests rejected the inverted identity guard; original source restored.')

@@ -281,7 +281,12 @@ final class MemoryGridController: UIViewController, UICollectionViewDataSource, 
             hero.contentInsets.trailing = gap
             group.interItemSpacing = .fixed(0)
         } else {
+            #if targetEnvironment(simulator) && CALC84_REVIEW_B
+            let count = model.grouping == "Snaps" && model.columns == 4 && available >= 375
+                ? 5 : max(2, model.columns)
+            #else
             let count = max(2, model.columns)
+            #endif
             let height = (available - CGFloat(count - 1) * gap) / CGFloat(count) / (model.grouping == "Snaps" ? 0.62 : style.aspectRatio)
             let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1 / CGFloat(count)), heightDimension: .fractionalHeight(1)))
             group = .horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(height)), repeatingSubitem: item, count: count)

@@ -249,7 +249,7 @@ struct SharedFilesImportView: View {
                 }
             }
             if let error = pickerError ?? shared.error {
-                Section { Label(error, systemImage: "exclamationmark.circle").font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                Section { OperationFailureLabel(message: error) }
             }
             if !shared.unreadableIDs.isEmpty {
                 Section("Unreadable Received Copies") {

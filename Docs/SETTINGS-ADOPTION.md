@@ -1,12 +1,14 @@
 # Native Settings Kit adoption
 
+> Use the [current feature map](SETTINGS-FEATURE-MAP.md) for navigation. This adoption record includes earlier design iterations and describes the seven-theme interface, Bloom migration and standard Liquid Glass.
+
 November 7, 2026 · 0.12.4/build 20 target. The user subsequently requested a GitHub IPA build and delivery. The earlier 0.12.3/build 19 IPA does not contain these settings changes.
 
 ## Implementation
 
 The inventory was recorded before moving controls in [SETTINGS-FEATURE-MAP.md](SETTINGS-FEATURE-MAP.md). No setting was replaced with preview/demo data. No existing preference or backup schema was migrated.
 
-- Calculator Settings and private Settings start with the larger branded appearance card: existing Arithen artwork at 70pt, a semantic title, and the current theme/surface summary. About has the larger identity treatment too. At accessibility text sizes, art and text stack vertically.
+- Calculator Settings and private Settings start with the larger branded appearance card: existing Calc84 artwork at 70pt, a semantic title, and the current theme/surface summary. About has the larger identity treatment too. At accessibility text sizes, art and text stack vertically.
 - Native rows share simple accent symbols and wrapping semantic text. Related rows share an opaque themed panel rather than each having a separate rounded icon/background. Spacing is consistent across themes; normal rows keep a minimum 52pt height and custom controls a 44pt hit area.
 - Appearance uses larger adaptive theme tiles, one column at accessibility sizes, and selected-state announcements. Solid and Liquid Glass appear first. This **existing** app also retains Theme default and its original Bloom/theme reset semantics; no stored choice is normalized or overwritten merely by visiting the page.
 - Backup Center keeps Create, Import and Test at the top, plus current progress/errors and the actual free-space estimate. Connected Folder, Backup Status, Backup Reminders and Backup Help now have focused native detail pages. Last Saved Copy, recovery-key guidance, restore instructions, provider coverage and every original action remain reachable.
@@ -16,13 +18,13 @@ The inventory was recorded before moving controls in [SETTINGS-FEATURE-MAP.md](S
 
 ## Reuse and compatibility
 
-`UI/NativeSettingsKit` retains the supplied kit and its documentation/notices as a reference package. It is **not linked into the production target**. `SettingsComponents.swift` adapts its row, identity-card and theme-tile patterns to Arithen's existing `ArithenPalette`, `ArithenTheme`, `ThemeSurface`, `ThemedList` and `AppearanceRoot`, avoiding two live appearance systems. Both inherited notices are retained verbatim and also included in the app's existing notices resources.
+`UI/NativeSettingsKit` retains the supplied kit and its documentation/notices as a reference package. It is **not linked into the production target**. `SettingsComponents.swift` adapts its row, identity-card and theme-tile patterns to Calc84's existing `Calc84Palette`, `Calc84Theme`, `ThemeSurface`, `ThemedList` and `AppearanceRoot`, avoiding two live appearance systems. Both inherited notices are retained verbatim and also included in the app's existing notices resources.
 
 No change to app ID, icon, calculator state/entry handlers, device credentials, cloud credentials, encryption, automatic backup retention, media/import/export models, backup formats, cloud selection/policy, permissions, destructive confirmations or source-file deletion rules. Retired background/video/tint settings remain stored and are not reintroduced or deleted. Existing immediate toggles and explicit Save flows keep those semantics.
 
 ## Checks performed
 
-- Kit portable validator passed: eight themes, 144 solid-token contrast pairs (minimum 5.09:1), 28 local documentation links, ownership/navigation checks. Arithen's eight palette pairs were independently compared with the kit and match exactly; the contrast evidence therefore applies to those solid token pairs, not every system/translucent render.
+- Kit portable validator passed: eight themes, 144 solid-token contrast pairs (minimum 5.09:1), 28 local documentation links, ownership/navigation checks. Calc84's eight palette pairs were independently compared with the kit and match exactly; the contrast evidence therefore applies to those solid token pairs, not every system/translucent render.
 - Eight changed/new app Swift files and all seven kit Swift files passed the Tree-sitter Swift grammar parser. This is syntax evidence only, not type-checking/API availability or an iOS build.
 - Source comparison against the tested 0.12.3 commit `49a9bb34b9fd85ea2827792f4ad20dc0456bb9d1` confirmed 59 protected data/security/model/test/configuration files are unchanged. It also checked unchanged calculator access/evaluation handlers, cloud provider/recovery implementation, export picker completion/cancellation, root typography, and existing settings keys/defaults.
 - `git diff --check` passed. The local evidence and exact changed-source digests are in `.build/settings-adoption-checks.json`; scripts/logs remain in `.build/`.

@@ -24,7 +24,11 @@ struct CalculatorView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
-    @ScaledMetric(relativeTo: .largeTitle) private var displaySize: CGFloat = 52
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledDisplaySize: CGFloat = 52
+    private var displaySize: CGFloat {
+        // Preserve the original caret metrics at accessibility sizes.
+        textSize.isAccessibilitySize ? scaledDisplaySize : scaledDisplaySize * Calc84Layout.displayScale
+    }
     @AppStorage("calculatorGlassTint") private var glassTintValue = GlassTint.plum.rawValue
     @Environment(\.calc84Theme) private var theme
     @State private var expression = ""
@@ -57,8 +61,9 @@ struct CalculatorView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let availableWidth = min(geometry.size.width - 36, 390)
-            let side = max(44, min((availableWidth - 21) / 4, (geometry.size.height - 215) / 5))
+            let availableWidth = max(197, min(geometry.size.width - 36, 390))
+            let side = max(44, min((availableWidth - 21) / 4, (geometry.size.height - 226) / 5))
+            let keyHeight = min(side, Calc84Layout.keyHeightLimit)
             let panel = Calc84GlassGroup {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
@@ -70,13 +75,15 @@ struct CalculatorView: View {
                             Button(scientific ? "Basic Calculator" : "Scientific Calculator") { scientific.toggle() }
                             Button(degrees ? "Use Radians" : "Use Degrees") { degrees.toggle() }
                         } label: {
-                            Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44).modifier(Calc84Glass(tint: glassTint, shape: Circle()))
+                            Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44)
+                                .dynamicTypeSize(.xSmall ... .xxxLarge)
+                                .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
                         }.accessibilityLabel("Calculator mode")
                         toolbarButton("Settings", symbol: "gearshape") { showingSettings = true }
-                    }.font(.system(size: 22)).padding(.top, 6)
+                    }.font(.title3.weight(.medium)).padding(.top, 6)
                     if textSize.isAccessibilitySize { calculatorTitle.padding(.top, 8) }
-                    Spacer(minLength: 32)
-                    calculatorDisplay(width: availableWidth - 12)
+                    Spacer(minLength: 16)
+                    calculatorDisplay(width: availableWidth - 2 * Calc84Layout.displayInset)
                     if scientific {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
                             ForEach(["sin", "cos", "tan", "sqrt", "ln", "log", "π", "^", "(", ")", "e", degrees ? "DEG" : "RAD"], id: \.self) { key in
@@ -88,18 +95,20 @@ struct CalculatorView: View {
                                         .contentShape(Rectangle())
                                 }.modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
                             }
-                        }.padding(.bottom, 8)
+                        }.buttonStyle(CalcKeyStyle()).padding(.bottom, 8)
                     }
                     VStack(spacing: 7) {
                         HStack(spacing: 7) {
                             HStack(spacing: 0) {
-                                Button { press("⌫") } label: { Image(systemName: "delete.left").font(.system(size: min(27, side * 0.34))).frame(width: side, height: side) }
-                                    .accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
+                                Button { press("⌫") } label: {
+                                    Image(systemName: "delete.left").font(.system(size: min(26, side * 0.34)))
+                                        .frame(width: side, height: keyHeight)
+                                }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
                                 Button { press("AC") } label: {
                                     Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
-                                        .frame(width: side + 7, height: side)
+                                        .frame(width: side + 7, height: keyHeight)
                                 }.accessibilityLabel("Clear all")
-                            }.modifier(Calc84Glass(tint: glassTint, shape: Capsule(), interactive: false))
+                            }.modifier(Calc84Glass(tint: glassTint, shape: Calc84Layout.keyShape(height: keyHeight), interactive: false))
                                 .contextMenu { Button("Clear Current Entry") { press("C") } }
                             key("%", side: side, utility: true)
                             key("÷", side: side)
@@ -202,21 +211,35 @@ struct CalculatorView: View {
 
     private func calculatorDisplay(width: CGFloat) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text((didEvaluate || calculationError != nil) && expression != displayValue ? expression : " ")
-                .font(.title3).foregroundStyle(ink.opacity(0.52))
-                .lineLimit(2)
+            let previous = (didEvaluate || calculationError != nil) && expression != displayValue ? expression : ""
+            if !previous.isEmpty {
+                ScrollView(.horizontal) {
+                    Text(previous).font(.title3).monospacedDigit().fixedSize()
+                        .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                        .frame(minWidth: width, alignment: .trailing)
+                }.defaultScrollAnchor(.trailing).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(" ").font(.title3).accessibilityHidden(true)
+            }
             primaryDisplay(width: width)
-        }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 6).padding(.bottom, 16)
+        }.frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, Calc84Layout.displayInset)
+            .padding(.vertical, Calc84Layout.displayPadding)
+            .background(Calc84Layout.displayBackground(theme: theme), in: RoundedRectangle(cornerRadius: 24))
+            .padding(.bottom, 18)
     }
 
     private func primaryDisplay(width: CGFloat) -> some View {
         Group {
             if let calculationError {
-                Text(calculationError).font(.title).multilineTextAlignment(.trailing)
+                Label(calculationError, systemImage: "exclamationmark.circle.fill")
+                    .font(.title2.weight(.semibold)).multilineTextAlignment(.trailing)
+                    .foregroundStyle(Calc84Palette.warning(theme: theme))
+                    .fixedSize(horizontal: false, vertical: true)
             } else if isEditingEntry {
                 let largeFont = entryFont(size: displaySize)
                 let largeWidth = (expression as NSString).size(withAttributes: [.font: largeFont]).width
-                let font = largeWidth + 2 <= width ? largeFont : entryFont(size: displaySize * 34 / 52)
+                let font = largeWidth + 2 <= width ? largeFont : entryFont(size: scaledDisplaySize * 34 / 52)
                 CalculatorEntryView(expression: expression, width: width, font: font, ink: UIColor(ink), range: selection,
                                     selection: $entrySelection)
                     .frame(width: width, height: ceil(font.lineHeight) + 2)
@@ -226,7 +249,7 @@ struct CalculatorView: View {
                     ScrollViewReader { reader in
                         ScrollView(.horizontal) {
                             HStack(spacing: 0) {
-                                Text(displayValue).font(.system(size: displaySize * 34 / 52, design: .rounded)).fixedSize()
+                                Text(displayValue).font(.system(size: scaledDisplaySize * 34 / 52, design: .rounded)).fixedSize()
                                 Color.clear.frame(width: 1).id("resultEnd")
                             }
                         }.defaultScrollAnchor(.trailing)
@@ -280,12 +303,13 @@ struct CalculatorView: View {
     private func toolbarButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle())
+                .dynamicTypeSize(.xSmall ... .xxxLarge)
         }.accessibilityLabel(title)
             .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
     }
     private var calculatorTitle: some View {
-        Text(AppBrand.name).font(.subheadline.weight(.semibold))
-            .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+        Text(AppBrand.name).font(.headline.weight(.semibold))
+            .foregroundStyle(ink)
             .fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder private func key(_ value: String, side: CGFloat, utility: Bool = false) -> some View {
@@ -299,11 +323,21 @@ struct CalculatorView: View {
     }
     private func keyFace(_ value: String, side: CGFloat, utility: Bool) -> some View {
         let operation = ["÷", "×", "−", "+", "="].contains(value)
+        let height = min(side, Calc84Layout.keyHeightLimit)
+        let shape = Calc84Layout.keyShape(height: height)
+        let solid = value == "=" || (operation && (reduceTransparency || contrast == .increased))
         return Button { press(value) } label: {
-            Text(value).font(.system(size: min(29, side * 0.36), weight: .regular, design: .rounded))
-                .frame(width: side, height: side)
-                .foregroundStyle(Calc84Palette.color(operation && (reduceTransparency || contrast == .increased) ? .onAccent : .text, theme: theme))
-                .modifier(Calc84Glass(tint: glassTint, shape: Circle(), prominent: operation))
+            let face = Text(value)
+                .font(.system(size: min(30, side * 0.38), weight: operation ? .semibold : .regular, design: .rounded))
+                .frame(width: side, height: height)
+                .foregroundStyle(Calc84Palette.color(solid ? .onAccent : operation ? .accent : .text, theme: theme))
+            if solid {
+                face.background(Calc84Palette.color(.accent, theme: theme), in: shape)
+            } else {
+                face.modifier(Calc84Glass(tint: glassTint, shape: shape))
+                    .overlay(shape.strokeBorder(Calc84Palette.color(.accent, theme: theme)
+                        .opacity(operation ? 0.32 : 0), lineWidth: 1).allowsHitTesting(false))
+            }
         }.accessibilityLabel(label(for: value))
     }
     private func unlockLibrary() {

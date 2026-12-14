@@ -6,12 +6,17 @@ slice, real encryption and normal setup UI; no mock provider or unlock hook.
 from pathlib import Path
 import json
 import os
+import argparse
 import plistlib
 import shutil
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-output = root / '.build/simulator'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--variant', choices=['A', 'B'], default='A')
+parser.add_argument('--build-only', action='store_true', help='Generate a second project without creating another simulator')
+options = parser.parse_args()
+output = root / ('.build/simulator-B' if options.variant == 'B' else '.build/simulator')
 engine = output / 'Engine'
 engine.mkdir(parents=True, exist_ok=True)
 for directory in ('Sources', 'Vendor', 'Tests'):
@@ -44,12 +49,12 @@ extension Bundle { static let module = SimulatorResources() }
 ''')
 info = plistlib.loads((root / 'Sources/Calc84/Info.plist').read_bytes())
 info.update(CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleExecutable='$(EXECUTABLE_NAME)',
-            CFBundleName='Arithen', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0')
+            CFBundleName='Calc84', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0')
 with (output / 'Info.plist').open('wb') as stream:
     plistlib.dump(info, stream)
 
 sample_info = dict(CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleExecutable='$(EXECUTABLE_NAME)',
-                   CFBundleName='FilesSampleExporter', CFBundleDisplayName='Arithen Samples', CFBundlePackageType='APPL',
+                   CFBundleName='FilesSampleExporter', CFBundleDisplayName='Calc84 Samples', CFBundlePackageType='APPL',
                    CFBundleInfoDictionaryVersion='6.0', CFBundleShortVersionString='1.0', CFBundleVersion='1',
                    UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True)
 with (output / 'SampleInfo.plist').open('wb') as stream:
@@ -57,12 +62,12 @@ with (output / 'SampleInfo.plist').open('wb') as stream:
 
 settings = {'SWIFT_VERSION': '5.0', 'IPHONEOS_DEPLOYMENT_TARGET': '17.0',
             'CODE_SIGN_IDENTITY': '-', 'CODE_SIGNING_ALLOWED': 'YES', 'TARGETED_DEVICE_FAMILY': '1,2'}
-spec = {'name': 'ArithenSimulator', 'options': {'deploymentTarget': {'iOS': '17.0'}},
+spec = {'name': 'Calc84Simulator', 'options': {'deploymentTarget': {'iOS': '17.0'}},
         'settings': {'base': settings, 'configs': {
             'Debug': {'SWIFT_ACTIVE_COMPILATION_CONDITIONS': '$(inherited) DEBUG'}}},
         'packages': {'Engine': {'path': str(engine)}},
         'targets': {
-            'Arithen': {'type': 'application', 'platform': 'iOS',
+            'Calc84': {'type': 'application', 'platform': 'iOS',
                 'sources': [{'path': str(root / 'Sources/Calc84'), 'excludes': ['Info.plist', 'Resources', 'PrivacyInfo.xcprivacy']},
                             {'path': str(output / 'SimulatorResources.swift')},
                             {'path': str(assets), 'type': 'folder', 'buildPhase': 'resources'},
@@ -75,29 +80,36 @@ spec = {'name': 'ArithenSimulator', 'options': {'deploymentTarget': {'iOS': '17.
                 'dependencies': [{'package': 'Engine', 'product': 'Engine'}],
                 'settings': {'base': {'PRODUCT_BUNDLE_IDENTIFIER': 'studio.n3mo.files-sample-exporter',
                                      'INFOPLIST_FILE': str(output / 'SampleInfo.plist')}}},
-            'ArithenAppTests': {'type': 'bundle.unit-test', 'platform': 'iOS',
-                'sources': [str(root / 'Tests/ArithenAppTests')],
-                'dependencies': [{'target': 'Arithen'}, {'package': 'Engine', 'product': 'Engine'}],
+            'Calc84AppTests': {'type': 'bundle.unit-test', 'platform': 'iOS',
+                'sources': [str(root / 'Tests/Calc84AppTests')],
+                'dependencies': [{'target': 'Calc84'}, {'package': 'Engine', 'product': 'Engine'}],
                 'settings': {'base': {'PRODUCT_BUNDLE_IDENTIFIER': 'studio.n3mo.calc84.apptests',
-                                     'GENERATE_INFOPLIST_FILE': 'YES', 'TEST_HOST': '$(BUILT_PRODUCTS_DIR)/Arithen.app/Arithen',
+                                     'GENERATE_INFOPLIST_FILE': 'YES', 'TEST_HOST': '$(BUILT_PRODUCTS_DIR)/Calc84.app/Calc84',
                                      'BUNDLE_LOADER': '$(TEST_HOST)'}}},
-            'ArithenUITests': {'type': 'bundle.ui-testing', 'platform': 'iOS',
-                'sources': [str(root / 'Tests/ArithenUITests'),
+            'Calc84UITests': {'type': 'bundle.ui-testing', 'platform': 'iOS',
+                'sources': [str(root / 'Tests/Calc84UITests'),
                             {'path': str(root / 'AppIcon.png'), 'buildPhase': 'resources'}],
-                'dependencies': [{'target': 'Arithen'}],
+                'dependencies': [{'target': 'Calc84'}],
                 'settings': {'base': {'PRODUCT_BUNDLE_IDENTIFIER': 'studio.n3mo.calc84.uitests',
-                                     'GENERATE_INFOPLIST_FILE': 'YES', 'TEST_TARGET_NAME': 'Arithen'}}}},
-        'schemes': {'Arithen': {'build': {'targets': {'Arithen': 'all', 'FilesSampleExporter': ['test'], 'ArithenUITests': ['test'], 'ArithenAppTests': ['test']}},
-                    'test': {'targets': ['ArithenAppTests', 'ArithenUITests'], 'gatherCoverageData': False}}}}
+                                     'GENERATE_INFOPLIST_FILE': 'YES', 'TEST_TARGET_NAME': 'Calc84'}}}},
+        'schemes': {'Calc84': {'build': {'targets': {'Calc84': 'all', 'FilesSampleExporter': ['test'], 'Calc84UITests': ['test'], 'Calc84AppTests': ['test']}},
+                    'test': {'targets': ['Calc84AppTests', 'Calc84UITests'], 'gatherCoverageData': False}}}}
+if options.variant == 'B':
+    # Isolate the comparison style to simulator builds only.
+    spec['targets']['Calc84']['settings']['base']['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = '$(inherited) CALC84_REVIEW_B'
+for fixture in sorted((root / '.build/media').glob('qa-*.mp4')):
+    spec['targets']['Calc84AppTests']['sources'].append({'path': str(fixture), 'buildPhase': 'resources'})
 (output / 'project.json').write_text(json.dumps(spec, indent=2))
 subprocess.run(['xcodegen', 'generate', '--spec', str(output / 'project.json'), '--project', str(output)], check=True)
+if options.build_only:
+    raise SystemExit(0)
 inventory = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', '--json']))
-runtime = os.environ['ARITHEN_SIMULATOR_RUNTIME']
+runtime = os.environ['CALC84_SIMULATOR_RUNTIME']
 assert any(r['identifier'] == runtime and r.get('isAvailable') for r in inventory['runtimes']), 'Required iOS simulator runtime unavailable'
 # Use a disposable device, not a runner-image device with stale migration state.
 device_type = next(d for d in inventory['devicetypes'] if d['name'] == 'iPhone 17 Pro')
-udid = subprocess.check_output(['xcrun', 'simctl', 'create', 'Arithen CI', device_type['identifier'], runtime], text=True).strip()
-device = {'name': 'Arithen CI (iPhone 17 Pro)', 'udid': udid, 'deviceTypeIdentifier': device_type['identifier']}
+udid = subprocess.check_output(['xcrun', 'simctl', 'create', 'Calc84 CI', device_type['identifier'], runtime], text=True).strip()
+device = {'name': 'Calc84 CI (iPhone 17 Pro)', 'udid': udid, 'deviceTypeIdentifier': device_type['identifier']}
 (output / 'device.json').write_text(json.dumps({'runtime': runtime, **device}, indent=2))
 (output / 'device-id.txt').write_text(device['udid'])
 print('Simulator:', device['name'], runtime)

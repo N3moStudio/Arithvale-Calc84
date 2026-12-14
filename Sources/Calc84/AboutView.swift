@@ -15,7 +15,7 @@ struct AboutView: View {
             Section("Help") {
                 Link(destination: AppBrand.support) { SettingsRow("Support & source", symbol: "arrow.up.right.square") }
                 NavigationLink {
-                    ThemedList { Section { Text("Open with your code and hold =. On a fresh install use 160160, then choose Files or Cloud Recovery. Use the recovery key belonging to that backup. Save and test an external backup before updating or removing the app. Existing Calc84 libraries and .c84backup files remain compatible.") } }
+                    ThemedList { Section { Text("Open with your code and hold =. On a fresh install use 160160, then choose Files or Cloud Recovery. Use the recovery key belonging to that backup. Save and test an external backup before updating or removing the app. Use Check a Backup to verify the file and key. Earlier backup formats remain readable.") } }
                         .navigationTitle("Recovery Guide").navigationBarTitleDisplayMode(.inline)
                 } label: { SettingsRow("Recovery guide", symbol: "arrow.counterclockwise") }
                 NavigationLink {
@@ -28,15 +28,87 @@ struct AboutView: View {
     }
 }
 private struct NoticesView: View {
-    private var notices: String {
-        guard let root = Bundle.module.resourceURL,
-              let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return "Notices are included with the source distribution." }
-        return enumerator.compactMap { $0 as? URL }.filter { ["txt", "md"].contains($0.pathExtension) }
-            .sorted { $0.path < $1.path }.compactMap { url in (try? String(contentsOf: url, encoding: .utf8)).map { url.lastPathComponent + "\n\n" + $0 } }.joined(separator: "\n\n")
+    private let project = [
+        "Calc84-Source-License": "Calc84 Source License 1.0",
+        "Calc84-Legacy-MIT": "Original MIT license",
+        "Calc84-Notice": "Credits and scope"
+    ]
+
+    private var documents: [URL] {
+        guard let root = Bundle.module.resourceURL?.appendingPathComponent("Resources") else { return [] }
+        return ["ThirdParty", "NativeSettingsKit"].flatMap { directory -> [URL] in
+            let base = root.appendingPathComponent(directory)
+            let files = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+            return files.filter { ["txt", "md"].contains($0.pathExtension.lowercased()) }
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
+
+    private func name(_ file: URL) -> String {
+        let key = file.deletingPathExtension().lastPathComponent
+        if let label = project[key] { return label }
+        switch key {
+        case "MediaInfo-readable": return "MediaInfo"
+        case "Elsepin-MIT": return "Native Settings Kit · MIT"
+        case "Elsepin-New-Additions": return "Native Settings Kit · Additions"
+        default: return key
+        }
+    }
+
+    private func row(_ file: URL) -> some View {
+        NavigationLink {
+            NoticeText(file: file, title: name(file))
+        } label: {
+            Text(name(file))
+        }
+    }
+
     var body: some View {
-        ScrollView { Text(notices).font(.footnote).textSelection(.enabled).padding() }
-            .settingsScreen().navigationTitle("Notices").navigationBarTitleDisplayMode(.inline)
+        let files = documents
+        let local = files.filter { project[$0.deletingPathExtension().lastPathComponent] != nil }
+        let dependencies = files.filter { project[$0.deletingPathExtension().lastPathComponent] == nil }
+        ThemedList {
+            Section("Calc84 by N3mo Studio") {
+                Text("Calc84 is source-available. You can use, study, edit, fork and share covered work for free. Keep the license, notices and credits. You cannot sell or charge for access to covered work, including modified copies, subscriptions and paid bundles.")
+                Text("Suggested credit is “Based on Calc84 by N3mo Studio.”")
+                Text("The original MIT grant through ad8af8d allows commercial redistribution of earlier MIT material with its notices. Third-party components, website materials and brand artwork have separate terms.")
+                ForEach(local, id: \.self) { file in row(file) }
+                if local.count != project.count {
+                    Text("Some project notices are missing from this build. Check the source before redistributing.")
+                }
+            }
+            Section("Third-party notices") {
+                ForEach(dependencies, id: \.self) { file in row(file) }
+                if dependencies.isEmpty {
+                    Text("Component notices are missing from this build. Check the source before redistributing.")
+                }
+            }
+        }.navigationTitle("Notices").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct NoticeText: View {
+    let file: URL
+    let title: String
+    @State private var contents: String?
+
+    var body: some View {
+        ScrollView {
+            if let contents {
+                Text(verbatim: contents).font(.footnote).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+            } else {
+                ProgressView("Opening notice")
+            }
+        }
+        .settingsScreen().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .task(id: file) {
+            let url = file
+            let text = await Task.detached(priority: .userInitiated) {
+                try? String(contentsOf: url, encoding: .utf8)
+            }.value
+            guard !Task.isCancelled else { return }
+            contents = text ?? "Unable to read this notice. Check the source before redistributing."
+        }
     }
 }
 #endif

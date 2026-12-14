@@ -28,7 +28,7 @@ def configured(values):
     elif any(values[k] for k in FIELDS[4:]):
         raise SystemExit("Incomplete Koofr test account settings.")
     if not available:
-        raise SystemExit("No dedicated test account configured in arithen-cloud-tests.")
+        raise SystemExit("No dedicated test account configured in calc84-cloud-tests.")
     return available
 
 
@@ -75,11 +75,11 @@ def run(provider, values):
     device = (sim / "device-id.txt").read_text().strip()
     if not re.fullmatch(r"[0-9A-Fa-f-]{36}", device):
         raise SystemExit("Invalid disposable simulator ID.")
-    app = sim / "DerivedData/Build/Products/Debug-iphonesimulator/Arithen.app"
+    app = sim / "DerivedData/Build/Products/Debug-iphonesimulator/Calc84.app"
     subprocess.run(["xcrun", "simctl", "install", device, app], check=True)
     library = simulator_library(device)
-    config = library / "arithen-probe-input.json"
-    result = library / "arithen-probe-passed"
+    config = library / "calc84-probe-input.json"
+    result = library / "calc84-probe-passed"
     record = inputs(provider, values)
     if result.exists() or config.exists():
         raise SystemExit("Expected a clean simulator.")
@@ -89,16 +89,17 @@ def run(provider, values):
             json.dump(record, stream)
         # Never stream Xcode's output or publish its result bundle for a live run.
         process = subprocess.run([
-            "xcodebuild", "test-without-building", "-project", sim / "ArithenSimulator.xcodeproj",
-            "-scheme", "Arithen", "-destination", "platform=iOS Simulator,id=" + device,
+            "xcodebuild", "test-without-building", "-project", sim / "Calc84Simulator.xcodeproj",
+            "-scheme", "Calc84", "-destination", "platform=iOS Simulator,id=" + device,
             "-derivedDataPath", sim / "DerivedData", "-parallel-testing-enabled", "NO",
-            "-only-testing:ArithenAppTests/CloudProbeTests/testConfiguredTransfer",
+            "-only-testing:Calc84AppTests/CloudProbeTests/testConfiguredTransfer",
             "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_ALLOWED=YES"
         ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=480)
         # Xcode can reinstall the host under a new data-container UUID.
         current = simulator_library(device)
         result = current / result.name
-        if process.returncode or not result.is_file() or result.read_text() != record["nonce"]:
+        passed = re.search(rb"Test Case .*CloudProbeTests[ .]testConfiguredTransfer[^\n]*? passed", process.stdout)
+        if process.returncode or not passed or not result.is_file() or result.read_text() != record["nonce"]:
             print(provider + " failed during " + failure_stage(process, result), file=sys.stderr)
             return False
         print(provider + " passed initial and incremental backup, reconnect, restore, exclusion and cleanup.")

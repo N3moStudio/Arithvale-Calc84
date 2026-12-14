@@ -31,15 +31,11 @@ struct BackupActivitySection: View {
         if let activity = vault.backupActivity {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        if activity.running && activity.progress?.fraction == nil { ProgressView() }
-                        Text(activity.title).font(.subheadline)
-                    }
-                    if activity.running, let fraction = activity.progress?.fraction {
-                        ProgressView(value: fraction)
-                    }
-                    if activity.running, let detail = activity.detail {
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    if activity.running {
+                        OperationProgressView(title: activity.title, detail: activity.detail ?? "",
+                                              progress: activity.progress?.fraction)
+                    } else {
+                        Text(activity.title).font(.subheadline.weight(.semibold))
                     }
                     if activity.running, let hint = activity.continuationHint {
                         Text(hint).font(.caption).foregroundStyle(.secondary)
@@ -47,8 +43,7 @@ struct BackupActivitySection: View {
                     }
                 }
                 if let message = activity.error {
-                    Label(message, systemImage: "exclamationmark.circle").font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+                    OperationFailureLabel(message: message)
                 }
                 if vault.canCancelBackup {
                     Button(activity.cancelling ? "Cancelling…" : "Cancel Backup", role: .cancel) { vault.cancelBackup() }

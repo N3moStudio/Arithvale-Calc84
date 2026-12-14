@@ -1,11 +1,13 @@
-# Arithen public identity — draft
+# Calc84 listing draft
 
-Name: Arithen: Calculator Vault
+**Calc84**
 
-Subtitle: Private photos & cloud backup
+Calculator and encrypted library
 
-Arithen combines an everyday scientific calculator with a private encrypted library for photos, videos and files. Keep originals and capture dates, browse Memories, and optionally back up encrypted copies to your own MEGA or Koofr account. A separate recovery key restores a complete backup.
+Calc84 combines an everyday scientific calculator with a private encrypted library for photos, videos and files. Keep originals and capture dates, organize items in albums, and optionally back up encrypted copies to your own MEGA or Koofr account. Keep a separate recovery key to restore a complete backup.
 
-Use the same spelling on the repository, release names, support page and a future product website. Describe the vault honestly in any store listing and review notes. The installed name is Arithen and the calculator screen stays understated. No search ranking or name/trademark clearance is promised.
+## Before distribution
 
-Before public distribution: verify real provider round trips and phone UI, supply a published privacy-policy URL, review the entire linked SDK privacy report and export-compliance answers, complete signing/store metadata, and give reviewers the actual entry flow. This draft is not a published listing.
+Use the same Calc84 spelling in app and support materials. Describe the library in review notes. Verify provider round trips, backup recovery and phone UI. Check signing, metadata, linked SDK privacy disclosures, export compliance, an approved privacy-policy URL and permission for redistributed components. Share review instructions through the proper private channel and keep them out of marketing captures.
+
+This draft does not establish name clearance, approval, availability or a live website.

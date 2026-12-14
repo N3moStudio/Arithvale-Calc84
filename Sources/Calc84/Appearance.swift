@@ -27,6 +27,38 @@ extension DynamicTypeSize {
         }
     }
 }
+/// The denser design is compiled solely for simulator comparison captures.
+/// Ordinary installs have one layout and no persisted layout preference.
+enum Calc84Layout {
+    #if targetEnvironment(simulator) && CALC84_REVIEW_B
+    static let displayScale: CGFloat = 1
+    static let displayInset: CGFloat = 18
+    static let displayPadding: CGFloat = 14
+    static let keyHeightLimit: CGFloat = 60
+    static let sectionGap: CGFloat = 16
+    static let headerInset: CGFloat = 2
+    static let filterSpacing: CGFloat = 4
+    static let headerFont: Font = .headline
+    static func keyShape(height: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+    }
+    static func displayBackground(theme: Calc84Theme) -> Color { Calc84Palette.color(.surface, theme: theme) }
+    #else
+    static let displayScale: CGFloat = 64.0 / 52
+    static let displayInset: CGFloat = 6
+    static let displayPadding: CGFloat = 0
+    static let keyHeightLimit: CGFloat = .greatestFiniteMagnitude
+    static let sectionGap: CGFloat = 24
+    static let headerInset: CGFloat = 8
+    static let filterSpacing: CGFloat = 8
+    static let headerFont: Font = .title2.bold()
+    static func keyShape(height: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: height / 2, style: .circular)
+    }
+    static func displayBackground(theme: Calc84Theme) -> Color { .clear }
+    #endif
+}
+
 enum Calc84Palette {
     static let themeKey = "arithen.theme.v1"
     static let surfaceKey = "arithen.surface.v1"
@@ -38,6 +70,13 @@ enum Calc84Palette {
         }
     }
     static func color(_ ink: Calc84Theme.Ink, theme: Calc84Theme = theme) -> Color { Color(uiColor: ui(ink, theme: theme)) }
+    static func warning(theme: Calc84Theme) -> Color {
+        Color(uiColor: UIColor { traits in
+            theme.isDark(systemDark: traits.userInterfaceStyle == .dark)
+                ? UIColor(red: 1, green: 0.624, blue: 0.584, alpha: 1)
+                : UIColor(red: 0.639, green: 0.216, blue: 0.243, alpha: 1)
+        })
+    }
 }
 /// No theme-dependent identity: calculations, navigation, imports and zoom survive.
 /// Presented roots inherit the marker, so compact sizing is applied exactly once.
@@ -66,7 +105,7 @@ struct SettingsScreen: ViewModifier {
     func body(content: Content) -> some View {
         let list = content.scrollContentBackground(.hidden).background(Calc84Palette.color(.canvas, theme: theme))
             .listStyle(.insetGrouped).listRowSpacing(0)
-            .listSectionSpacing(24).environment(\.defaultMinListRowHeight, 52)
+            .listSectionSpacing(Calc84Layout.sectionGap).environment(\.defaultMinListRowHeight, 52)
             // Sheets intercept this preference; keep native chrome in sync with
             // the themed surface without replacing navigation or its active work.
             .preferredColorScheme(theme.colorMode == "system" ? nil : theme.colorMode == "dark" ? .dark : .light)
@@ -100,11 +139,17 @@ struct FloatingLibraryBar: ViewModifier {
 struct AppearanceSettingsView: View {
     @AppStorage(Calc84Palette.themeKey) private var theme = Calc84Theme.defaultStyle.rawValue
     @Environment(\.dynamicTypeSize) private var size
+    private var columns: [GridItem] {
+        #if targetEnvironment(simulator) && CALC84_REVIEW_B
+        return [GridItem(.flexible())]
+        #else
+        return size.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 128), spacing: 12)]
+        #endif
+    }
     var body: some View {
         ThemedList {
             Section("Theme") {
-                LazyVGrid(columns: size.isAccessibilitySize ? [GridItem(.flexible())]
-                          : [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(Calc84Theme.allCases) { choice in
                         SettingsThemeTile(theme: choice, selected: Calc84Theme(storedValue: theme) == choice) {
                             theme = choice.rawValue

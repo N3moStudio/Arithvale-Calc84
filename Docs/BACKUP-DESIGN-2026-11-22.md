@@ -1,5 +1,7 @@
 # Backup replacement: research and implementation
 
+> **Historical record.** Names, test results and instructions here apply to the earlier revision. See [current status](../PROJECT_STATUS.md) and [setup](../SETUP.md).
+
 Target: **0.13.0, build 25**. The user authorized replacing the old backup format on November 22. This replaces new portable exports and strengthens cloud catalogs; it does not erase or re-key the installed library. Existing readers remain inexpensive recovery tools, not a constraint on the new format.
 
 ## Decision
@@ -54,13 +56,13 @@ New regression coverage exercises either/both catalog damage, wrong keys, confli
 
 ## Completed verification and delivery
 
-GitHub run [45008145545](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45008145545) passed all three jobs at source **72fbf92c86ec0ae02d53d316601daf113013d3f3**:
+GitHub run [45008145545](https://github.com/N3moStudio/Calc84/actions/runs/45008145545) passed all three jobs at source **72fbf92c86ec0ae02d53d316601daf113013d3f3**:
 
 - **176 core tests** and **27 independent Python recovery tests** passed on macOS. Swift-created new archives were recovered independently in Python; old-format fixtures still passed. The same 27 recovery tests also passed on Windows against Swift fixtures from the preceding fully passing `aafabee` revision (`.build/windows-recovery-0.13.0.log`); the final follow-up changes only decorative icon sizing and filename hints.
 - **20 simulator tests** passed on iPhone 17 Pro / iOS 26.2, including the production app's recovery-confirmation/cancellation model, Files coordination, interrupted backup/lock, export cleanup, JPEG/MOV metadata and actual Photos saves after source removal.
 - One end-to-end UI journey covered ordinary setup/authentication, evaluated-code hold protection, calculator, Albums route retention, settings, two real Files open/cancel paths, a seeded Photos import, lock/reopen and accessibility/theme screens. **15 planned screenshots** were visually reviewed.
 - Native arm64 IPA compilation and package checks passed. Source and artifact provenance were verified before delivery. Screenshot review prompted an image-only Dynamic Type cap to prevent decorative settings icons crowding fully scaled accessibility labels; the final screenshots verify that spacing fix.
-- Delivered only `C:\Users\naith\Desktop\ipa\My Projects (N3mo Studio)\Arithen-0.13.0.ipa`; older Arithen copies were replaced after verification and other apps preserved. No public release.
+- Delivered only `Arithen-0.13.0.ipa`; older Arithen copies were replaced after verification and other apps preserved. No public release.
 
 Evidence: `.build/delivery-0.13.0.json`, `.build/simulator-0.13.0-evidence.json`, `.build/core-0.13.0-evidence.json` and GitHub artifacts. Later documentation-only commits do not change tested implementation.
 

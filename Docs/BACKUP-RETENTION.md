@@ -1,4 +1,4 @@
-# Automatic folder backups · 0.12.2
+# Automatic folder backup retention
 
 In Library Settings → Backups → Connected Folder, connect an external folder and enable **Automatic Daily Backup**. The existing `automaticFolderBackup` preference is retained; users who enabled the old after-changes option receive the new daily limit.
 
@@ -24,6 +24,6 @@ Rechecking seven full copies uses provider reads and may download cloud placehol
 
 Focused filesystem regression tests cover frequency/relaunch/clock changes, seven-copy retention, legacy/manual/other-library protection, damaged or missing retained files, replaced candidates, failed writes, invalid history, folder/library changes, symlinks, cancellation, delete failures/retry, interrupted journal updates, and encrypted restore after rotation.
 
-Full source tests, independent recovery tests, native arm64 compilation, and IPA inspection are recorded in the workflow's `.build/verification/` report and release kit when complete. Logs remain the authority for pass/fail and counts. The existing GitHub Actions workflow is the fallback after a local WSL startup stall; the earlier local focused-test pass does not substitute for final build evidence.
+See [test status](../PROJECT_STATUS.md) for the tested revision and [build instructions](BUILDING.md) for the verification workflow.
 
 Physical iPhone/LiveContainer and real provider tests remain required: connect a disposable external folder, save/relaunch, verify manual saves are preserved, test an interrupted automatic save, and recover a downloaded cloud copy into a separate empty container. Do not uninstall the real library to test recovery. Daily timing/provider coordination and cloud upload have not been proved by desktop tests.

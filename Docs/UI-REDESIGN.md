@@ -1,5 +1,7 @@
 # Compact library redesign — 0.12.0 build 16
 
+> **Historical design notes.** Names, test results and instructions here apply to the earlier revision. See [current status](../PROJECT_STATUS.md) and [setup](../SETUP.md).
+
 Local test IPA delivery was requested after the original source-only redesign pass. Use the generated release kit's `BUILD-RESULT.json` for the delivered IPA checksum and source-bound validation. No public release, push, deployment, or Elsepin modification is included.
 
 ## Current design
@@ -18,7 +20,7 @@ Local test IPA delivery was requested after the original source-only redesign pa
 
 Photos & Videos uses the native picker and starts import after selection, without the old Review Import screen. Runtime disk checks, cancellation, full original-resource handling, and readback verification remain. Completion uses a compact themed card; only eligible, successfully verified originals can be offered for deletion, with system Photos confirmation.
 
-Import from Files combines file/folder intake through shared URLs. Its one instruction is: “In Files, share the files to LiveContainer, choose Arithen, then unlock the library.” The Import button remains disabled until the received batch is ready. The host must deliver actual local file URLs; receiving a collaboration link or enabling a host toggle alone does not establish delivery.
+Import from Files combines file/folder intake through shared URLs. Its one instruction is: “In Files, share the files to LiveContainer, choose Calc84, then unlock the library.” The Import button remains disabled until the received batch is ready. The host must deliver actual local file URLs; receiving a collaboration link or enabling a host toggle alone does not establish delivery.
 
 Pending ordinary files and their filenames are encrypted using the existing authenticated stream and metadata primitives. Their separate random key lives in device-only Keychain storage. These are temporary incoming copies, not portable backups. Preparing them reserves the library operation; locking cancels preparation. Each file's receipt is authenticated individually, avoiding repeated whole-queue scans for large imports. Only successfully committed items are removed from the inbox. Failed items remain available, and provider originals are never deleted by this sharing route. Decrypted working copies are file-protected and cleaned after import/cancellation/failure or next launch.
 

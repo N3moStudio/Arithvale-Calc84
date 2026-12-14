@@ -1,0 +1,60 @@
+Calc84 Source License 1.0
+Copyright (c) 2026 HonorableLordFishy / N3mo Studio
+Other contributors retain rights in their contributions.
+
+1. What this license covers
+
+"Covered work" means original additions to the Calc84 app source, tests,
+recovery utilities, build tools and related documentation after revision
+ad8af8d149ba3273df4f7d80a576cfab31df036f that N3mo Studio owns or has
+authority to license and offers under this license. It also includes any
+contribution its rights holder expressly offers under these terms. These
+terms follow those portions into modified and compiled copies.
+
+Earlier grants continue to apply. In particular, material released under
+MIT through that revision remains under MIT, including permission to sell
+copies subject to its notice requirements. The MIT grant remains in
+Docs/LEGACY-MIT-LICENSE.txt. Later edits to a file leave the earlier grants
+on its inherited portions intact.
+
+Independently licensed components, other authors' work without their
+authorization, the Native Settings Kit reference package, website materials
+and brand artwork are outside this grant. Respect their respective terms.
+See NOTICE.md. You may identify Calc84 and N3mo Studio accurately for
+attribution. No trademark rights or permission to imply endorsement are
+granted.
+
+2. Your permission
+
+You may use, study, copy, edit, compile, fork and redistribute the covered
+work worldwide, free of charge, under the conditions below. This includes
+sharing source and compiled copies with or without changes. You may keep
+your changes private. Anyone receiving covered work gets these same
+permissions directly from the applicable rights holder.
+
+3. Giving credit
+
+When sharing copies, keep this license and all applicable copyright,
+attribution and license notices. Give visible credit to Calc84 and N3mo
+Studio in a location accessible to recipients, such as the README, credits
+or About screen. Suggested credit is "Based on Calc84 by N3mo Studio."
+Keep other authors' credits as well.
+
+4. No sale or paid access
+
+Do not sell, rent, license for a fee or charge anyone to obtain or access
+the covered work. This applies to modified copies, binaries, downloads,
+subscriptions and paid bundles that include covered work. Using the work
+at a job is allowed. Voluntary donations are allowed when access is equally
+available without payment. These conditions apply only to the covered
+work. Rights available under other licenses or applicable law remain
+unaffected.
+
+5. Warranty and liability
+
+THE COVERED WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. TO THE EXTENT ALLOWED BY LAW, THE AUTHORS
+AND COPYRIGHT HOLDERS ARE NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE COVERED WORK OR ITS USE, WHETHER IN CONTRACT,
+TORT OR OTHERWISE.
