@@ -1,0 +1,21 @@
+name: Calc84 tracked source inventory
+on:
+  push:
+    branches: [review/source-inventory-32]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository == 'N3moStudio/Calc84'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: List the original public files, modes and object IDs
+        run: |
+          test "$(git rev-parse HEAD^)" = 5774c88f0d419d297ff7fed1351ef5e71911f598
+          git ls-tree -r HEAD^
+          git grep -IilE 'arithen|arithvale|writhen|calc[- ]84' HEAD^ -- | sed 's/^/LABEL /'
