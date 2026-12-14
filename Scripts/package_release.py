@@ -41,6 +41,7 @@ def main():
         app='Payload/'+brand['productName']+'.app/'
         info=plistlib.loads(archive.read(app+'Info.plist'))
         for key,expected in [('CFBundleIdentifier',brand['bundleIdentifier']),('CFBundleDisplayName',brand['displayName']),
+                             ('CFBundleExecutable',brand['productName']),
                              ('CFBundleShortVersionString',brand['version']),('CFBundleVersion',brand['build'])]:
             assert info[key]==expected,(key,info.get(key))
         assert not info.get('NSAppTransportSecurity')
@@ -64,8 +65,10 @@ def main():
                 members=[n for n in archive.namelist() if n.endswith(suffix)]
                 assert len(members)==1 and archive.read(members[0])==notice.read_bytes(), suffix
         assert len(set(archive.namelist())) == len(archive.namelist()), 'Duplicate archive member'
-        assert not any(name.endswith(('.mobileprovision','.p12','.pem','.key','.xcresult','.log','.swift')) or
-                       '.xctest/' in name or 'FilesSampleExporter.app/' in name or '..' in Path(name).parts
+        assert not any(name.endswith(('.mobileprovision','.p12','.p8','.pem','.key','.xcresult','.log','.swift',
+                                   '.xctest','.c84backup','.calc84backup','.c84cloud','.env','.xcconfig')) or
+                       '.xctest/' in name or 'FilesSampleExporter.app/' in name or '..' in Path(name).parts or
+                       '/qa-' in name or 'UpgradeWitness' in name or 'recipient.pub' in name
                        for name in archive.namelist()), 'Unwanted release content'
         binary=archive.read(app+info['CFBundleExecutable'])
         # Swift can encode short enum labels as instruction immediates rather
@@ -95,7 +98,27 @@ def main():
         assert min_version==(17<<16)
         sdk_version = result.get('buildEnvironment', {}).get('iosSDKVersion', '27.1')
         assert sdk == packed_version(sdk_version), f'IPA SDK {sdk:#x} differs from selected SDK {sdk_version} ({packed_version(sdk_version):#x})'
+        # A simulator signature or a local developer identity must never reach the delivery path.
         assert not any(n.endswith('.mobileprovision') for n in archive.namelist())
+        assert not any((file.external_attr >> 16) & 0o170000 == 0o120000 for file in archive.infolist())
+        if result['buildEnvironment']['host'] == 'Darwin':
+            import subprocess
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                executable = Path(tmp) / info['CFBundleExecutable']
+                executable.write_bytes(binary)
+                signing = subprocess.run(['codesign','-dvvv',str(executable)], capture_output=True, text=True)
+                details = signing.stderr
+                if signing.returncode == 0:
+                    assert 'Signature=adhoc' in details and 'Authority=' not in details, 'Unexpected signer'
+                    ent = subprocess.run(['codesign','-d','--entitlements','-',str(executable)],
+                                         capture_output=True, check=True)
+                    assert not ent.stdout or not plistlib.loads(ent.stdout), 'Unexpected entitlements'
+                    state = 'adhoc'
+                else:
+                    assert 'not signed at all' in details, 'Signing state could not be verified'
+                    state = 'unsigned'
+                result['signingState'] = state
     product=brand['productName']
     output=ROOT/'Releases'/(product+'-'+brand['version']+'-test-'+result['ipaSHA256'][:8])
     output.mkdir(parents=True,exist_ok=True)
@@ -117,7 +140,7 @@ def main():
         'Update using the same signing identity and data container. Do not uninstall your current library.\n'
         'Follow the setup instructions on your device.\n'
         'The app retains the bundle identifier and reads older backup formats.\n'
-        'This IPA is unsigned. Use your existing SideStore or other signing setup.\n'
+        'Sign this device package with your existing SideStore or other signing setup.\n'
         f"Fresh checks: {result['coreTests']['passed']} Swift tests; {result['independentRecoveryTests']['passed']} independent Python recovery tests; iOS arm64 build.\n"
         'Phone installation and live MEGA/Koofr transfers need separate verification.\n'
         'Follow TEST-ON-YOUR-IPHONE.md with disposable media before relying on this build.\n',encoding='utf-8')

@@ -59,6 +59,31 @@ class ReviewTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     export_screens(p, p/name)
 
+    def test_comparison_only_accepts_matching_evidence(self):
+        import hashlib
+        import zipfile
+        from review_gallery import build, MODES, VARIANTS, BASE
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = b'\x89PNG\r\n\x1a\n' + b'sample'
+            report = {'baseline': BASE, 'sha': 'b' * 40, 'captures': {}}
+            for variant in VARIANTS:
+                for mode in MODES:
+                    group = variant + '-' + mode
+                    (root/group).mkdir()
+                    report['captures'][group] = {}
+                    for name in SCREEN_NAMES:
+                        (root/group/(name+'.png')).write_bytes(data)
+                        report['captures'][group][name] = hashlib.sha256(data).hexdigest()
+            (root/'A-light'/'failure-screen.png').write_bytes(data)
+            build(root, report, root/'review')
+            with zipfile.ZipFile(root/'review.zip') as bundle:
+                self.assertEqual(len(bundle.namelist()), 1+len(SCREEN_NAMES)*6)
+                self.assertFalse(any('failure-screen' in p for p in bundle.namelist()))
+            (root/'A-light'/'review-library.png').write_bytes(data+b'wrong')
+            with self.assertRaises(ValueError):
+                build(root, report, root/'wrong')
+
     def test_review_upload_allowlist(self):
         review = (ROOT / '.github/workflows/ipa.yml').read_text()
         self.assertIn('review/native-32', review)

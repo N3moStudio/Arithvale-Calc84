@@ -49,7 +49,7 @@ extension Bundle { static let module = SimulatorResources() }
 ''')
 info = plistlib.loads((root / 'Sources/Calc84/Info.plist').read_bytes())
 info.update(CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleExecutable='$(EXECUTABLE_NAME)',
-            CFBundleName='Calc84', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0')
+            CFBundleName='Calc84', CFBundleIconFile='AppIcon', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0')
 with (output / 'Info.plist').open('wb') as stream:
     plistlib.dump(info, stream)
 
@@ -70,6 +70,7 @@ spec = {'name': 'Calc84Simulator', 'options': {'deploymentTarget': {'iOS': '17.0
             'Calc84': {'type': 'application', 'platform': 'iOS',
                 'sources': [{'path': str(root / 'Sources/Calc84'), 'excludes': ['Info.plist', 'Resources', 'PrivacyInfo.xcprivacy']},
                             {'path': str(output / 'SimulatorResources.swift')},
+                            {'path': str(root / 'AppIcon.png'), 'buildPhase': 'resources'},
                             {'path': str(assets), 'type': 'folder', 'buildPhase': 'resources'},
                             {'path': str(root / 'Sources/Calc84/PrivacyInfo.xcprivacy'), 'buildPhase': 'resources'}],
                 'dependencies': [{'package': 'Engine', 'product': 'Engine'}],

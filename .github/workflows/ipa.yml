@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   group: calc84-review-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   CALC84_CAPACITY_QA: bounded
@@ -25,7 +25,7 @@ env:
 jobs:
   core:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -62,11 +62,11 @@ jobs:
       fail-fast: false
       matrix:
         phase: [upgrade, designs, journey, setup, media, devices]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 95
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+      DEVELOPER_DIR: ${{ matrix.phase == 'devices' && '/Applications/Xcode_26.5.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
+      CALC84_SIMULATOR_RUNTIME: ${{ matrix.phase == 'devices' && 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' || 'com.apple.CoreSimulator.SimRuntime.iOS-26-2' }}
       CALC84_PHASE: ${{ matrix.phase }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -74,6 +74,7 @@ jobs:
           persist-credentials: false
       - name: Prepare pinned SDK and a clean Calc84Simulator project
         run: |
+          xcodebuild -version
           brew install xcodegen
           if [[ "$CALC84_PHASE" == media ]]; then bash Scripts/review_media.sh prepare; fi
           python3 Scripts/prepare_mega.py --simulator
@@ -95,7 +96,7 @@ jobs:
   verify:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
     needs: [core, simulator]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 70
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -109,7 +110,9 @@ jobs:
           path: .build/phases
           merge-multiple: true
       - name: Match all expected native tests and the source revision
-        run: python3 Scripts/review_native.py --collect .build/phases
+        run: |
+          python3 Scripts/review_native.py --collect .build/phases
+          python3 Scripts/review_gallery.py .build/phases/screens .build/review/native-review.json "$RUNNER_TEMP/Calc84-Comparison"
       - name: Record sanitized verification evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

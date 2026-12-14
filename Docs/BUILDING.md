@@ -70,3 +70,26 @@ Use the archive's actual name. Historical formats remain supported. On Windows, 
 For a provider snapshot, download the complete `c84/v1/<library ID>` folder with `objects/`, all parts and `snapshots/` intact. Give the reader a `.c84cloud` file in `snapshots/`. The tool assembles and verifies encrypted records locally.
 
 [Compatibility](BRANDING.md) · [Security](../SECURITY.md) · [Rights and notices](../NOTICE.md)
+
+## Local review files
+
+Extract the approved designs and upgrade capture folders into a single local
+screens directory. Keep the simulator report from the same run beside it.
+Run the following command in a clean checkout.
+
+```sh
+python3 Scripts/review_gallery.py .build/phases/screens .build/review/native-review.json .build/Calc84-Comparison
+```
+
+The gallery checks all PNG digests against the report before writing the offline
+gallery and ZIP. Keep both local. The Actions check exercises both outputs on
+the disposable runner without uploading either one.
+
+For private delivery, use the recovery virtual environment on the recipient
+computer to run `python Scripts/seal_ipa.py --generate`. Only the public
+`Scripts/Delivery/recipient.pub` belongs in a review branch. The private key
+stays in the recipient's home directory. After a green run, extract the sealed
+artifact locally, then run `python Scripts/seal_ipa.py --decrypt PATH_TO_EXTRACTED_FOLDER`
+in an empty destination directory using the script's absolute path. Verify the
+printed SHA-256 against the device build. Without a recipient the workflow
+discards the package. No certificate or signing password belongs in CI.
