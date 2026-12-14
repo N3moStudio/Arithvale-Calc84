@@ -7,7 +7,7 @@ permissions:
 jobs:
   offline:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
