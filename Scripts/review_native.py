@@ -119,6 +119,7 @@ class Review:
         if self.product != 'Calc84':
             command.append('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG CALC84_BASELINE')
         if not building:
+            command.extend(['-testLanguage', 'en', '-testRegion', 'US'])
             require(methods, 'Empty test selection')
             result = self.path / (name + '.xcresult')
             command.extend(['-resultBundlePath', result])
@@ -177,6 +178,14 @@ class Review:
         self.product, self.path = 'Calc84', SIM
         # Never uninstall, erase, reset privacy, or change device between the two runs.
         simctl('install', self.device, self.product_path(self.product))
+        installed = Path(simctl('get_app_container', self.device, BUNDLE, 'app'))
+        info = plistlib.loads((installed / 'Info.plist').read_bytes())
+        require(installed.name == 'Calc84.app' and info['CFBundleDisplayName'] == 'Calc84'
+                and info['CFBundleExecutable'] == 'Calc84' and info['CFBundleIdentifier'] == BUNDLE
+                and info['CFBundleVersion'] == json.loads((ROOT / 'Brand.json').read_text())['build'],
+                'Installed app identity differs from the candidate')
+        require((installed / 'AppIcon.png').is_file(), 'Missing installed icon')
+        self.report['installed'] = dict(name=info['CFBundleDisplayName'], build=info['CFBundleVersion'])
         self.xcode('read', {SEED})
         self.report.update(baseline=BASE, upgraded=['testWriteSeed', 'testReadSeed'])
 
@@ -268,7 +277,7 @@ def collect(folder):
         result['phases'][phase] = data['runs']
         result['passed'].extend(data['passed'])
         result['captures'].update(data['captures'])
-        for name in ('baseline', 'upgraded', 'loopback', 'highBitrate', 'devices'):
+        for name in ('installed', 'baseline', 'upgraded', 'loopback', 'highBitrate', 'devices'):
             if data.get(name):
                 result[name] = data[name]
     result['passed'] = sorted(set(result['passed']))

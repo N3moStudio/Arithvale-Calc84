@@ -4,11 +4,8 @@ extension Calc84UITests {
     func testNativeTabsWithReduceMotion() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CALC84_MOTION_QA"] == "1",
                           "Runs in the dedicated Reduce Motion configuration.")
-        app.launch()
-        XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 15))
-        // The preceding setup journey provisions this disposable vault through the app.
-        enter("963852")
-        holdEquals()
+        // This test has its own simulator. Use the real setup UI on first launch.
+        openDisposableLibrary()
 
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 15))

@@ -22,7 +22,7 @@ def audit(path, data, literals=()):
     require(not BAD.search(path), 'Obsolete name in path ' + path)
     if data.startswith(b'bplist00'):
         data = plistlib.dumps(plistlib.loads(data))
-    if not data.isascii() and b'\0' in data:
+    if b'\0' in data:
         # Include UTF-16 strings and binary symbol tables.
         data = b'\n'.join([data, data.replace(b'\0', b'')])
     for allowed in sorted(literals, key=len, reverse=True):

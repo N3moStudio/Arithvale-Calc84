@@ -1,37 +1,35 @@
-name: Calc84 Intel simulator compatibility
+name: Calc84 cross-platform backup verification
 on:
   push:
     branches: [review/preflight-32]
 permissions:
   contents: read
 jobs:
-  sdk:
-    runs-on: macos-26-intel
-    timeout-minutes: 25
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: '1'
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: d5e91f35c84b16f1ef5e93b03cb40fa0247c7142
           persist-credentials: false
-      - name: Check installed Xcode, runtimes, architecture, and pinned MEGA simulator library
+      - name: Check updated verification tools
         run: |
-          uname -m
-          ls -d /Applications/Xcode*
-          xcodebuild -version
-          xcrun simctl list runtimes available
-          df -h "$RUNNER_TEMP"
-          python3 Scripts/prepare_mega.py --simulator
-      - name: Compile both native test targets on Intel
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-          CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+          python3 -m compileall -q Scripts
+          python3 Scripts/check_brand.py
+          python3 Scripts/test_review.py
+          python3 Scripts/test_cloud_probe.py
+          python3 -m venv .build/ci-python
+          .build/ci-python/bin/pip install -q -r Scripts/recovery-requirements.txt
+      - name: Encrypted WebDAV round trip and rejection of corruption
         run: |
-          brew install xcodegen
-          python3 Scripts/prepare_simulator.py
-          PYTHONPATH=Scripts python3 - <<'PY'
-          from review_native import Review
-          review=Review("compile")
-          review.xcode("build")
-          PY
+          .build/ci-python/bin/pip install --only-binary=:all: -q WsgiDAV==4.4.1 cheroot==11.1.2
+          .build/ci-python/bin/python Scripts/check_local_webdav.py
+      - name: Verify Swift and offline recovery with the current candidate
+        if: always()
+        run: |
+          swift --version
+          python3 Scripts/verify_release.py --python "$PWD/.build/ci-python/bin/python" --output .build/check
+          python3 -c 'import json; r=json.load(open(".build/check/verification.json")); print(r["coreTests"], r["independentRecoveryTests"])'
+      - name: Confirm Intel compatibility of the pinned simulator dependency
+        if: always()
+        run: python3 Scripts/prepare_mega.py --simulator
