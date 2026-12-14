@@ -1,90 +1,44 @@
-name: Calc84 individual device diagnostics
+name: Calc84 screenshot inspection
 on:
   push:
     branches: [review/preflight-32]
 permissions:
+  actions: read
   contents: read
-env:
-  HOMEBREW_NO_AUTO_UPDATE: "1"
-  CALC84_CAPACITY_QA: bounded
 jobs:
-  simulator:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/preflight-32'
-    name: iOS · ${{ matrix.phase }}
-    strategy:
-      fail-fast: false
-      matrix:
-        phase: [devices]
-    runs-on: macos-26
-    timeout-minutes: 95
-    env:
-      DEVELOPER_DIR: ${{ matrix.phase == 'devices' && '/Applications/Xcode_26.5.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
-      CALC84_SIMULATOR_RUNTIME: ${{ matrix.phase == 'devices' && 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' || 'com.apple.CoreSimulator.SimRuntime.iOS-26-2' }}
-      CALC84_PHASE: ${{ matrix.phase }}
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          ref: 6e2006548ef523581e9aa1671a4b92e8e73f1f4e
-          persist-credentials: false
-      - name: Prepare pinned SDK and a clean Calc84Simulator project
+          github-token: ${{ github.token }}
+          run-id: 49410280678
+          name: Calc84-Phase-6e2006548ef523581e9aa1671a4b92e8e73f1f4e-designs
+          path: screenshots
+      - name: Confirm the approved synthetic captures and render small visual test previews
         run: |
-          xcodebuild -version
-          brew install xcodegen
-          if [[ "$CALC84_PHASE" == media ]]; then bash Scripts/review_media.sh prepare; fi
-          python3 Scripts/prepare_mega.py --simulator
-          python3 Scripts/prepare_simulator.py
-      - name: Test native app on disposable simulators
-        run: |
-          PYTHONPATH=Scripts python3 -u - <<'PY'
-          import json, time, subprocess, re
-          from review_native import Review, simctl, SIM, OUT, UI, require
-          # Run each device independently. Retain the app, XCTest and verification logic from the checkout.
-          class Matrix(Review):
-              def devices(self):
-                  simctl('shutdown', self.device)
-                  inventory = json.loads(simctl('list','--json'))
-                  runtime = next(r for r in inventory['runtimes'] if r['identifier'] == self.runtime)
-                  supported = {d['identifier'] for d in runtime.get('supportedDeviceTypes', [])}
-                  types = {d['name']:d['identifier'] for d in inventory['devicetypes'] if not supported or d['identifier'] in supported}
-                  choices = {'compact':['iPhone SE (3rd generation)', 'iPhone 13 mini','iPhone 16e'],
-                             'large':['iPhone 17 Pro Max','iPhone 16 Pro Max'],
-                             'tablet':['iPad Pro 13-inch (M5)','iPad Pro 13-inch (M4)','iPad (A16)']}
-                  failed = []
-                  for label, candidates in choices.items():
-                      device = next((d for d in candidates if d in types), None)
-                      if device is None:
-                          failed.append(label)
-                          continue
-                      print('Testing', label, device, self.runtime, flush=True)
-                      try:
-                          with self.fresh(types[device]):
-                              time.sleep(12)
-                              self.xcode(label, {UI+'/'+UI+'/testCalculatorAcceptsOffCenterAndRapidKeypadTaps'})
-                              self.report['devices'][label] = device
-                      except (SystemExit, ValueError, subprocess.CalledProcessError) as error:
-                          failed.append(label)
-                          path = self.path / (label + '.log')
-                          if path.exists():
-                              data = path.read_text(errors='replace')
-                              for line in data.splitlines():
-                                  if re.search(r'(error:|failed to|could not|timed out|failed \(|invalid device|Early unexpected exit|XCTAssert|unable to|terminated|crash)', line, re.I):
-                                      # Only the synthetic locked calculator runs in this job. Never emit an element tree.
-                                      if len(line)<370 and not re.search('password|credential|recovery|token|secret|code sign|[{}]',line,re.I):
-                                          print(line[:250])
-                          print('Failed check', label, type(error).__name__)
-                  require(not failed, 'Unverified sizes ' + ', '.join(failed))
-          OUT.mkdir(parents=True,exist_ok=True)
-          Matrix('devices').run()
+          python3 -m venv "$RUNNER_TEMP/preview"
+          "$RUNNER_TEMP/preview/bin/pip" install -q --only-binary=:all: pillow
+          "$RUNNER_TEMP/preview/bin/python" - <<'PY'
+          import json, hashlib, base64, io
+          from pathlib import Path
+          from PIL import Image
+          root=Path("screenshots")
+          report=json.loads((root/"designs.json").read_text())
+          assert report["sha"]=="6e2006548ef523581e9aa1671a4b92e8e73f1f4e"
+          allowed="calculator long error empty library selection viewer details metadata import settings appearance backup verify restore".split()
+          for i, name in enumerate(allowed):
+              key="review-"+name
+              file=root/"screens"/"A-light"/(key+".png")
+              assert report["captures"]["A-light"][key]==hashlib.sha256(file.read_bytes()).hexdigest()
+              with Image.open(file) as raw:
+                  print(name,*raw.size,flush=True)
+                  assert raw.width>800 and raw.height>1600
+                  im=raw.convert("RGB")
+                  im.thumbnail((230,495), Image.Resampling.LANCZOS)
+                  out=io.BytesIO()
+                  im.save(out,format="JPEG",quality=73,optimize=True)
+                  payload=base64.b64encode(out.getvalue()).decode()
+                  for n in range(0,len(payload),2048): print("preview",name,payload[n:n+2048])
           PY
-      - name: Record only structured QA counts and approved review captures
-        if: ${{ !cancelled() && hashFiles('.build/review/*.json') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Calc84-Phase-6e2006548ef523581e9aa1671a4b92e8e73f1f4e-${{ matrix.phase }}
-          path: |
-            .build/review/${{ matrix.phase }}.json
-            .build/review/screens/*/review-*.png
-          if-no-files-found: error
-          include-hidden-files: true
-          overwrite: true
-          retention-days: 2
