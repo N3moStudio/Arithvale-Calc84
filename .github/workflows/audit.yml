@@ -1,33 +1,34 @@
-name: Calc84 independent source audit
+name: Calc84 runner diagnostics
 on:
   push:
     branches: [review/preflight-32]
 permissions:
+  actions: read
+  checks: read
   contents: read
 jobs:
-  audit:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
+  queue:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: d5e91f35c84b16f1ef5e93b03cb40fa0247c7142
-          persist-credentials: false
-      - name: Audit clean tracked tree and generated icon
+      - name: Identify runner scheduling errors on the two public checks
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -m compileall -q Scripts
-          python3 Scripts/check_brand.py
-          python3 Scripts/create_icon.py --check
-      - name: Verify test selectors and screenshot allowlist
-        if: always()
+          for run in 49405575042 49408077132; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | [.id, .status, .conclusion, .started_at, .runner_name, .labels[]] | @tsv'
+          done
+          for job in 152066721045 152066721799 152075573265; do
+            gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" --jq '.[] | select(.path == ".github" or .path == ".github/workflows/ipa.yml") | .message' | head -c 500
+          done
+  sdk:
+    runs-on: macos-26
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Inventory Xcode and installed iOS versions on an alternate standard runner
         run: |
-          python3 Scripts/test_review.py
-          python3 Scripts/test_cloud_probe.py
-      - name: Rehearse encrypted transfer with a disposable key
-        if: always()
-        run: |
-          python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install -q -r Scripts/recovery-requirements.txt
-          "$RUNNER_TEMP/py/bin/python" Scripts/seal_ipa.py --self-test
-          git diff --exit-code --stat
+          ls -d /Applications/Xcode*
+          xcodebuild -version
+          xcrun simctl list runtimes available
+          df -h "$RUNNER_TEMP"
