@@ -58,7 +58,7 @@ struct ExportMediaView: View {
                     }
                     Text("These actions create ordinary, unencrypted copies. Original files can include GPS location and other metadata.")
                     Text("Save to Photos uses the capture date when available. Choose Date Captured in Photos to see it in order.")
-                        .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                 }
                 Section {
                     Button(hasRemainingPhotos ? "Save Remaining to Photos" : "Save to Photos", systemImage: "photo.badge.arrow.down") { start(mode: .photos) }
@@ -73,9 +73,9 @@ struct ExportMediaView: View {
                             Label("Photo Copies with Capture Date", systemImage: "calendar.badge.clock")
                         }
                         Text("For Android and other galleries, these JPEG stills include the capture time and time offset without GPS. Up to 4096 pixels. Every selected photo needs a known date.")
-                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                         Button("Share Photo Copies without Metadata", systemImage: "location.slash") { start(mode: .privatePhotos) }
-                        Text("Photo copies are new JPEGs up to 4096 pixels, with location and original metadata omitted. Live Photos become stills. Visible details in the picture remain. Originals stay unchanged.").font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        Text("Photo copies are new JPEGs up to 4096 pixels, with location and original metadata omitted. Live Photos become stills. Visible details in the picture remain. Originals stay unchanged.").font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }.disabled(activeMode != nil || vault.busy)
                 if let activeMode {
@@ -95,7 +95,7 @@ struct ExportMediaView: View {
                 if items.contains(where: { $0.companionID != nil }) {
                     Section {
                         Text("Save to Photos recreates a Live Photo. Exporting originals sends both its image and video. The receiving app decides whether to pair them.")
-                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }
             }.navigationTitle("Save or Share").navigationBarTitleDisplayMode(.inline)

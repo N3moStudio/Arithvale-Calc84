@@ -60,7 +60,7 @@ final class BackupReviewModel: ObservableObject {
                 try? FileManager.default.removeItem(at: root)
                 guard ticket == generation, !Task.isCancelled else { return }
                 self.error = error.localizedDescription
-                canRecover = (try? ArithenBackupArchive.hasSignature(backup.url)) == true
+                canRecover = (try? Calc84BackupArchive.hasSignature(backup.url)) == true
             }
         }
     }

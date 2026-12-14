@@ -23,7 +23,7 @@ final class BackupSelection: @unchecked Sendable {
     static func backupFile(_ scope: BackupSelection, displayName: String? = nil) throws -> BackupSelection {
         let source = scope.url
         defer { withExtendedLifetime(scope) {} }
-        let copy = try TemporaryFiles.fresh(extension: "arithenbackup")
+        let copy = try TemporaryFiles.fresh(extension: "calc84backup")
         var succeeded = false
         defer { if !succeeded { try? FileManager.default.removeItem(at: copy) } }
         var coordinationError: NSError?
@@ -52,7 +52,7 @@ enum BackupFolder {
     static func filename() -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd-HHmmss"
-        return "Library-\(formatter.string(from: Date()))-\(UUID().uuidString).arithenbackup"
+        return "Library-\(formatter.string(from: Date()))-\(UUID().uuidString).calc84backup"
     }
     /// Keep the old bookmark until a real coordinated write/read/delete succeeds.
     static func remember(_ url: URL) throws {

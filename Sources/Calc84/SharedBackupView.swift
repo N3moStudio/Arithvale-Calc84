@@ -52,9 +52,9 @@ struct SharedBackupSection: View {
                         .disabled(vault.busy || input.working || shared.working)
                         .accessibilityIdentifier("backup.useReceived")
                     Text("Received, not yet authenticated. Enter its original recovery key to restore or test it.")
-                        .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                 }
-                if let error = shared.error { Text(error).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)) }
+                if let error = shared.error { Text(error).font(.footnote).foregroundStyle(Calc84Palette.color(.muted)) }
                 if shared.entry != nil || shared.error != nil {
                     Button("Remove Received Copy", role: .destructive) { shared.discard() }
                         .disabled(vault.busy || input.working || shared.working)

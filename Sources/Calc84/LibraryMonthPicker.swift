@@ -48,7 +48,7 @@ struct LibraryMonthPicker: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     .padding(8).frame(maxWidth: .infinity, minHeight: 58)
-                                    .background(ArithenPalette.color(.accent).opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                                    .background(Calc84Palette.color(.accent).opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
                                 }.buttonStyle(.plain)
                                     .accessibilityLabel(section.date.formatted(.dateTime.month(.wide).year()))
                                     .accessibilityValue("\(section.items.count.formatted()) items")

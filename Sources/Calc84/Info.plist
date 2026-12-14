@@ -7,15 +7,15 @@
 		<string>studio.n3mo.calc84.file-export.*</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Arithen</string>
+	<string>Calc84</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.15.2</string>
+	<string>0.16.0</string>
 	<key>CFBundleVersion</key>
-	<string>31</string>
+	<string>32</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Arithen imports your selected photos and videos with their original dates and Live Photo resources. After verified import, you can choose to delete those originals from Photos with your confirmation.</string>
+	<string>Calc84 imports your selected photos and videos with their original dates and Live Photo resources. After verified import, you can choose to delete those originals from Photos with your confirmation.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Arithen saves the photos and videos you select back to Photos with their stored capture dates.</string>
+	<string>Calc84 saves the photos and videos you select back to Photos with their stored capture dates.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIFileSharingEnabled</key>
@@ -38,7 +38,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>studio.n3mo.calc84.backup</string>
 			<key>UTTypeDescription</key>
-			<string>Arithen Backup</string>
+			<string>Calc84 Backup</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
@@ -47,9 +47,9 @@
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
-					<string>arithenbackup</string>
-					<string>c84backup</string>
 					<string>calc84backup</string>
+					<string>c84backup</string>
+					<string>arithenbackup</string>
 				</array>
 			</dict>
 		</dict>

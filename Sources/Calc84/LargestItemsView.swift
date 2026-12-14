@@ -55,7 +55,7 @@ struct LargestItemsView: View {
             }
             if let error {
                 Section {
-                    Text(error).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted))
+                    Text(error).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted))
                     Button("Retry Measurement") { refreshID = UUID() }
                 }
             }
@@ -140,10 +140,10 @@ private struct LargestItemRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).fixedSize(horizontal: false, vertical: true)
                     Text(size ?? "Measuring size…")
-                        .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                        .font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                     if !item.albumNames.isEmpty {
                         Text(item.albumNames.joined(separator: ", "))
-                            .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }
             }

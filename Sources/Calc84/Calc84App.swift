@@ -4,7 +4,7 @@ import UIKit
 import CalcCore
 
 @main
-struct ArithenApp: App {
+struct Calc84App: App {
     init() { AppPreferences.register() }
     @UIApplicationDelegateAdaptor(PrivacyDelegate.self) private var delegate
     @StateObject private var vault = VaultModel()

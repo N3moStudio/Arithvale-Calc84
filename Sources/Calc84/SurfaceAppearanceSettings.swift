@@ -31,11 +31,11 @@ struct SurfaceAppearanceSettings: View {
     var body: some View {
         ThemedForm {
             Section {
-                ArithenGlassGroup {
+                Calc84GlassGroup {
                     HStack(spacing: 14) {
                         ForEach(["plus", "heart", "slider.horizontal.3"], id: \.self) { symbol in
                             Image(systemName: symbol).font(.title2).frame(width: 58, height: 58)
-                                .modifier(ArithenGlass(tint: selectedTint, shape: Circle(), interactive: false))
+                                .modifier(Calc84Glass(tint: selectedTint, shape: Circle(), interactive: false))
                         }
                     }.frame(maxWidth: .infinity).padding(.vertical, 22)
                 }.listRowBackground(

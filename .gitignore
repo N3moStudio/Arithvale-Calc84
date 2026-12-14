@@ -17,3 +17,12 @@ DerivedData/
 __pycache__/
 /Vendor/MEGASDK/
 /Vendor/MEGADependencies/
+*.calc84backup
+*.arithenbackup
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+/website/review-export/
+/website/qa/results/
+/website/public/

@@ -9,14 +9,14 @@ import UniformTypeIdentifiers
 import ImageIO
 
 struct PrivateSpaceView: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @EnvironmentObject private var vault: VaultModel
     let close: () -> Void
     var body: some View {
         Group {
             if vault.unlocked { LibraryView(close: close) }
             else { NavigationStack { AccessView(close: close) } }
-        }.tint(ArithenPalette.color(.accent, theme: theme))
+        }.tint(Calc84Palette.color(.accent, theme: theme))
             // The library is a separate full-screen presentation. Updating only
             // the calculator's window preference can leave its status bar stale.
             .preferredColorScheme(theme.colorMode == "system" ? nil : theme.colorMode == "dark" ? .dark : .light)
@@ -67,7 +67,7 @@ private struct AccessView: View {
                     Text(creating ? "A space of your own." : "Recover access.").font(.largeTitle.bold())
                     Text(creating ? "Your calculator code opens this phone. Your recovery key brings your files back on another."
                          : "Enter your recovery key to keep your photos and set a new calculator code.")
-                        .foregroundStyle(ArithenPalette.color(.muted))
+                        .foregroundStyle(Calc84Palette.color(.muted))
                 }.padding(.vertical, 12)
             }
             if !vault.exists {
@@ -79,7 +79,7 @@ private struct AccessView: View {
                     } label: { Label("Restore from Cloud", systemImage: "icloud.and.arrow.down") }
                         .disabled(vault.busy || !backups.isEmpty || backupInput.backup != nil || backupInput.working)
                     if !backups.isEmpty {
-                        Text("Remove the queued backups to switch to cloud setup.").font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        Text("Remove the queued backups to switch to cloud setup.").font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }
             }
@@ -113,7 +113,7 @@ private struct AccessView: View {
                         }
                         StorageEstimateView(bytes: backups.reduce(Int64(0)) { $0 + Int64((try? $1.backup.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }, copies: 2)
                                 Text("You can choose another backup above, with its own old key, or finish setup now. To add more later, use Import Backup. All additions use the new library's key.")
-                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }
             }
@@ -149,10 +149,10 @@ private struct AccessView: View {
                     }.frame(minHeight: 44)
                 }.disabled(!canContinue)
                 if let issue = remainingRequirement {
-                    Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                    Text(issue).font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                         .accessibilityIdentifier("setup.remainingRequirement")
                 }
-                if vault.busy && !vault.status.isEmpty { Text(vault.status).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)) }
+                if vault.busy && !vault.status.isEmpty { Text(vault.status).font(.footnote).foregroundStyle(Calc84Palette.color(.muted)) }
             }
             if !creating {
                 Section {
@@ -164,7 +164,7 @@ private struct AccessView: View {
             // Keep the version in the scrollable form. A fixed bottom bar can
             // cover the saved-key switch while part of its row is still visible.
             Text(AppBrand.name + " " + AppBrand.version)
-                .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                .font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                 .frame(maxWidth: .infinity).listRowBackground(Color.clear)
         }
         .backupPicker(backupInput)

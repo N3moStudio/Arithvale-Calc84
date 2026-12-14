@@ -83,7 +83,7 @@ private struct LibraryPane: View {
     @EnvironmentObject private var sharedFiles: SharedFilesModel
     @Environment(\.dynamicTypeSize) private var textSize
     @StateObject private var content = LibraryContentStore()
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @AppStorage("libraryDateSource") private var dateSource = LibraryDateSource.captured.rawValue
     @AppStorage("libraryNewestFirst") private var newestFirst = true
     @AppStorage("lastEncryptedExport") private var lastExport = 0.0
@@ -169,7 +169,7 @@ private struct LibraryPane: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if selecting { actionBar.modifier(AdaptiveLibraryBar()) }
         }
-        .background(ArithenPalette.color(.canvas, theme: theme).ignoresSafeArea())
+        .background(Calc84Palette.color(.canvas, theme: theme).ignoresSafeArea())
         .sheet(isPresented: $settings) { NavigationStack { VaultSettingsView().environmentObject(vault) } }
         .sheet(isPresented: $choosingMonth) {
             LibraryMonthPicker(sections: sections, source: LibraryDateSource(rawValue: dateSource) ?? .captured) {
@@ -273,7 +273,7 @@ private struct LibraryPane: View {
                     if vault.importing { Button("Cancel") { vault.cancelImport() }.frame(minHeight: 44) }
                     if vault.cloud.running { Button("Pause") { vault.cloud.pause() }.frame(minHeight: 44) }
                 }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(ArithenPalette.color(.surface, theme: theme))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Calc84Palette.color(.surface, theme: theme))
             }
             if vault.failedImportCount > 0 && !vault.busy {
                 Button("Retry \(vault.failedImportCount) Unimported Items") { vault.retryImports() }.frame(minHeight: 44)
@@ -298,13 +298,13 @@ private struct LibraryPane: View {
                     }
             }
         }
-        .background(ArithenPalette.color(.canvas, theme: theme))
+        .background(Calc84Palette.color(.canvas, theme: theme))
     }
     private var searchField: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                     .accessibilityHidden(true)
                 TextField(searchScope, text: $search, prompt: textSize.isAccessibilitySize ? Text("Search") : nil)
                     .accessibilityLabel(searchScope)
@@ -326,11 +326,11 @@ private struct LibraryPane: View {
             .frame(minHeight: 44)
             .padding(.leading, 14)
             .padding(.trailing, search.isEmpty ? 14 : 0)
-            .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
+            .background(Calc84Palette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 12))
             if textSize.isAccessibilitySize {
                 Text(searchScope)
                     .font(.caption)
-                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                    .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
             }
@@ -409,14 +409,14 @@ private struct LibraryPane: View {
                 else { Image(systemName: sharedFiles.error == nil ? "doc.on.doc" : "exclamationmark.circle").font(.title2).frame(width: 28) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(sharedFiles.working ? "Preparing files…" : sharedFiles.error != nil ? "Files need attention" : "\(sharedFiles.entries.count.formatted()) \(sharedFiles.entries.count == 1 ? "file received" : "files received")")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(ArithenPalette.color(.text, theme: theme))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Calc84Palette.color(.text, theme: theme))
                     Text(sharedFiles.working ? "Your received copies are being processed" : sharedFiles.error != nil ? "Review the import" : "Ready to import into your library")
-                        .font(.caption).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                        .font(.caption).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                 }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
             }.frame(minHeight: 44).padding(14)
-                .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 14))
+                .background(Calc84Palette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 14))
         }.buttonStyle(.plain).padding(.horizontal, 14).padding(.bottom, 8)
     }
     private var receivedBackup: some View {
@@ -426,18 +426,18 @@ private struct LibraryPane: View {
                     Image(systemName: "doc.badge.arrow.up").font(.title2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(shared.working ? "Receiving backup…" : shared.error != nil ? "Review received backup" : "Backup received")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(ArithenPalette.color(.text, theme: theme))
-                        Text("Import into your library").font(.caption).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Calc84Palette.color(.text, theme: theme))
+                        Text("Import into your library").font(.caption).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                 }.fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
             }.disabled(shared.working || vault.busy)
             Button("Remove Received Copy", systemImage: "xmark") { removeReceived = true }
-                .labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                .labelStyle(.iconOnly).font(.system(size: 22)).frame(width: 44, height: 44).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                 .disabled(shared.working || vault.busy)
         }.padding(.leading, 14).padding(.vertical, 7)
-            .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: style == .contactSheet ? 9 : 14))
+            .background(Calc84Palette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: style == .contactSheet ? 9 : 14))
             .padding(.horizontal, 14).padding(.bottom, 8)
     }
     private var filters: some View {
@@ -463,7 +463,7 @@ private struct LibraryPane: View {
                 }
             }
         }.padding(.horizontal, 14).padding(.vertical, 4)
-            .overlay(alignment: .bottom) { Rectangle().fill(ArithenPalette.color(.text, theme: theme).opacity(0.12)).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Calc84Palette.color(.text, theme: theme).opacity(0.12)).frame(height: 0.5) }
     }
     private var countAndSort: some View {
         HStack(spacing: 8) { snapCount; Spacer(minLength: 0); sortMenu }
@@ -523,7 +523,7 @@ private struct LibraryPane: View {
                 Button { setFilter(filter == value ? "All" : value) } label: {
                     Text(value == "Favorites" ? "Favs" : value).font(.subheadline.weight(filter == value ? .bold : .medium))
                         .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(ArithenPalette.color(filter == value ? .accent : .muted, theme: theme))
+                        .foregroundStyle(Calc84Palette.color(filter == value ? .accent : .muted, theme: theme))
                         .frame(minHeight: 44)
                         .overlay(alignment: .bottom) { if filter == value { Capsule().fill(.tint).frame(height: 2) } }
                 }.accessibilityAddTraits(filter == value ? .isSelected : [])
@@ -609,7 +609,7 @@ private struct AdaptiveLibraryBar: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if textSize.isAccessibilitySize {
-                content.modifier(ArithenGlass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
+                content.modifier(Calc84Glass(tint: .clear, shape: RoundedRectangle(cornerRadius: 24), interactive: false))
             } else {
                 content.modifier(FloatingLibraryBar())
             }

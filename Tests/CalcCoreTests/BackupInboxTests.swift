@@ -53,7 +53,7 @@ final class BackupInboxTests: XCTestCase {
 
     func testReceivingRejectsLinksFoldersAndFakeFiles() throws {
         let inbox = BackupInbox(root: directory.appendingPathComponent("inbox"))
-        for string in ["https://example.com/Library.c84backup", "arithvale://restore", "file://remote-host/backup"] {
+        for string in ["https://example.com/Library.c84backup", "unsupported://restore", "file://remote-host/backup"] {
             XCTAssertThrowsError(try inbox.receive(XCTUnwrap(URL(string: string))))
         }
         XCTAssertThrowsError(try inbox.receive(directory))

@@ -21,7 +21,7 @@ struct AlbumTagEditor: View {
                     Text("Add").tag(OrganizationMode.add)
                     Text("Remove").tag(OrganizationMode.remove)
                 }.pickerStyle(.segmented)
-                Text("\(ids.count) selected. A photo can be in several albums without another copy.").font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                Text("\(ids.count) selected. A photo can be in several albums without another copy.").font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             }
             Section("Albums") {
                 TextField(mode == .add ? "New album name" : "Album name", text: $newAlbum)
@@ -30,7 +30,7 @@ struct AlbumTagEditor: View {
                         VStack(alignment: .leading) {
                             Text(name)
                             Text("\(selected.filter { $0.albumNames.contains(name) }.count) selected items already here")
-                                .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                                .font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                         }
                     }
                 }
@@ -38,7 +38,7 @@ struct AlbumTagEditor: View {
             Section {
                 TextField("Tags, separated by commas", text: $tags).textInputAutocapitalization(.never)
                 let existing = Set(selected.flatMap { $0.tags ?? [] }).sorted()
-                if !existing.isEmpty { Text("Current: " + existing.joined(separator: ", ")).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)) }
+                if !existing.isEmpty { Text("Current: " + existing.joined(separator: ", ")).font(.footnote).foregroundStyle(Calc84Palette.color(.muted)) }
             } header: { Text("Tags") } footer: { Text("For example: travel, receipt, school. Albums and tags stay inside encrypted backups. Up to 24 albums and 32 tags per item.") }
         }.navigationTitle("Albums & Tags").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -76,7 +76,7 @@ struct AlbumCustomizationView: View {
                     Button { cover = item.id } label: {
                         HStack {
                             LibraryThumbnail(item: item, engine: vault.engine).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(item.name).foregroundStyle(ArithenPalette.color(.text)).lineLimit(2)
+                            Text(item.name).foregroundStyle(Calc84Palette.color(.text)).lineLimit(2)
                             Spacer()
                             if cover == item.id { Image(systemName: "checkmark") }
                         }

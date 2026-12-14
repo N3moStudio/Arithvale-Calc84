@@ -38,7 +38,7 @@ struct StorageEstimateView: View {
             DisclosureGroup("Space Details") {
                 Text("Includes temporary encrypted copies and working space on this phone. Space is checked again when the operation starts.")
             }
-        }.font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+        }.font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             .task { available = try? StoragePreflight.available() }
     }
 }

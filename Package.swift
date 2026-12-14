@@ -30,10 +30,10 @@ let defaultIOSSDKVersion: String? = nil
 // SwiftPM/xtool can stamp fallback SDK metadata even with Xcode's iOS SDK.
 // The verifier supplies the actual selected SDK version on macOS. Linux uses
 // the installed Darwin SDK version above unless the verifier specifies it.
-let iosSDKVersion = ProcessInfo.processInfo.environment["ARITHEN_IOS_SDK_VERSION"] ?? defaultIOSSDKVersion
+let iosSDKVersion = ProcessInfo.processInfo.environment["CALC84_IOS_SDK_VERSION"] ?? defaultIOSSDKVersion
 let iosLinkerSettings: [LinkerSetting] = iosSDKVersion.map { sdk in
     precondition(sdk.range(of: #"^\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil,
-                 "Invalid ARITHEN_IOS_SDK_VERSION")
+                 "Invalid CALC84_IOS_SDK_VERSION")
     return [.unsafeFlags([
         "-Xlinker", "-platform_version", "-Xlinker", "ios",
         "-Xlinker", "17.0", "-Xlinker", sdk
@@ -41,7 +41,7 @@ let iosLinkerSettings: [LinkerSetting] = iosSDKVersion.map { sdk in
 } ?? []
 
 let package = Package(
-    name: "Arithen",
+    name: "Calc84",
     platforms: [
         .iOS(.v17),
         .macOS(.v14),
@@ -50,7 +50,7 @@ let package = Package(
         // An xtool project should contain exactly one library product,
         // representing the main app.
         .library(
-            name: "Arithen",
+            name: "Calc84",
             targets: ["Calc84"]
         ),
     ],

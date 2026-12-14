@@ -285,7 +285,7 @@ struct SharedFilesImportView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .confirmationDialog("Remove unreadable received copies?", isPresented: $removingUnreadable, titleVisibility: .visible) {
                 Button("Remove Unreadable Copies", role: .destructive) { shared.discard(unreadableOnly: true) }
-            } message: { Text("Only the received copies in Arithen will be removed. Your library and originals in Files stay unchanged.") }
+            } message: { Text("Only the received copies in Calc84 will be removed. Your library and originals in Files stay unchanged.") }
             .confirmationDialog("Remove received copies?", isPresented: $removing, titleVisibility: .visible) {
                 Button("Remove Copies", role: .destructive) { shared.discard() }
             } message: { Text("The originals in Files stay where they are.") }
@@ -379,12 +379,12 @@ struct FilesImportPicker: UIViewControllerRepresentable {
 }
 
 struct ImportButtonStyle: ButtonStyle {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundStyle(enabled ? ArithenPalette.color(.onAccent, theme: theme) : ArithenPalette.color(.muted, theme: theme))
-            .background(enabled ? ArithenPalette.color(.accent, theme: theme) : ArithenPalette.color(.muted, theme: theme).opacity(0.12), in: Capsule())
+            .foregroundStyle(enabled ? Calc84Palette.color(.onAccent, theme: theme) : Calc84Palette.color(.muted, theme: theme))
+            .background(enabled ? Calc84Palette.color(.accent, theme: theme) : Calc84Palette.color(.muted, theme: theme).opacity(0.12), in: Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

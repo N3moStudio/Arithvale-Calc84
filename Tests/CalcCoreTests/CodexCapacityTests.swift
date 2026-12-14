@@ -4,7 +4,7 @@ import XCTest
 
 final class CodexCapacityTests: XCTestCase {
     func testStreamedVaultCapacity() throws {
-        let mode = ProcessInfo.processInfo.environment["ARITHEN_CAPACITY_QA"]
+        let mode = ProcessInfo.processInfo.environment["CALC84_CAPACITY_QA"]
         guard mode == "1" || mode == "bounded" else { throw XCTSkip("Opt-in disk benchmark") }
         func report(_ line: String) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
         let fm = FileManager.default

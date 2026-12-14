@@ -92,8 +92,8 @@ struct CloudRecoveryPicker: View {
             HStack(spacing: 12) {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).foregroundStyle(ArithenPalette.color(.text))
-                    Text(detail).font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                    Text(title).foregroundStyle(Calc84Palette.color(.text))
+                    Text(detail).font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                 }
             }.frame(minHeight: 44)
         }.accessibilityAddTraits(checked ? .isSelected : [])

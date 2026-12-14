@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 import CalcCore
 
 enum CalcTheme {
-    static var accent: Color { ArithenPalette.color(.accent) }
-    static var display: Color { ArithenPalette.color(.surface) }
+    static var accent: Color { Calc84Palette.color(.accent) }
+    static var display: Color { Calc84Palette.color(.surface) }
 }
 
 private struct CalculationRecord: Identifiable {
@@ -26,7 +26,7 @@ struct CalculatorView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .largeTitle) private var displaySize: CGFloat = 52
     @AppStorage("calculatorGlassTint") private var glassTintValue = GlassTint.plum.rawValue
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @State private var expression = ""
     @State private var entrySelection: NSRange?
     @State private var result = "0"
@@ -42,7 +42,7 @@ struct CalculatorView: View {
     @State private var showingHistory = false
     @State private var showingSettings = false
     @State private var history: [CalculationRecord] = []
-    private var ink: Color { ArithenPalette.color(.text, theme: theme) }
+    private var ink: Color { Calc84Palette.color(.text, theme: theme) }
     private var glassTint: GlassTint { GlassTint(rawValue: glassTintValue) ?? .plum }
     private var displayValue: String { calculationError ?? (didEvaluate || expression.isEmpty ? result : expression) }
     private var isEditingEntry: Bool { !didEvaluate && calculationError == nil && !expression.isEmpty }
@@ -59,7 +59,7 @@ struct CalculatorView: View {
         GeometryReader { geometry in
             let availableWidth = min(geometry.size.width - 36, 390)
             let side = max(44, min((availableWidth - 21) / 4, (geometry.size.height - 215) / 5))
-            let panel = ArithenGlassGroup {
+            let panel = Calc84GlassGroup {
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         toolbarButton("History", symbol: "clock.arrow.circlepath") { showingHistory = true }
@@ -70,7 +70,7 @@ struct CalculatorView: View {
                             Button(scientific ? "Basic Calculator" : "Scientific Calculator") { scientific.toggle() }
                             Button(degrees ? "Use Radians" : "Use Degrees") { degrees.toggle() }
                         } label: {
-                            Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44).modifier(ArithenGlass(tint: glassTint, shape: Circle()))
+                            Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44).modifier(Calc84Glass(tint: glassTint, shape: Circle()))
                         }.accessibilityLabel("Calculator mode")
                         toolbarButton("Settings", symbol: "gearshape") { showingSettings = true }
                     }.font(.system(size: 22)).padding(.top, 6)
@@ -86,7 +86,7 @@ struct CalculatorView: View {
                                     Text(key == "sqrt" ? "√" : key).font(.headline)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .contentShape(Rectangle())
-                                }.modifier(ArithenGlass(tint: glassTint, shape: Capsule()))
+                                }.modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
                             }
                         }.padding(.bottom, 8)
                     }
@@ -99,7 +99,7 @@ struct CalculatorView: View {
                                     Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
                                         .frame(width: side + 7, height: side)
                                 }.accessibilityLabel("Clear all")
-                            }.modifier(ArithenGlass(tint: glassTint, shape: Capsule(), interactive: false))
+                            }.modifier(Calc84Glass(tint: glassTint, shape: Capsule(), interactive: false))
                                 .contextMenu { Button("Clear Current Entry") { press("C") } }
                             key("%", side: side, utility: true)
                             key("÷", side: side)
@@ -116,7 +116,7 @@ struct CalculatorView: View {
             ViewThatFits(in: .vertical) {
                 panel.fixedSize(horizontal: false, vertical: true)
                 ScrollView { panel }
-            }.background { ArithenPalette.color(.canvas, theme: theme).ignoresSafeArea() }
+            }.background { Calc84Palette.color(.canvas, theme: theme).ignoresSafeArea() }
         }
             .sheet(isPresented: $showingSettings) {
                 NavigationStack {
@@ -130,20 +130,20 @@ struct CalculatorView: View {
                     }.contentMargins(.top, 16, for: .scrollContent)
                         .navigationTitle("Calculator Settings").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingSettings = false } } }
-                }.tint(ArithenPalette.color(.accent, theme: theme))
+                }.tint(Calc84Palette.color(.accent, theme: theme))
             }
             .sheet(isPresented: $showingHistory) {
                 NavigationStack {
                     ThemedList {
-                        if history.isEmpty { Text("Your calculations appear here.").foregroundStyle(ArithenPalette.color(.muted, theme: theme)) }
+                        if history.isEmpty { Text("Your calculations appear here.").foregroundStyle(Calc84Palette.color(.muted, theme: theme)) }
                         ForEach(history) { item in
                             Button {
                                 expression = item.result; result = item.result; didEvaluate = true
                                 entrySelection = nil; directCodeEntry = false; calculationError = nil; showingHistory = false
                             } label: {
                                 VStack(alignment: .trailing, spacing: 6) {
-                                    Text(item.expression).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
-                                    Text(item.result).font(.title2).foregroundStyle(ArithenPalette.color(.text, theme: theme))
+                                    Text(item.expression).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                                    Text(item.result).font(.title2).foregroundStyle(Calc84Palette.color(.text, theme: theme))
                                 }.multilineTextAlignment(.trailing)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -281,11 +281,11 @@ struct CalculatorView: View {
         Button(action: action) {
             Image(systemName: symbol).frame(width: 44, height: 44).contentShape(Rectangle())
         }.accessibilityLabel(title)
-            .modifier(ArithenGlass(tint: glassTint, shape: Circle()))
+            .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
     }
     private var calculatorTitle: some View {
         Text(AppBrand.name).font(.subheadline.weight(.semibold))
-            .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+            .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
             .fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder private func key(_ value: String, side: CGFloat, utility: Bool = false) -> some View {
@@ -302,8 +302,8 @@ struct CalculatorView: View {
         return Button { press(value) } label: {
             Text(value).font(.system(size: min(29, side * 0.36), weight: .regular, design: .rounded))
                 .frame(width: side, height: side)
-                .foregroundStyle(ArithenPalette.color(operation && (reduceTransparency || contrast == .increased) ? .onAccent : .text, theme: theme))
-                .modifier(ArithenGlass(tint: glassTint, shape: Circle(), prominent: operation))
+                .foregroundStyle(Calc84Palette.color(operation && (reduceTransparency || contrast == .increased) ? .onAccent : .text, theme: theme))
+                .modifier(Calc84Glass(tint: glassTint, shape: Circle(), prominent: operation))
         }.accessibilityLabel(label(for: value))
     }
     private func unlockLibrary() {

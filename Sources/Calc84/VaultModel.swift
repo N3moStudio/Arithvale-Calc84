@@ -817,7 +817,7 @@ final class VaultModel: ObservableObject {
         let run = ManualBackupRun(token: token ?? beginOperation(), runtime: backupRuntime())
         manualRun = run
         backupActivity = BackupActivity(id: run.token, title: "Preparing backup", cancellable: true)
-        backupActivity?.continuationHint = "Keep Arithen open until iOS allows this task to continue in the background."
+        backupActivity?.continuationHint = "Keep Calc84 open until iOS allows this task to continue in the background."
         run.runtime.begin { [weak run] in run?.cancel() }
         return run
     }
@@ -832,7 +832,7 @@ final class VaultModel: ObservableObject {
                 if self.unlocked, self.backupActivity?.id == run.token {
                     self.backupActivity?.continuationHint = run.runtime.canContinue
                         ? "You can switch apps. The library will lock; iOS may stop the task."
-                        : "Keep Arithen open to finish this task."
+                        : "Keep Calc84 open to finish this task."
                 }
             }
         }

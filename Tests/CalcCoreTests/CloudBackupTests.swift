@@ -121,7 +121,7 @@ final class CloudBackupTests: XCTestCase {
         XCTAssertEqual(snapshot.version, 3)
         XCTAssertEqual(snapshot.segmentedIDs, [large.id])
         XCTAssertEqual(try VaultRepository.validateCloudRecovery(snapshot, password: password), 1)
-        let copy = root.appendingPathComponent("restored.arithenbackup")
+        let copy = root.appendingPathComponent("restored.calc84backup")
         try await CloudTransfer.download(snapshot, store: store, scratch: root, destination: copy, progress: { _ in })
         let restored = VaultRepository(root: root.appendingPathComponent("reopened"))
         try restored.restore(from: copy, password: password)

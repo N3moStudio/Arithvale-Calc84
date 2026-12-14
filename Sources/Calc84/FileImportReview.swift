@@ -86,13 +86,13 @@ struct FileImportReviewView: View {
                     if review.imported < review.requested {
                         Text("\(review.requested - review.imported) were not imported. Those originals will stay.")
                     }
-                    if let detail = review.detail { Text(detail).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)) }
+                    if let detail = review.detail { Text(detail).font(.footnote).foregroundStyle(Calc84Palette.color(.muted)) }
                 }
                 Section("Originals eligible for Trash · \(review.originals.count)") {
                     ForEach(review.originals, id: \.vaultID) { original in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(original.url.lastPathComponent)
-                            Text(original.url.deletingLastPathComponent().lastPathComponent).font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                            Text(original.url.deletingLastPathComponent().lastPathComponent).font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                         }
                     }
                 }
@@ -114,7 +114,7 @@ struct FileImportReviewView: View {
             .confirmationDialog("Allow \(AppBrand.name) to move \(review.originals.count) original files to Trash?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Move \(review.originals.count) Files to Trash", role: .destructive) { vault.trashImportedFiles(review) }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("Only the listed, successfully imported files are eligible. Your encrypted copies remain in Arithen.") }
+            } message: { Text("Only the listed, successfully imported files are eligible. Your encrypted copies remain in Calc84.") }
         }.interactiveDismissDisabled(vault.busy)
     }
 }

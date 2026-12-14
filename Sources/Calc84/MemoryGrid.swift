@@ -22,7 +22,7 @@ struct MemoryGrid: UIViewControllerRepresentable {
     var viewerVault: VaultModel? = nil
     var contentRevision: UUID? = nil
     var beginSelection: ((VaultItem) -> Void)? = nil
-    var theme: ArithenTheme = .bloom
+    var theme: Calc84Theme = .bloom
     var jump: LibraryMonthJump? = nil
     func makeUIViewController(context: Context) -> MemoryGridController { MemoryGridController(self, typeSize: context.environment.dynamicTypeSize) }
     func updateUIViewController(_ controller: MemoryGridController, context: Context) { controller.update(self, typeSize: context.environment.dynamicTypeSize) }
@@ -558,7 +558,7 @@ final class MemoryCell: UICollectionViewCell {
     func setSelection(_ selected: Bool, selecting: Bool) {
         check.isHidden = !selecting
         check.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "circle")
-        check.tintColor = selected ? ArithenPalette.ui(.accent) : .white
+        check.tintColor = selected ? Calc84Palette.ui(.accent) : .white
         photo.alpha = selected ? 0.7 : 1
         accessibilityTraits = selected ? [.button, .selected] : [.button]
         accessibilityHint = selecting ? (selected ? "Double-tap to deselect." : "Double-tap to select.") : "Double-tap to open."

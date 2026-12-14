@@ -29,7 +29,7 @@ final class VaultBackupExportTests: XCTestCase {
         await engine.lock()
         do { _ = try await engine.contents(id: item.id); XCTFail("Main engine must be locked") }
         catch { XCTAssertEqual(error as? VaultError, .locked) }
-        let destination = root.appendingPathComponent("detached.arithenbackup")
+        let destination = root.appendingPathComponent("detached.calc84backup")
         try await Task.detached { try authority.write(to: destination) }.value
         let restored = VaultRepository(root: root.appendingPathComponent("restored"))
         try restored.restore(from: destination, password: password)
@@ -46,7 +46,7 @@ final class VaultBackupExportTests: XCTestCase {
         let original = try repository.contents(of: item.id)
         let authority = try repository.backupExport()
         for stage in [BackupProgress.Stage.copyingSnapshot, .checkingItems, .preparingArchive, .writingArchive] {
-            let destination = root.appendingPathComponent("cancel-\(stage.rawValue).arithenbackup")
+            let destination = root.appendingPathComponent("cancel-\(stage.rawValue).calc84backup")
             let cancelled = await Task.detached {
                 do {
                     try authority.write(to: destination) { value in
@@ -68,7 +68,7 @@ final class VaultBackupExportTests: XCTestCase {
         let resource = repository.root.appendingPathComponent(item.id.uuidString + ".enc")
         var damaged = try Data(contentsOf: resource); damaged[damaged.count / 2] ^= 1
         try damaged.write(to: resource)
-        let destination = root.appendingPathComponent("bad.arithenbackup")
+        let destination = root.appendingPathComponent("bad.calc84backup")
         XCTAssertThrowsError(try authority.write(to: destination))
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         XCTAssertEqual(try Data(contentsOf: resource), damaged)
@@ -77,7 +77,7 @@ final class VaultBackupExportTests: XCTestCase {
 
     func testExistingDestinationIsNeverOverwrittenOrDeleted() throws {
         let repository = try source()
-        let destination = root.appendingPathComponent("existing.arithenbackup")
+        let destination = root.appendingPathComponent("existing.calc84backup")
         let bytes = Data("keep an existing file".utf8)
         try bytes.write(to: destination)
         XCTAssertThrowsError(try repository.backupExport().write(to: destination))

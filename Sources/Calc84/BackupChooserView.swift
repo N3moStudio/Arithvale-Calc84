@@ -137,12 +137,12 @@ struct BackupInputSection: View {
                 Label(backup.displayName, systemImage: "doc.badge.checkmark")
                     .font(.subheadline).textSelection(.enabled)
                 Text("Backup selected. Enter its original recovery key below.")
-                    .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                    .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                 StorageEstimateView(bytes: Int64((try? backup.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0))
             }
             if input.working { ProgressView("Preparing backup…") }
-            if let error = input.error { Text(error).foregroundStyle(ArithenPalette.color(.muted)).accessibilityIdentifier("backup.error") }
-            if let notice = input.notice { Text(notice).font(.footnote).foregroundStyle(ArithenPalette.color(.muted)).accessibilityIdentifier("backup.pickerNotice") }
+            if let error = input.error { Text(error).foregroundStyle(Calc84Palette.color(.muted)).accessibilityIdentifier("backup.error") }
+            if let notice = input.notice { Text(notice).font(.footnote).foregroundStyle(Calc84Palette.color(.muted)).accessibilityIdentifier("backup.pickerNotice") }
         } header: { Text("Encrypted Backup") } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Choose a backup file from Files.")

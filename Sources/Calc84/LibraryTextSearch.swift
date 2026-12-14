@@ -157,7 +157,7 @@ struct PrivateSearchSettings: View {
                 Toggle("Photo Indexing", isOn: Binding(get: { search.index.enabled }, set: { search.setEnabled($0, vault: vault) }))
                     .disabled(vault.busy)
                 Text("Read words in photos and screenshots on this phone. The saved search index is encrypted and only available while your library is unlocked.")
-                    .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                    .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             }
             Section {
                 if search.running {
@@ -168,7 +168,7 @@ struct PrivateSearchSettings: View {
                     if search.index.enabled { Button("Index New Photos") { search.scan(vault: vault) }.disabled(vault.busy) }
                 }
                 if let error = search.error {
-                    Text(error).foregroundStyle(ArithenPalette.color(.muted))
+                    Text(error).foregroundStyle(Calc84Palette.color(.muted))
                     if !search.index.enabled { Button("Clear Damaged Index") { search.setEnabled(false, vault: vault) }.disabled(vault.busy) }
                 }
             } footer: {

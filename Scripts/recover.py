@@ -1,4 +1,4 @@
-"""Offline Arithen backup verification/recovery. Never sends files or keys over a network."""
+"""Offline Calc84 backup verification/recovery. Never sends files or keys over a network."""
 from __future__ import annotations
 import argparse
 import base64
@@ -137,7 +137,7 @@ def recover(backup: Path, secret: str, output: Path | None = None, include_delet
     if magic == V3_MAGIC or footer == V3_END:
         return recover_v3(backup, secret, output, include_deleted, salvage)
     if salvage:
-        raise ValueError("Salvage is available only for the redundant Arithen v3 format. Older backups require complete verification.")
+        raise ValueError("Salvage is available only for the redundant Calc84 v3 format. Older backups require complete verification.")
     return recover_legacy(backup, secret, output, include_deleted)
 
 
@@ -159,7 +159,7 @@ def recover_legacy(backup: Path, secret: str, output: Path | None = None, includ
     try:
         with backup.open("rb") as stream:
             if exact(stream, 8) not in (b"C84B0001", b"C84B0002"):
-                raise ValueError("Not a supported Arithen or legacy backup.")
+                raise ValueError("Not a supported Calc84 or legacy backup.")
             header = decode(block(stream, 4096))
             key, context = recovery_key(header, secret)
             manifest = decode(open_sealed(block(stream, 4 * 1024**2), key, context + "/manifest"))
@@ -449,7 +449,7 @@ def recover_v3(backup, secret, output=None, include_deleted=False, salvage=False
                     selected.add(companion)
             if output is not None:
                 output.parent.mkdir(parents=True, exist_ok=True)
-                stage = Path(tempfile.mkdtemp(prefix=".arithen-recovery-", dir=output.parent))
+                stage = Path(tempfile.mkdtemp(prefix=".calc84-recovery-", dir=output.parent))
                 os.chmod(stage, 0o700)
             metadata, omissions, intact = [], [], set()
             offset = opened["bodyStart"]
@@ -616,7 +616,7 @@ def main():
     parser.add_argument("--salvage", action="store_true", help="v3 only: recover whole authenticated resources and report every damaged or missing record")
     args = parser.parse_args()
     if args.backup is None:
-        args.backup = Path(input("Encrypted .arithenbackup, .c84backup or .c84cloud file: ").strip().strip('"'))
+        args.backup = Path(input("Encrypted .calc84backup, .arithenbackup, .c84backup or .c84cloud file: ").strip().strip('"'))
         if not args.verify_only and args.output is None:
             args.output = Path(input("New folder for recovered originals: ").strip().strip('"'))
     if not args.verify_only and args.output is None:

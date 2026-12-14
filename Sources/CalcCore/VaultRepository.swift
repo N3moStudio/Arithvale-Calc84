@@ -485,7 +485,7 @@ public final class VaultRepository {
             records.append(CloudRecord(id: item.id, bytes: length, sha256: try CloudBackup.hash(url)))
             sources[item.id] = url
         }
-        let prepared = try ArithenBackupArchive.prepare(header: projection.headerBytes, index: filteredIndex,
+        let prepared = try Calc84BackupArchive.prepare(header: projection.headerBytes, index: filteredIndex,
             records: records.map { .init(id: $0.id, bytes: $0.bytes, sha256: $0.sha256) }, key: key)
         var snapshot = CloudSnapshot(id: UUID(), vaultID: header.id, created: Date(),
             header: projection.headerBytes, index: filteredIndex, records: records)
@@ -504,7 +504,7 @@ public final class VaultRepository {
         let header = try JSONDecoder().decode(VaultHeader.self, from: snapshot.header)
         let key = try recoveryKey(password, header: header)
         if let envelope = snapshot.archiveEnvelope {
-            let authenticated = try ArithenBackupArchive.authenticateEnvelope(envelope) { _ in key }
+            let authenticated = try Calc84BackupArchive.authenticateEnvelope(envelope) { _ in key }
             guard authenticated.header == snapshot.header, authenticated.index == snapshot.index,
                   authenticated.records == snapshot.records.map({ .init(id: $0.id, bytes: $0.bytes, sha256: $0.sha256) })
             else { throw VaultError.invalidBackup }
@@ -534,9 +534,9 @@ public final class VaultRepository {
             resources[item.id] = assetURL(item.id)
             progress(.init(stage: .checkingItems, completed: Int64(offset + 1), total: Int64(items.count)))
         }
-        let prepared = try ArithenBackupArchive.prepare(header: JSONEncoder().encode(header),
+        let prepared = try Calc84BackupArchive.prepare(header: JSONEncoder().encode(header),
             index: index, resources: resources, orderedIDs: items.map(\.id), key: key, progress: progress)
-        try ArithenBackupArchive.write(prepared, sources: resources, to: url, progress: progress)
+        try Calc84BackupArchive.write(prepared, sources: resources, to: url, progress: progress)
     }
 
     /// Capture authenticated metadata and read-only export authority without
@@ -580,7 +580,7 @@ public final class VaultRepository {
     public func restore(from backup: URL, password: String) throws {
         guard !exists else { throw VaultError.exists }
         restorationRecoveredMetadata = false
-        if try ArithenBackupArchive.hasSignature(backup) {
+        if try Calc84BackupArchive.hasSignature(backup) {
             _ = try restoreIndexedBackup(from: backup, password: password, allowDamagedResources: false)
             return
         }
@@ -636,7 +636,7 @@ public final class VaultRepository {
 
     private func restoreIndexedBackup(from backup: URL, password: String,
                                       allowDamagedResources: Bool) throws -> BackupRecoveryReport {
-        let opened = try ArithenBackupArchive.read(backup, allowIncompletePayload: allowDamagedResources) { bytes in
+        let opened = try Calc84BackupArchive.read(backup, allowIncompletePayload: allowDamagedResources) { bytes in
             let candidate = try JSONDecoder().decode(VaultHeader.self, from: bytes)
             try candidate.validate()
             return try Self.recoveryKey(password, header: candidate)
@@ -656,7 +656,7 @@ public final class VaultRepository {
             try Task.checkCancellation()
             let destination = stage.appendingPathComponent(record.id.uuidString + ".enc")
             do {
-                try ArithenBackupArchive.copyResource(from: backup, opened: opened, record: record, to: destination)
+                try Calc84BackupArchive.copyResource(from: backup, opened: opened, record: record, to: destination)
                 try Self.authenticateResource(lookup[record.id]!, at: destination, key: opened.key, header: candidate)
                 intact.insert(record.id)
             } catch let error as VaultError where allowDamagedResources &&

@@ -1,4 +1,4 @@
-# Native Settings Kit adoption - Arithen
+# Native Settings Kit adoption - Calc84
 
 ## Library and recovery tools
 
@@ -55,7 +55,7 @@ and transfers remain unverified; navigation checks do not claim provider success
 
 ## December 2 incoming-share removal
 
-The user explicitly clarified: remove Share -> Arithen; keep the Files picker. Remove external document-handler registration, the incoming URL route, and share-receiving instructions/empty sections. Ordinary Files import, backup selection, setup/recovery selection, and export remain available. Preserve access to copies already staged by older versions until the user imports or discards them; do not delete inbox data as part of this removal. The import help page now explains the in-app picker.
+The user explicitly clarified: remove Share -> Calc84; keep the Files picker. Remove external document-handler registration, the incoming URL route, and share-receiving instructions/empty sections. Ordinary Files import, backup selection, setup/recovery selection, and export remain available. Preserve access to copies already staged by older versions until the user imports or discards them; do not delete inbox data as part of this removal. The import help page now explains the in-app picker.
 
 ## December 2 manual backup continuation
 
@@ -95,7 +95,7 @@ The user requested independent Albums navigation, fewer duplicate routes, seven 
 | LibraryStorageView | Settings → Storage, no Recently Deleted navigation or Open Backup Center loop; app-specific storage wording |
 | privateBackupReminders / cloudUseCellular | Default true for missing preferences; preserve explicit saved false values |
 | Share receipt and import models | One compact instruction component with separate Direct install and LiveContainer routes; received-copy and key gates unchanged |
-| ArithenTheme / ThemeSurface / AppearanceRoot | Seven selectable themes; retired Titanium decodes to Bloom; fixed Liquid Glass with accessibility/older-iOS fallback; old surface values remain decodable |
+| Calc84Theme / ThemeSurface / AppearanceRoot | Seven selectable themes; retired Titanium decodes to Bloom; fixed Liquid Glass with accessibility/older-iOS fallback; old surface values remain decodable |
 | Back/Done/lock/progress/error/cancel | Keep native Back, existing state and security gates; no duplicate navigation roots inside pushed settings |
 
 Prepared before moving controls, November 7, 2026. Scope: presentation and navigation grouping only. Kit 0.1.0 is a reference; the app keeps its own palette, models, persistence, and navigation owner.
@@ -113,12 +113,12 @@ All model/store names below remain the production implementations. “Unchanged�
 
 | Setting/action | Current location → adopted location | Model/storage | Preserved behavior and gates |
 |---|---|---|---|
-| Theme: all eight choices | Calculator/Library Settings → Appearance; now reached by larger appearance card | `arithen.theme.v1`, `ArithenTheme` | Immediate write only on selection; Bloom fallback/legacy Abyss decoding unchanged; theme never recreates root/navigation |
+| Theme: all eight choices | Calculator/Library Settings → Appearance; now reached by larger appearance card | `arithen.theme.v1`, `Calc84Theme` | Immediate write only on selection; Bloom fallback/legacy Abyss decoding unchanged; theme never recreates root/navigation |
 | Solid, Liquid Glass, Theme default | Appearance → Surfaces, larger native rows | `arithen.surface.v1`, `ThemeSurface` | Retain all three existing choices, reorder Solid/Glass first; no write on read or theme change; opaque accessibility fallback unchanged |
 | Reset Appearance | Appearance → same page, separate reset section | Existing Bloom + `theme` defaults | Same explicit reset action; no automatic reset/migration |
 | Scientific buttons / degrees | Calculator Settings → same Calculator group | CalculatorView `@State scientific/degrees` bindings | Original immediate, session-scoped semantics; no new fake persistence |
 | Calculator mode menu/history/clear/evaluation/hold Equals | Calculator → unchanged | CalculatorView, Calculator, DeviceAccess/VaultCode | Outside settings adoption; half-second hold, evaluated-entry guard, throttling, history and lock preserved |
-| App name/icon/version | Calculator Settings/About → larger appearance card + About identity; calculator version retained below controls | AppBrand, bundled ArithenIcon | Branding and identity unchanged; no icon-switch or signing behavior added |
+| App name/icon/version | Calculator Settings/About → larger appearance card + About identity; calculator version retained below controls | AppBrand, bundled Calc84Icon | Branding and identity unchanged; no icon-switch or signing behavior added |
 | Backups / Cloud Copies / Privacy & Access | Settings → Library group | Existing NavigationLinks and environment objects | Native push/Back/edge-swipe; no nested stacks |
 | About/help | Settings → About in Help group | AboutView, AppBrand | Same help destinations and URLs |
 | Done | Settings/Calculator Settings toolbar → unchanged | Existing dismiss/Boolean closures | Dismisses original presentation; does not reconstruct settings state |

@@ -15,7 +15,7 @@ final class SettingsNavigationTests: XCTestCase {
     }
 
     func testDefaultPreferencesPreserveOptOuts() throws {
-        let name = "Arithen-tests-\(UUID().uuidString)"
+        let name = "Calc84-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertTrue(AppPreferences.reminders(in: defaults))

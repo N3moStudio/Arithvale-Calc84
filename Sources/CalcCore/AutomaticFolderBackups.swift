@@ -54,7 +54,7 @@ public struct AutomaticFolderBackups: Sendable {
                      coordinate: Coordinate = { url, _, action in try action(url) }) throws -> Saved {
         var journal = try load()
         try Task.checkCancellation()
-        var receipt = Receipt(id: UUID(), digest: try BackupCopy.digest(source), saved: now ?? Date(), archiveExtension: "arithenbackup")
+        var receipt = Receipt(id: UUID(), digest: try BackupCopy.digest(source), saved: now ?? Date(), archiveExtension: "calc84backup")
         let destination = folder.appendingPathComponent(receipt.filename)
         try coordinate(destination, .write) { try BackupCopy.copy(source, to: $0, expected: receipt.digest) }
         receipt.saved = now ?? Date()
@@ -123,7 +123,7 @@ public struct AutomaticFolderBackups: Sendable {
               journal.receipts.count <= 10_000,
               Set(journal.receipts.map(\.id)).count == journal.receipts.count,
               journal.receipts.allSatisfy({ $0.digest.count == 32 && $0.saved.timeIntervalSince1970.isFinite
-                  && ($0.archiveExtension == nil || ["c84backup", "arithenbackup"].contains($0.archiveExtension!)) })
+                  && ($0.archiveExtension == nil || BackupFileProbe.extensions.contains($0.archiveExtension!)) })
         else { throw VaultError.invalidBackup }
         return journal
     }

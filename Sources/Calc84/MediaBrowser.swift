@@ -53,13 +53,13 @@ struct MediaBrowser: View {
                         Label("Details", systemImage: "info.circle")
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 16).padding(.vertical, 9)
-                            .modifier(ArithenGlass(tint: .clear, shape: Capsule(), interactive: false))
+                            .modifier(Calc84Glass(tint: .clear, shape: Capsule(), interactive: false))
                             .opacity(Double(detailsPull))
                             .offset(y: reduceMotion ? 0 : (1 - detailsPull) * 24)
                     }
                     .padding(.bottom, 12).allowsHitTesting(false).accessibilityHidden(true)
                 }
-                ArithenGlassGroup { HStack {
+                Calc84GlassGroup { HStack {
                     Button(action: close) { viewerIcon("chevron.down") }
                         .accessibilityLabel("Close")
                         .accessibilityIdentifier("media.viewer.close")
@@ -109,12 +109,12 @@ struct MediaBrowser: View {
 }
 
 private struct MediaOverlayButtonStyle: ButtonStyle {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 19, weight: .semibold, design: .rounded))
-            .foregroundStyle(ArithenPalette.color(.text, theme: theme)).frame(width: 44, height: 44)
-            .modifier(ArithenGlass(tint: .clear, shape: Circle()))
+            .foregroundStyle(Calc84Palette.color(.text, theme: theme)).frame(width: 44, height: 44)
+            .modifier(Calc84Glass(tint: .clear, shape: Circle()))
             .opacity(configuration.isPressed ? 0.72 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
     }

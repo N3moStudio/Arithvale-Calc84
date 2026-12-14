@@ -382,7 +382,7 @@ final class CloudBackupModel: ObservableObject {
             _ = try await Task.detached { try VaultRepository.validateCloudRecovery(snapshot, password: recovery) }.value
             try Task.checkCancellation()
             try StoragePreflight.require(bytes: snapshot.records.reduce(Int64(0)) { $0 + Int64($1.bytes) } * 3)
-            let archive = scratch.appendingPathComponent("recovery.arithenbackup")
+            let archive = scratch.appendingPathComponent("recovery.calc84backup")
             try await CloudTransfer.download(snapshot, store: store, scratch: scratch, destination: archive,
                 progress: { value in await self.showProgress(value, provider: provider) })
             try Task.checkCancellation(); self.phase = "Authenticating every recovered file…"

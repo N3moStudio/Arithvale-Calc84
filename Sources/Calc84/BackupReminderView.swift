@@ -3,7 +3,7 @@ import SwiftUI
 import CalcCore
 
 struct BackupReminderView: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var textSize
@@ -34,7 +34,7 @@ struct BackupReminderView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Time for a backup").font(.subheadline.weight(.semibold))
                                 Text("Save changes to Files.").font(.caption)
-                                    .foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                                    .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                             }.multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

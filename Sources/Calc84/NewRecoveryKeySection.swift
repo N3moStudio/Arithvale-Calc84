@@ -10,7 +10,7 @@ struct NewRecoveryKeySection: View {
             Text(setup.recovery).font(.body.monospaced()).textSelection(.enabled)
                 .accessibilityIdentifier("setup.newRecoveryKey")
             Text("Use this new key for every backup you make from this library. A source backup’s old key only opens the old backup. Save this separately; it cannot be shown again after setup.")
-                .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             Toggle("I Saved My New Key Somewhere Safe", isOn: $setup.saved)
                 .accessibilityIdentifier("setup.savedRecoveryKey")
             TextField("Confirm the last 8 characters", text: $setup.confirmation)
@@ -20,7 +20,7 @@ struct NewRecoveryKeySection: View {
                 .accessibilityLabel("Last eight characters of the new recovery key")
                 .accessibilityIdentifier("setup.confirmRecoveryKey")
             if let issue = setup.recoveryConfirmationIssue {
-                Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                Text(issue).font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     .accessibilityIdentifier("setup.recoveryRequirement")
             } else {
                 Label("Recovery key confirmed", systemImage: "checkmark.circle")

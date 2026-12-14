@@ -16,7 +16,7 @@ final class BackupProgressTests: XCTestCase {
         try repository.create(password: "disposable backup progress password")
         _ = try repository.add(data: Data(repeating: 7, count: 1024), name: "first.bin", contentType: "public.data")
         _ = try repository.add(data: Data(repeating: 8, count: 2048), name: "second.bin", contentType: "public.data")
-        let destination = root.appendingPathComponent("backup.arithenbackup")
+        let destination = root.appendingPathComponent("backup.calc84backup")
         let reports = Reports()
         try repository.exportBackup(to: destination, progress: reports.append)
         let values = reports.all
@@ -46,7 +46,7 @@ final class BackupProgressTests: XCTestCase {
     func testCancellationDuringWriteRemovesIncompleteArchiveAndPreservesLibrary() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let destination = root.appendingPathComponent("cancelled.arithenbackup")
+        let destination = root.appendingPathComponent("cancelled.calc84backup")
         let work = Task.detached {
             let repository = VaultRepository(root: root.appendingPathComponent("library"))
             try repository.create(password: "disposable cancellation password")

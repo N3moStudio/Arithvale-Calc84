@@ -28,7 +28,7 @@ final class CaptureMetadataTests: XCTestCase {
         let thumbnail = try XCTUnwrap(original.thumbnailID)
         let adjusted = Date(timeIntervalSince1970: 1_628_745_875.125)
         try repository.updateCaptureMetadata(id: original.id, captured: adjusted, latitude: -31.25, longitude: 115.75)
-        let archive = directory.appendingPathComponent("edited.arithenbackup")
+        let archive = directory.appendingPathComponent("edited.calc84backup")
         try repository.exportBackup(to: archive)
         let restored = VaultRepository(root: directory.appendingPathComponent("restored"))
         try restored.restore(from: archive, password: recovery)

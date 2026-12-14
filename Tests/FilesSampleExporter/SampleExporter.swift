@@ -27,10 +27,10 @@ private struct SampleView: View {
             try repo.create(password: "orchard-rain-test-key")
             _ = try repo.add(data: Data("Rain gauge reading 47".utf8),
                              name: "Orchard-rain-47.txt", contentType: "public.plain-text")
-            let archive = downloads.appendingPathComponent("Orchard-sample.arithenbackup")
+            let archive = downloads.appendingPathComponent("Orchard-sample.calc84backup")
             try repo.exportBackup(to: archive)
             try Data(contentsOf: archive).write(to: downloads.appendingPathComponent("Generic-sample.bin"), options: .atomic)
-            try Data("Invalid archive sample".utf8).write(to: downloads.appendingPathComponent("Invalid-sample.arithenbackup"))
+            try Data("Invalid archive sample".utf8).write(to: downloads.appendingPathComponent("Invalid-sample.calc84backup"))
             try Data("Gauge 52".utf8).write(to: downloads.appendingPathComponent("River-reading-52.txt"))
 
             status = "Saved four samples to Downloads"

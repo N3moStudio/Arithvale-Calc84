@@ -23,19 +23,19 @@ final class IndexedBackupRecoveryTests: XCTestCase {
         try repo.add(data: Data(name.utf8), name: name, contentType: "public.jpeg")
     }
     private func export(_ repo: VaultRepository) throws -> URL {
-        let url = root.appendingPathComponent(UUID().uuidString + ".arithenbackup")
+        let url = root.appendingPathComponent(UUID().uuidString + ".calc84backup")
         try repo.exportBackup(to: url); return url
     }
-    private func opened(_ url: URL, source: VaultRepository) throws -> ArithenBackupArchive.Opened {
+    private func opened(_ url: URL, source: VaultRepository) throws -> Calc84BackupArchive.Opened {
         let key = SymmetricKey(data: try source.credential().key)
-        return try ArithenBackupArchive.read(url) { _ in key }
+        return try Calc84BackupArchive.read(url) { _ in key }
     }
     private func corrupt(_ url: URL, id: UUID, source: VaultRepository) throws -> URL {
         let metadata = try opened(url, source: source)
         let i = try XCTUnwrap(metadata.records.firstIndex { $0.id == id })
         let offset = Int(metadata.bodyStart) + metadata.records.prefix(i).reduce(0) { $0 + $1.bytes }
         var data = try Data(contentsOf: url); data[offset + metadata.records[i].bytes / 2] ^= 1
-        let copy = root.appendingPathComponent(UUID().uuidString + ".arithenbackup")
+        let copy = root.appendingPathComponent(UUID().uuidString + ".calc84backup")
         try data.write(to: copy); return copy
     }
     private func assertNoStages(file: StaticString = #filePath, line: UInt = #line) throws {
@@ -47,7 +47,7 @@ final class IndexedBackupRecoveryTests: XCTestCase {
         let index = source.root.appendingPathComponent("index.enc")
         var damaged = try Data(contentsOf: index); damaged[damaged.count - 1] ^= 1
         try damaged.write(to: index)
-        let output = root.appendingPathComponent("must-not-exist.arithenbackup")
+        let output = root.appendingPathComponent("must-not-exist.calc84backup")
         XCTAssertThrowsError(try source.exportBackup(to: output))
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
         XCTAssertEqual(try source.contents(of: item.id), Data("readable original".utf8))
@@ -62,7 +62,7 @@ final class IndexedBackupRecoveryTests: XCTestCase {
         let item = try add(source, name: "new item")
         let currentIndex = try Data(contentsOf: index)
         try oldIndex.write(to: index)
-        let output = root.appendingPathComponent("stale-must-not-exist.arithenbackup")
+        let output = root.appendingPathComponent("stale-must-not-exist.calc84backup")
         XCTAssertThrowsError(try source.exportBackup(to: output)) { error in
             guard let error = error as? VaultError, error == .changed else { return XCTFail("Expected stale index rejection") }
         }
@@ -87,7 +87,7 @@ final class IndexedBackupRecoveryTests: XCTestCase {
         try source.organize(ids: [item.id], albums: ["Trip"], tags: ["memory"], mode: .add)
         let expected = source.items
         let archive = try export(source)
-        XCTAssertEqual(try Data(contentsOf: archive).prefix(8), ArithenBackupArchive.magic)
+        XCTAssertEqual(try Data(contentsOf: archive).prefix(8), Calc84BackupArchive.magic)
         source.lock(); try FileManager.default.removeItem(at: source.root)
         try FileManager.default.removeItem(at: original)
         let restored = destination()

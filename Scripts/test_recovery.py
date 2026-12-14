@@ -270,7 +270,7 @@ class RedundantRecoveryTests(unittest.TestCase):
         with self.assertRaises(Exception):
             recover(source, secret, output, salvage=salvage)
         self.assertFalse(output.exists())
-        self.assertFalse(any(path.name.startswith(".arithen-recovery-") for path in self.base.iterdir()))
+        self.assertFalse(any(path.name.startswith(".calc84-recovery-") for path in self.base.iterdir()))
 
     def rewritten(self, catalog=None, envelope=None, body=None):
         envelope = dict(self.envelope if envelope is None else envelope)
@@ -281,6 +281,19 @@ class RedundantRecoveryTests(unittest.TestCase):
         raw = json.dumps(envelope).encode()
         body = self.data[self.body_start:self.footer_start] if body is None else body
         return b"ARITHB03" + struct.pack(">Q", len(raw)) + raw + body + raw + struct.pack(">Q", len(raw)) + b"ARITHEND"
+
+    def test_all_three_portable_suffixes_recover_identical_swift_payloads(self):
+        for ext in ("calc84backup", "arithenbackup", "c84backup"):
+            with self.subTest(suffix=ext):
+                alias = self.base / ("archive." + ext)
+                alias.write_bytes(self.data)
+                output = self.base / ("recovered-" + ext)
+                result = recover(alias, SECRET, output)
+                self.assertTrue(result["complete"])
+                self.assertEqual(result["authenticatedRecords"], 3)
+                metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
+                item = next(x for x in metadata if x["name"].endswith("AUX.jpg"))
+                self.assertEqual((output / item["exportedFilename"]).read_bytes(), b"portable original bytes")
 
     def test_swift_v3_originals_dates_locations_and_empty_resource(self):
         output = self.base / "recovered"

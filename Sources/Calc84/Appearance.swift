@@ -2,11 +2,11 @@
 import SwiftUI
 import CalcCore
 
-private struct ThemeKey: EnvironmentKey { static let defaultValue = ArithenTheme.bloom }
+private struct ThemeKey: EnvironmentKey { static let defaultValue = Calc84Theme.bloom }
 private struct CompactAppliedKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    var arithenTheme: ArithenTheme { get { self[ThemeKey.self] } set { self[ThemeKey.self] = newValue } }
-    var arithenCompactApplied: Bool { get { self[CompactAppliedKey.self] } set { self[CompactAppliedKey.self] = newValue } }
+    var calc84Theme: Calc84Theme { get { self[ThemeKey.self] } set { self[ThemeKey.self] = newValue } }
+    var calc84CompactApplied: Bool { get { self[CompactAppliedKey.self] } set { self[CompactAppliedKey.self] = newValue } }
 }
 extension DynamicTypeSize {
     var nativeCategory: UIContentSizeCategory {
@@ -27,25 +27,25 @@ extension DynamicTypeSize {
         }
     }
 }
-enum ArithenPalette {
+enum Calc84Palette {
     static let themeKey = "arithen.theme.v1"
     static let surfaceKey = "arithen.surface.v1"
-    static var theme: ArithenTheme { .init(storedValue: UserDefaults.standard.string(forKey: themeKey)) }
-    static func ui(_ ink: ArithenTheme.Ink, theme: ArithenTheme = theme) -> UIColor {
+    static var theme: Calc84Theme { .init(storedValue: UserDefaults.standard.string(forKey: themeKey)) }
+    static func ui(_ ink: Calc84Theme.Ink, theme: Calc84Theme = theme) -> UIColor {
         UIColor { traits in
             let hex = theme.hex(ink, dark: theme.isDark(systemDark: traits.userInterfaceStyle == .dark))
             return UIColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
         }
     }
-    static func color(_ ink: ArithenTheme.Ink, theme: ArithenTheme = theme) -> Color { Color(uiColor: ui(ink, theme: theme)) }
+    static func color(_ ink: Calc84Theme.Ink, theme: Calc84Theme = theme) -> Color { Color(uiColor: ui(ink, theme: theme)) }
 }
 /// No theme-dependent identity: calculations, navigation, imports and zoom survive.
 /// Presented roots inherit the marker, so compact sizing is applied exactly once.
 struct AppearanceRoot: ViewModifier {
-    @AppStorage(ArithenPalette.themeKey) private var storedTheme = ArithenTheme.defaultStyle.rawValue
+    @AppStorage(Calc84Palette.themeKey) private var storedTheme = Calc84Theme.defaultStyle.rawValue
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(\.arithenCompactApplied) private var compactApplied
-    private var theme: ArithenTheme { .init(storedValue: storedTheme) }
+    @Environment(\.calc84CompactApplied) private var compactApplied
+    private var theme: Calc84Theme { .init(storedValue: storedTheme) }
     private var compact: DynamicTypeSize {
         guard !compactApplied, !size.isAccessibilitySize else { return size }
         let sizes: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge]
@@ -53,18 +53,18 @@ struct AppearanceRoot: ViewModifier {
     }
     func body(content: Content) -> some View {
         content.fontDesign(.rounded).dynamicTypeSize(compact)
-            .environment(\.arithenCompactApplied, true).environment(\.arithenTheme, theme)
-            .tint(ArithenPalette.color(.accent, theme: theme))
-            .foregroundStyle(ArithenPalette.color(.text, theme: theme))
+            .environment(\.calc84CompactApplied, true).environment(\.calc84Theme, theme)
+            .tint(Calc84Palette.color(.accent, theme: theme))
+            .foregroundStyle(Calc84Palette.color(.text, theme: theme))
             .preferredColorScheme(theme.colorMode == "system" ? nil : theme.colorMode == "dark" ? .dark : .light)
     }
 }
 struct SettingsScreen: ViewModifier {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        let list = content.scrollContentBackground(.hidden).background(ArithenPalette.color(.canvas, theme: theme))
+        let list = content.scrollContentBackground(.hidden).background(Calc84Palette.color(.canvas, theme: theme))
             .listStyle(.insetGrouped).listRowSpacing(0)
             .listSectionSpacing(24).environment(\.defaultMinListRowHeight, 52)
             // Sheets intercept this preference; keep native chrome in sync with
@@ -73,47 +73,47 @@ struct SettingsScreen: ViewModifier {
         if #available(iOS 26.0, *) {
             list
         } else {
-            list.toolbarBackground(ArithenPalette.color(.surface, theme: theme), for: .navigationBar)
+            list.toolbarBackground(Calc84Palette.color(.surface, theme: theme), for: .navigationBar)
                 .toolbarBackground(reduceTransparency || contrast == .increased ? .visible : .automatic, for: .navigationBar)
         }
     }
 }
 extension View {
     func settingsScreen() -> some View { modifier(SettingsScreen()) }
-    func settingsRows() -> some View { listRowBackground(ArithenPalette.color(.surface)) }
+    func settingsRows() -> some View { listRowBackground(Calc84Palette.color(.surface)) }
 }
 /// Only app-owned lists/forms are themed; system pickers and share sheets stay native.
 struct ThemedList<Content: View>: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @ViewBuilder var content: () -> Content
-    var body: some View { List { content().listRowBackground(ArithenPalette.color(.surface, theme: theme)).listRowSeparatorTint(ArithenPalette.color(.text, theme: theme).opacity(0.10)) }.settingsScreen() }
+    var body: some View { List { content().listRowBackground(Calc84Palette.color(.surface, theme: theme)).listRowSeparatorTint(Calc84Palette.color(.text, theme: theme).opacity(0.10)) }.settingsScreen() }
 }
 struct ThemedForm<Content: View>: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @ViewBuilder var content: () -> Content
-    var body: some View { Form { content().listRowBackground(ArithenPalette.color(.surface, theme: theme)).listRowSeparatorTint(ArithenPalette.color(.text, theme: theme).opacity(0.10)) }.settingsScreen() }
+    var body: some View { Form { content().listRowBackground(Calc84Palette.color(.surface, theme: theme)).listRowSeparatorTint(Calc84Palette.color(.text, theme: theme).opacity(0.10)) }.settingsScreen() }
 }
 
 struct FloatingLibraryBar: ViewModifier {
-    func body(content: Content) -> some View { content.modifier(ArithenGlass(tint: .clear, shape: Capsule(), interactive: false)) }
+    func body(content: Content) -> some View { content.modifier(Calc84Glass(tint: .clear, shape: Capsule(), interactive: false)) }
 }
 struct AppearanceSettingsView: View {
-    @AppStorage(ArithenPalette.themeKey) private var theme = ArithenTheme.defaultStyle.rawValue
+    @AppStorage(Calc84Palette.themeKey) private var theme = Calc84Theme.defaultStyle.rawValue
     @Environment(\.dynamicTypeSize) private var size
     var body: some View {
         ThemedList {
             Section("Theme") {
                 LazyVGrid(columns: size.isAccessibilitySize ? [GridItem(.flexible())]
                           : [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                    ForEach(ArithenTheme.allCases) { choice in
-                        SettingsThemeTile(theme: choice, selected: ArithenTheme(storedValue: theme) == choice) {
+                    ForEach(Calc84Theme.allCases) { choice in
+                        SettingsThemeTile(theme: choice, selected: Calc84Theme(storedValue: theme) == choice) {
                             theme = choice.rawValue
                         }
                     }
                 }.padding(.vertical, 8)
             }
             Section {
-                Button("Reset Appearance") { theme = ArithenTheme.defaultStyle.rawValue }
+                Button("Reset Appearance") { theme = Calc84Theme.defaultStyle.rawValue }
             }
         }.navigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
     }

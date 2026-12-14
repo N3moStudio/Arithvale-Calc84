@@ -10,7 +10,7 @@ struct BackupCodeToggle: View {
             Toggle("Use Original Code as Backup", isOn: $enabled)
                 .accessibilityIdentifier("access.backup-code")
             Text("Use \(VaultCode.starter) and hold = if you forget your code. Anyone who knows this code can open your library while this is on.")
-                .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

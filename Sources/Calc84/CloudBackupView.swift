@@ -13,7 +13,7 @@ struct CloudBackupView: View {
             Section {
                 if restoring {
                     Text("Choose a service below. You will need the recovery key belonging to the saved library; cloud sign-in alone cannot decrypt it.")
-                        .foregroundStyle(ArithenPalette.color(.muted))
+                        .foregroundStyle(Calc84Palette.color(.muted))
                 } else {
                     Label(cloud.phase, systemImage: "lock.icloud")
                         .font(.headline).padding(.vertical, 6)
@@ -23,7 +23,7 @@ struct CloudBackupView: View {
                     else { ProgressView() }
                     Button("Pause") { cloud.pause() }
                 }
-                if let error = cloud.error { Text(error).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted)) }
+                if let error = cloud.error { Text(error).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted)) }
                 if !restoring {
                     Button("Back Up Now", systemImage: "icloud.and.arrow.up") { cloud.backup(vault: vault) }
                         .disabled(vault.busy || cloud.backupConnections.isEmpty).frame(minHeight: 44)
@@ -32,7 +32,7 @@ struct CloudBackupView: View {
                 if restoring {
                     Text("Bring your memories back")
                         .font(.title2.bold()).textCase(nil)
-                        .foregroundStyle(ArithenPalette.color(.text))
+                        .foregroundStyle(Calc84Palette.color(.text))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("cloud.recoveryHeading")
                 }
@@ -47,18 +47,18 @@ struct CloudBackupView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 12) {
                                 Image(systemName: "icloud.and.arrow.down")
-                                    .foregroundStyle(ArithenPalette.color(.accent))
+                                    .foregroundStyle(Calc84Palette.color(.accent))
                                     .frame(width: 32).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(provider.title).font(.headline)
-                                        .foregroundStyle(ArithenPalette.color(.accent))
+                                        .foregroundStyle(Calc84Palette.color(.accent))
                                     Text(restoring ? (cloud.connected.contains(provider) ? "Find & Restore a Backup" : "Connect to Find Backups") : summary(provider))
-                                        .font(.subheadline).foregroundStyle(ArithenPalette.color(.muted))
+                                        .font(.subheadline).foregroundStyle(Calc84Palette.color(.muted))
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }.frame(minHeight: 52)
                             if let date = cloud.receipt(for: provider)?.saved {
-                                Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                                Text(date, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                             }
                         }.padding(.vertical, 5)
                     }.accessibilityIdentifier("cloud.service." + provider.title)
@@ -126,7 +126,7 @@ private struct ConnectionTestButton: View {
                 Button("Test Connection") { cloud.testConnection(target, vault: vault) }
                 Button("Cancel", role: .cancel) {}
             } message: { target in
-                Text("\(target.email)\n\nArithen will upload, read back and remove a small encrypted sample. No library items are included. An interruption may leave the sample in your account.")
+                Text("\(target.email)\n\nCalc84 will upload, read back and remove a small encrypted sample. No library items are included. An interruption may leave the sample in your account.")
             }
     }
 }
@@ -152,8 +152,8 @@ struct CloudProviderView: View {
                     SecureField(provider == .koofr ? "App password" : "Password", text: $password)
                         .textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if provider == .koofr {
-                        Text("Generate an app password for Arithen in Koofr under Preferences → Password → App passwords. Keep your main password private.")
-                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        Text("Generate an app password for Calc84 in Koofr under Preferences → Password → App passwords. Keep your main password private.")
+                            .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                         Link("How to Create an App Password", destination: URL(string: "https://koofr.eu/help/linking-koofr-with-desktops/how-to-generate-an-application-specific-password-in-koofr/")!)
                     }
                     if provider == .mega {
@@ -161,7 +161,7 @@ struct CloudProviderView: View {
                         SecureField("MEGA developer app key", text: $appKey).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Link("Register a MEGA App Key", destination: URL(string: "https://mega.nz/sdk")!)
                         Text("A developer app key identifies this app; it is different from your MEGA recovery key. Never enter your MEGA recovery key here.")
-                            .font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                     Button("Connect \(provider.title)") {
                         cloud.connect(provider, email: email, password: password, appKey: appKey, code: code, vault: vault)
@@ -178,7 +178,7 @@ struct CloudProviderView: View {
                             Button("Recheck All Remote Files") { cloud.backup(vault: vault, only: provider, verifyAll: true) }.disabled(vault.busy)
                         } else {
                             Text("Uploads are paused. Check your saved choices below before allowing this account to receive backups.")
-                                .foregroundStyle(ArithenPalette.color(.muted))
+                                .foregroundStyle(Calc84Palette.color(.muted))
                             Button("Allow Backups") { review = cloud.destinationForReview(provider) }
                                 .disabled(vault.busy || !vault.unlocked)
                                 .accessibilityIdentifier("cloud.review." + provider.rawValue)
@@ -197,12 +197,12 @@ struct CloudProviderView: View {
                 Section {
                     Text(cloud.phase)
                     if cloud.running { ProgressView(); Button("Pause") { cloud.pause() } }
-                    if let error = cloud.error { Text(error).font(.subheadline).foregroundStyle(ArithenPalette.color(.muted)) }
+                    if let error = cloud.error { Text(error).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted)) }
                 }
             }
             Section("Your encrypted copy") {
-                Text("Arithen saves encrypted files and recovery catalogs under c84/v1. A backup does not sync changes back to this phone or delete older copies.")
-                Text("Keep your Arithen recovery key separately. The cloud service cannot use your calculator code to recover this library.")
+                Text("Calc84 saves encrypted files and recovery catalogs under c84/v1. A backup does not sync changes back to this phone or delete older copies.")
+                Text("Keep your Calc84 recovery key separately. The cloud service cannot use your calculator code to recover this library.")
                 if provider == .mega {
                     Text("MEGA’s transfer allowance can delay downloads or verification. If you hit a limit, wait and retry; your previous backup remains available.")
                 }
@@ -260,7 +260,7 @@ struct CloudRestoreView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(record.created, format: .dateTime.year().month().day().hour().minute())
-                                Text("Library " + String(record.vaultID.uuidString.prefix(8))).font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                                Text("Library " + String(record.vaultID.uuidString.prefix(8))).font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                             }
                             Spacer()
                             if selected == record {
@@ -309,7 +309,7 @@ struct CloudRestoreView: View {
                         recovery = ""; code = ""; repeatCode = ""
                     }.disabled(vault.busy || recovery.isEmpty || (!testOnly && (setup?.wrappedValue.canCreate != true || !VaultCode.valid(code) || code != repeatCode)))
                     if !testOnly, let issue = setup?.wrappedValue.recoveryConfirmationIssue ?? SetupSession.calculatorCodeIssue(code, confirmation: repeatCode) {
-                        Text(issue).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                        Text(issue).font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 } header: { Text("Unlock the source backup") } footer: {
                     Text(testOnly ? "Test Recovery checks the entire backup with its existing key. It does not add items or change any key. Allow up to three times the backup size in free storage."
@@ -319,7 +319,7 @@ struct CloudRestoreView: View {
             Section {
                 Text(cloud.phase)
                 if cloud.running { ProgressView(); Button("Pause") { cloud.pause() } }
-                if let error = cloud.error { Text(error).foregroundStyle(ArithenPalette.color(.muted)) }
+                if let error = cloud.error { Text(error).foregroundStyle(Calc84Palette.color(.muted)) }
             }
         }
         .navigationTitle(testOnly ? "Restore or Test" : "Restore Library").navigationBarTitleDisplayMode(.inline)

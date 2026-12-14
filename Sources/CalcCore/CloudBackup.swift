@@ -42,7 +42,7 @@ public struct CloudSnapshot: Codable, Sendable {
         } else if segmentedIDs != nil { throw VaultError.invalidBackup }
         guard [1, 2, 3].contains(version), created.timeIntervalSince1970.isFinite,
               (version == 1 && archiveEnvelope == nil) || (version >= 2 && archiveEnvelope != nil),
-              (archiveEnvelope?.count ?? 0) <= ArithenBackupArchive.envelopeLimit,
+              (archiveEnvelope?.count ?? 0) <= Calc84BackupArchive.envelopeLimit,
               header.count <= 4096, index.count <= VaultLimits.manifestBytes,
               records.count <= VaultLimits.itemCount,
               Set(records.map(\.id)).count == records.count,
@@ -77,8 +77,8 @@ public enum CloudBackup {
     public static func assemble(_ snapshot: CloudSnapshot, objects: [UUID: URL], to destination: URL) throws {
         try snapshot.validate()
         if let envelope = snapshot.archiveEnvelope {
-            let records = snapshot.records.map { ArithenBackupArchive.Record(id: $0.id, bytes: $0.bytes, sha256: $0.sha256) }
-            try ArithenBackupArchive.write(.init(envelope: envelope, records: records), sources: objects, to: destination)
+            let records = snapshot.records.map { Calc84BackupArchive.Record(id: $0.id, bytes: $0.bytes, sha256: $0.sha256) }
+            try Calc84BackupArchive.write(.init(envelope: envelope, records: records), sources: objects, to: destination)
             return
         }
         let output = try VaultStream.newFile(destination)

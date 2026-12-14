@@ -203,7 +203,7 @@ struct WallpaperSurface: UIViewRepresentable {
     static func dismantleUIView(_ view: WallpaperLayerView, coordinator: ()) { view.videoLayer.player = nil }
 }
 
-struct ArithenWallpaper: View {
+struct Calc84Wallpaper: View {
     let area: AppearanceArea
     var visible = true
     @EnvironmentObject private var vault: VaultModel

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import CalcCore
 
 struct AlbumLibraryView: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     @EnvironmentObject private var vault: VaultModel
     @Environment(\.dynamicTypeSize) private var textSize
     let items: [VaultItem]
@@ -47,12 +47,12 @@ struct AlbumLibraryView: View {
             Button { open("Recently Deleted") } label: {
                 HStack(spacing: 13) {
                     Image(systemName: "trash").font(.title3).frame(width: 38, height: 38)
-                        .background(ArithenPalette.color(.accent, theme: theme).opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+                        .background(Calc84Palette.color(.accent, theme: theme).opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
                     Text("Recently Deleted").font(.body.weight(.medium))
                     Spacer()
-                    Text(vault.items.filter { $0.visible && $0.deletedAt != nil }.count.formatted()).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
-                }.padding(16).background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
+                    Text(vault.items.filter { $0.visible && $0.deletedAt != nil }.count.formatted()).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                }.padding(16).background(Calc84Palette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
             }.buttonStyle(.plain).padding(15)
             smartAlbums
             Color.clear.frame(height: 90)
@@ -70,19 +70,19 @@ struct AlbumLibraryView: View {
                     Button { open(group.route) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: group.symbol)
-                                .frame(width: 25).foregroundStyle(ArithenPalette.color(.accent, theme: theme))
+                                .frame(width: 25).foregroundStyle(Calc84Palette.color(.accent, theme: theme))
                             Text(group.title).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
                             Text((smartCounts[group] ?? 0).formatted())
-                                .monospacedDigit().foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                                .monospacedDigit().foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                .foregroundStyle(ArithenPalette.color(.muted, theme: theme)).accessibilityHidden(true)
+                                .foregroundStyle(Calc84Palette.color(.muted, theme: theme)).accessibilityHidden(true)
                         }.padding(.vertical, 5).frame(minHeight: 52).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityHint(group.detail)
                         .accessibilityIdentifier("album.smart." + group.rawValue)
                 }
             }.padding(.horizontal, 14)
-                .background(ArithenPalette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
+                .background(Calc84Palette.color(.surface, theme: theme), in: RoundedRectangle(cornerRadius: 20))
         }.padding(.horizontal, 15).padding(.top, 18)
     }
     private func album(_ name: String, values: [VaultItem], filter: String) -> some View {
@@ -97,14 +97,14 @@ struct AlbumLibraryView: View {
                         ForEach(0..<4) { index in
                             Group {
                                 if values.indices.contains(index) { LibraryThumbnail(item: values[index], engine: engine) }
-                                else { ArithenPalette.color(.surface, theme: theme).overlay { if index == 0 { Image(systemName: "photo").foregroundStyle(.tertiary) } } }
+                                else { Calc84Palette.color(.surface, theme: theme).overlay { if index == 0 { Image(systemName: "photo").foregroundStyle(.tertiary) } } }
                             }.frame(width: side, height: (geometry.size.height - 1) / 2).clipped()
                         }
                     }
                     }
                 }.aspectRatio(1.18, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 13))
-                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(ArithenPalette.color(.text, theme: theme)).lineLimit(2)
-                Text("\(values.count.formatted()) \(values.count == 1 ? "item" : "items")").font(.caption).foregroundStyle(ArithenPalette.color(.muted, theme: theme))
+                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Calc84Palette.color(.text, theme: theme)).lineLimit(2)
+                Text("\(values.count.formatted()) \(values.count == 1 ? "item" : "items")").font(.caption).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
             }
         }.buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("\(name), \(values.count.formatted()) \(values.count == 1 ? "item" : "items")")
     }
@@ -112,14 +112,14 @@ struct AlbumLibraryView: View {
 
 /// Small thumbnails only; originals are decoded by the full-screen viewer.
 struct LibraryThumbnail: View {
-    @Environment(\.arithenTheme) private var theme
+    @Environment(\.calc84Theme) private var theme
     let item: VaultItem
     let engine: VaultEngine
     @State private var image: UIImage?
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                ArithenPalette.color(.surface, theme: theme)
+                Calc84Palette.color(.surface, theme: theme)
                 if let image { Image(uiImage: image).resizable().scaledToFill().frame(width: geometry.size.width, height: geometry.size.height).clipped() }
                 else { Image(systemName: "photo").foregroundStyle(.tertiary) }
             }

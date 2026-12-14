@@ -73,7 +73,7 @@ struct BackupHealthSection: View {
         } header: {
             Text("Backup Health")
         } footer: {
-            Text("Each active original counts once. Protected means a checked copy in an approved account or a current Files backup. Later edits can still need a backup. Files cannot confirm cloud sync. Arithen cannot detect copies removed elsewhere.")
+            Text("Each active original counts once. Protected means a checked copy in an approved account or a current Files backup. Later edits can still need a backup. Files cannot confirm cloud sync. Calc84 cannot detect copies removed elsewhere.")
         }
         Section {
             Toggle("Require Cloud Backup Before Deletion", isOn: $requireBackup)
@@ -81,7 +81,7 @@ struct BackupHealthSection: View {
         } header: {
             Text("After importing from Photos")
         } footer: {
-            Text("Require a fresh check of all imported originals in one MEGA or Koofr backup before Arithen offers to delete them from Photos. Files backups alone cannot confirm a remote copy.")
+            Text("Require a fresh check of all imported originals in one MEGA or Koofr backup before Calc84 offers to delete them from Photos. Files backups alone cannot confirm a remote copy.")
         }
     }
 }
@@ -118,9 +118,9 @@ private struct BackupHealthItems: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name)
                         Text(reason(item.id, report: report)).font(.footnote)
-                            .foregroundStyle(ArithenPalette.color(.muted))
+                            .foregroundStyle(Calc84Palette.color(.muted))
                         Text(item.chronologicalDate, format: .dateTime.month().day().year().hour().minute())
-                            .font(.caption).foregroundStyle(ArithenPalette.color(.muted))
+                            .font(.caption).foregroundStyle(Calc84Palette.color(.muted))
                     }
                 }
             } header: { Text("\(items.count) items") }

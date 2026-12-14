@@ -55,7 +55,7 @@ final class MegaSessionCache {
     deinit { try? FileManager.default.removeItem(at: directory) }
 }
 
-/// Official MEGA SDK handles its account encryption and protocol. Arithen sends
+/// Official MEGA SDK handles its account encryption and protocol. Calc84 sends
 /// only its own ciphertext through it; it never implements MEGA cryptography.
 final class MegaStore: CloudProbeTransport, @unchecked Sendable {
     private let client: UnsafeMutableRawPointer

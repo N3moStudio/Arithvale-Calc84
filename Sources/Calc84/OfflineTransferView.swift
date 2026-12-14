@@ -103,7 +103,7 @@ struct OfflineTransferView: View {
             Section("Send from this iPhone") {
                 Text("Keep both iPhones nearby with Wi-Fi and Bluetooth on. Enable AirDrop receiving on the other iPhone.")
                 if let activity = transfer.activity {
-                    OperationProgressView(title: activity.title, detail: activity.detail ?? "Keep Arithen open.",
+                    OperationProgressView(title: activity.title, detail: activity.detail ?? "Keep Calc84 open.",
                                           progress: activity.progress?.fraction)
                     Button(activity.cancelling ? "Cancelling…" : "Cancel Transfer", role: .cancel) {
                         transfer.cancel()
@@ -118,7 +118,7 @@ struct OfflineTransferView: View {
                 StorageEstimateView(bytes: vault.items.reduce(Int64(0)) { $0 + Int64($1.byteCount) })
             }
             Section("Receive on another iPhone") {
-                Text("Accept the .arithenbackup file and save it in Files under On My iPhone. Keep the original library until you’ve checked the copy.")
+                Text("Accept the .calc84backup file and save it in Files under On My iPhone. Keep the original library until you’ve checked the copy.")
                 DisclosureGroup("Setting up a new library") {
                     Text("Enter 160160 and hold =. Turn on Start from Existing Backups and choose the file. Enter the sending library’s recovery key and tap Add Backup to Setup.")
                     Text("Save and confirm the new recovery key, set a calculator code and tap Create Library from Backups. The received file still uses its original key.")

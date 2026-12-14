@@ -102,7 +102,7 @@ struct ConnectedBackupFolderSettings: View {
                 }
                 DisclosureGroup("If Open does nothing") {
                     Text("In Files, go to the parent folder, tap Select if shown, select one folder, then Open.")
-                    Text("In LiveContainer, use Fix File Picker and turn off Fix File Picker (legacy), then relaunch Arithen. The legacy option may copy a folder into the app instead of granting access to the original.")
+                    Text("In LiveContainer, use Fix File Picker and turn off Fix File Picker (legacy), then relaunch Calc84. The legacy option may copy a folder into the app instead of granting access to the original.")
                     Text("Some host/provider combinations cannot grant folder access. Create Backup can still save individual copies. A shared or copied folder cannot create a permanent connection.")
                 }
             }
@@ -157,13 +157,13 @@ struct BackupHelpSettingsView: View {
             Section("Save a backup") {
                 Text("Create Backup saves an encrypted copy to a separate folder in Files. Connecting a folder is optional.")
                 Text("Preparation continues while you visit Help or Backup Status. Return to Backups to choose where to save. Cancel Backup stops preparation; locking the library also cancels it.")
-                Text("In LiveContainer, choose a location outside Arithen and LiveContainer so the copy survives removal of the app or its container.")
+                Text("In LiveContainer, choose a location outside Calc84 and LiveContainer so the copy survives removal of the app or its container.")
                 Text("Space Details includes temporary encrypted copies and working space on this phone. The Files destination also needs room for the finished backup. Wait for your provider to finish uploading before relying on a cloud copy.")
             }
             Section {
                 NavigationLink { SharedBackupGuide() } label: { SettingsRow("How to Import from Files", symbol: "square.and.arrow.down") }
             } header: { Text("Import") } footer: {
-                Text("Choose a backup using the Files picker inside Arithen.")
+                Text("Choose a backup using the Files picker inside Calc84.")
             }
             Section("Recovery") {
                 NavigationLink { RecoveryKeyHelpView() } label: { SettingsRow("Recovery Key", symbol: "key") }

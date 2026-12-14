@@ -1,6 +1,6 @@
-# Arithen 0.15.0 media measurements
+# Calc84 0.15.0 media measurements
 
-Build 29 was compiled from app revision `453f5ebb01267c4beff5ed6b28711b65a0382f4b`. XCUITest drove first-run setup, the system Photos picker, selection in the library, and Save to Photos on an iPhone 17 Pro simulator running iOS 26.2. The export sheet showed one selected photo and confirmed one saved photo. The previous sheet could open with zero items. [Build and simulator evidence](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45518011972)
+Build 29 was compiled from app revision `453f5ebb01267c4beff5ed6b28711b65a0382f4b`. XCUITest drove first-run setup, the system Photos picker, selection in the library, and Save to Photos on an iPhone 17 Pro simulator running iOS 26.2. The export sheet showed one selected photo and confirmed one saved photo. The previous sheet could open with zero items. [Build and simulator evidence](https://github.com/N3moStudio/Calc84/actions/runs/45518011972)
 
 ## Import and export
 
@@ -20,11 +20,11 @@ The simulator exported a screenshot and both mixed-batch videos. For each new Ph
 
 Apple Photos uses capture time when the library is sorted by **Date Captured**. **Recently Added** uses the time the exported copy entered Photos. The test verified the saved asset’s creation date through PhotoKit. It did not inspect the ordering of the Photos app’s grid. [Apple’s Photos sorting guide](https://support.apple.com/en-gb/guide/iphone/iph2e66e2f2c/ios)
 
-The first run’s later Files test stalled after tapping Open on a selected text file. A fresh simulator reran the same revision and passed the full suite, including that Files selection and the Save to Photos UI. Its three 150-item batches took 6.27, 7.13 and 7.53 seconds. The 250-item batch took 17.24 seconds and the 4.92 GB video took 23.77 seconds. [Successful rerun](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45518011972/attempts/2)
+The first run’s later Files test stalled after tapping Open on a selected text file. A fresh simulator reran the same revision and passed the full suite, including that Files selection and the Save to Photos UI. Its three 150-item batches took 6.27, 7.13 and 7.53 seconds. The 250-item batch took 17.24 seconds and the 4.92 GB video took 23.77 seconds. [Successful rerun](https://github.com/N3moStudio/Calc84/actions/runs/45518011972/attempts/2)
 
 ## Storage
 
-The storage-engine benchmark ran on a hosted Mac. It stored synthetic files of 0.5, 1, 5, 16, 24 and 20 GiB in the same vault. After every step it exported the file, compared streamed SHA-256 digests, locked the vault, reopened it and checked the stored byte total. The largest verified total was **66.5 GiB** and the largest verified file was **24 GiB**. A 64 GiB plus one byte input was rejected before it changed the vault. All 184 Swift tests and 28 independent recovery tests passed in this run. [Storage job and measurements](https://github.com/N3moStudio/Arithvale-Calc84/actions/runs/45514607510/job/138870703389)
+The storage-engine benchmark ran on a hosted Mac. It stored synthetic files of 0.5, 1, 5, 16, 24 and 20 GiB in the same vault. After every step it exported the file, compared streamed SHA-256 digests, locked the vault, reopened it and checked the stored byte total. The largest verified total was **66.5 GiB** and the largest verified file was **24 GiB**. A 64 GiB plus one byte input was rejected before it changed the vault. All 184 Swift tests and 28 independent recovery tests passed in this run. [Storage job and measurements](https://github.com/N3moStudio/Calc84/actions/runs/45514607510/job/138870703389)
 
 The picker allows 250 items per selection. The storage engine admits up to 64 GiB per original resource and less than 1 TiB minus 128 MiB of combined payload. The archive ceiling is 1 TiB. The library also allows 5,000 stored resources, including thumbnails and Live Photo companions. A phone needs room for the original, staging and verification. The app checks free space during import. Older app versions and recovery tools may reject backups above their old size limits.
 

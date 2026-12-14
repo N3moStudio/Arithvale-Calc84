@@ -1,0 +1,436 @@
+import XCTest
+import UIKit
+import CalcCore
+@testable import Calc84
+
+@MainActor
+private final class ControlledBackupRuntime: ManualBackupRuntime {
+    private let granted: Bool
+    private var expiration: (@MainActor () -> Void)?
+    private(set) var canContinue = false
+    private(set) var completions: [Bool] = []
+    var onBegin: (() -> Void)?
+    var onProgress: ((BackupProgress) -> Void)?
+    init(granted: Bool) { self.granted = granted }
+    func begin(expiration: @escaping @MainActor () -> Void) {
+        self.expiration = expiration; canContinue = granted
+        onBegin?(); onBegin = nil
+    }
+    func report(_ progress: BackupProgress) { onProgress?(progress) }
+    func finish(success: Bool) {
+        canContinue = false; expiration = nil; onProgress = nil; completions.append(success)
+    }
+    func expire() { canContinue = false; expiration?() }
+}
+
+/// Real iOS coordination, staging, and encryption; only disposable test files.
+@MainActor
+final class BackupPresentationTests: XCTestCase {
+    private var root: URL!
+    private let secret = "disposable simulator recovery password"
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
+    private func archive() throws -> URL {
+        let source = VaultRepository(root: root.appendingPathComponent("source-" + UUID().uuidString))
+        try source.create(password: secret)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { context in
+            UIColor.blue.setFill(); context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        _ = try source.add(data: image, name: "sample.png", contentType: "public.png")
+        _ = try source.add(data: Data("Original document bytes".utf8), name: "sample.txt", contentType: "public.plain-text")
+        let url = root.appendingPathComponent(UUID().uuidString + ".c84backup")
+        try source.exportBackup(to: url)
+        return url
+    }
+    private func settle(_ input: BackupInputModel) async throws {
+        for _ in 0..<400 {
+            if !input.working { return }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTFail("Backup staging did not finish")
+    }
+    func testPickerSelectionStagesAndRestoresExactContents() async throws {
+        let original = try archive(), bytes = try Data(contentsOf: original)
+        let input = BackupInputModel()
+        input.choose(.file)
+        let request = try XCTUnwrap(input.request)
+        input.picked(.success([original]), for: request)
+        try await settle(input)
+        let selected = try XCTUnwrap(input.backup)
+        XCTAssertNotEqual(selected.url, original)
+        XCTAssertEqual(try Data(contentsOf: selected.url), bytes)
+        let restored = VaultRepository(root: root.appendingPathComponent("restored"))
+        XCTAssertThrowsError(try restored.restore(from: selected.url, password: "wrong recovery password"))
+        try restored.restore(from: selected.url, password: secret)
+        XCTAssertEqual(restored.items.count, 2)
+        let text = try XCTUnwrap(restored.items.first { $0.name == "sample.txt" })
+        XCTAssertEqual(try restored.contents(of: text.id), Data("Original document bytes".utf8))
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+    }
+    func testInvalidReplacementCannotImportPreviousSelection() async throws {
+        let input = BackupInputModel()
+        input.prepare(try archive()); try await settle(input)
+        XCTAssertNotNil(input.backup)
+        let invalid = root.appendingPathComponent("broken.c84backup")
+        try Data("not a backup".utf8).write(to: invalid)
+        input.prepare(invalid); try await settle(input)
+        XCTAssertNil(input.backup)
+        XCTAssertNotNil(input.error)
+        XCTAssertEqual(try Data(contentsOf: invalid), Data("not a backup".utf8))
+    }
+    func testPickerCancellationAndStaleCallbackDoNotSelectAnything() throws {
+        let input = BackupInputModel()
+        input.choose(.file); let old = try XCTUnwrap(input.request)
+        input.selectionCancelled()
+        XCTAssertNil(input.backup); XCTAssertFalse(input.working)
+        input.choose(.file); let current = try XCTUnwrap(input.request)
+        input.picked(.success([root.appendingPathComponent("old.c84backup")]), for: old)
+        XCTAssertEqual(input.request?.id, current.id)
+        input.picked(.success([]), for: current)
+        XCTAssertNil(input.backup)
+    }
+    func testFolderBrowseAndCancelledPreparationAreRetryable() async throws {
+        let original = try archive()
+        let input = BackupInputModel()
+        input.choose(.folder); let request = try XCTUnwrap(input.request)
+        input.picked(.success([root]), for: request); try await settle(input)
+        XCTAssertTrue(input.entries.contains(original))
+        input.prepare(original); input.cancelPreparation(); try await settle(input)
+        XCTAssertNil(input.backup)
+        input.prepare(original); try await settle(input)
+        XCTAssertNotNil(input.backup)
+    }
+    func testDelegateCompletesOnlyOnceAndIgnoresTeardown() {
+        var callbacks = 0
+        let coordinator = BackupDocumentPicker.Coordinator({ _ in callbacks += 1 }, failure: nil)
+        coordinator.finish(nil); coordinator.finish(root)
+        XCTAssertEqual(callbacks, 1)
+        let obsolete = BackupDocumentPicker.Coordinator({ _ in callbacks += 1 }, failure: nil)
+        obsolete.invalidate(); obsolete.finish(root)
+        XCTAssertEqual(callbacks, 1)
+    }
+    func testLockKeepsOperationOwnedUntilDrainThenAllowsNextOwner() {
+        let vault = VaultModel(engine: VaultEngine(root: root.appendingPathComponent("gate")))
+        let old = vault.beginOperation()
+        vault.lock()
+        XCTAssertTrue(vault.busy)
+        XCTAssertFalse(vault.unlocked)
+        vault.endOperation(old)
+        XCTAssertFalse(vault.busy)
+        let next = vault.beginOperation()
+        vault.endOperation(old)
+        XCTAssertTrue(vault.busy, "A stale callback cannot release new work")
+        vault.endOperation(next)
+        XCTAssertFalse(vault.busy)
+    }
+    func testActualBackupInterruptedByLockReleasesBusyAndRetainsLibrary() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("interrupted"))
+        _ = try await engine.create(password: secret)
+        _ = try await engine.add(data: Data("keep this".utf8), name: "original.txt", contentType: "public.plain-text")
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        let work = Task { await vault.backup() }
+        for _ in 0..<100 {
+            if vault.busy { break }
+            await Task.yield()
+        }
+        XCTAssertTrue(vault.busy)
+        vault.lock()
+        await work.value
+        XCTAssertFalse(vault.busy, "Lock must not strand the backup's operation owner")
+        XCTAssertNil(vault.backupActivity, "A backup suspended at its first await must not republish activity after lock")
+        // Drain the queued lock before independently checking stored bytes.
+        await engine.lock()
+        let restored = try await engine.unlock(password: secret)
+        XCTAssertEqual(restored.count, 1)
+        let bytes = try await engine.contents(id: XCTUnwrap(restored.first).id)
+        XCTAssertEqual(bytes, Data("keep this".utf8))
+    }
+    func testExportCompletionCleansOnlyItsOwnedFolderOnce() throws {
+        let owned = root.appendingPathComponent("export"), other = root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        var completions = 0
+        let coordinator = ActivitySheet.Coordinator(folder: owned) { _ in completions += 1 }
+        coordinator.finish(false); coordinator.finish(true)
+        XCTAssertEqual(completions, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: owned.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+    }
+
+    func testModelOwnedPreparationRetainsExportUntilPickerCancellation() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("pending"))
+        _ = try await engine.create(password: secret)
+        _ = try await engine.add(data: Data("retained".utf8), name: "keep.txt", contentType: "public.plain-text")
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        vault.startBackupForFiles()
+        for _ in 0..<400 {
+            if vault.pendingBackup != nil { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        let request = try XCTUnwrap(vault.pendingBackup)
+        XCTAssertTrue(vault.busy, "Prepared snapshots retain operation ownership until the picker returns")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: request.url.path))
+        XCTAssertFalse(try XCTUnwrap(vault.backupActivity).running)
+        vault.finishBackupExport(request, destination: nil)
+        for _ in 0..<100 {
+            if !vault.busy { break }
+            await Task.yield()
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: request.url.path))
+        let contents = try await engine.unlock(password: secret)
+        XCTAssertEqual(contents.count, 1)
+    }
+
+    func testPreparedBackupCancellationDrainsAndRejectsTheOldSaveCallbackAfterRetry() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("cancel-ready"))
+        _ = try await engine.create(password: secret)
+        _ = try await engine.add(data: Data("keep the original".utf8), name: "keep.txt", contentType: "public.plain-text")
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        let firstResult = await vault.prepareBackupForFiles()
+        let first = try XCTUnwrap(firstResult)
+        XCTAssertTrue(vault.canCancelBackup, "A ready archive must remain cancellable while another settings page is visible")
+        vault.cancelBackup()
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertTrue(vault.busy, "Cancellation retains ownership until staged-file cleanup finishes")
+        for _ in 0..<400 {
+            if !vault.busy { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertFalse(vault.canCancelBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.url.path))
+        XCTAssertNil(vault.backupActivity?.error)
+
+        let nextResult = await vault.prepareBackupForFiles()
+        let next = try XCTUnwrap(nextResult)
+        vault.finishBackupExport(first, destination: root.appendingPathComponent("obsolete-provider-result.calc84backup"))
+        XCTAssertEqual(vault.pendingBackup?.id, next.id)
+        XCTAssertTrue(vault.busy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: next.url.path))
+        vault.cancelBackup()
+        vault.cancelBackup()
+        for _ in 0..<400 {
+            if !vault.busy { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.url.path))
+        let items = try await engine.unlock(password: secret)
+        let original = try XCTUnwrap(items.first)
+        let contents = try await engine.contents(id: original.id)
+        XCTAssertEqual(contents, Data("keep the original".utf8))
+    }
+
+    func testCancelledBackupCheckDrainsAndCanBeRetriedWithoutFailureAlert() async throws {
+        let source = try archive()
+        let vault = VaultModel(engine: VaultEngine(root: root.appendingPathComponent("check-cancellation")))
+        vault.unlocked = true
+        let work = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await vault.verifyBackup(url: source, recovery: secret)
+        }
+        let cancelled = await work.value
+        XCTAssertFalse(cancelled)
+        XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.message)
+        XCTAssertFalse(vault.backupActivity?.running ?? true)
+        let retried = await vault.verifyBackup(url: source, recovery: secret)
+        XCTAssertTrue(retried)
+        XCTAssertFalse(vault.busy)
+    }
+
+    func testReadyArchiveSurvivesBackgroundAndRequiresFreshAuthentication() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("reauth"))
+        _ = try await engine.create(password: secret)
+        let access = DeviceAccess(service: "test.backup." + UUID().uuidString)
+        let credential = try await engine.credential()
+        try await access.enroll(code: "876543", credential: credential)
+        let vault = VaultModel(engine: engine, deviceAccess: access, backupRuntime: { ForegroundBackupRuntime() })
+        vault.unlocked = true
+        let oldResult = await vault.prepareBackupForFiles()
+        let old = try XCTUnwrap(oldResult)
+        vault.lock(forBackground: true)
+        XCTAssertFalse(vault.unlocked); XCTAssertFalse(vault.busy); XCTAssertNil(vault.pendingBackup)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.url.path))
+        let wrong = await vault.enter(code: "111111")
+        XCTAssertFalse(wrong); XCTAssertNil(vault.pendingBackup)
+        let correct = await vault.enter(code: "876543")
+        XCTAssertTrue(correct)
+        let fresh = try XCTUnwrap(vault.pendingBackup)
+        XCTAssertNotEqual(old.id, fresh.id); XCTAssertNotEqual(old.generation, fresh.generation)
+        XCTAssertEqual(old.url, fresh.url)
+        vault.finishBackupExport(old, destination: nil)
+        XCTAssertEqual(vault.pendingBackup?.id, fresh.id)
+        vault.cancelBackup()
+        try await waitForIdle(vault)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.url.path))
+        try await access.forget(for: credential.id)
+    }
+
+    func testGrantedRuntimeContinuesAcrossBackgroundWhileMainEngineLocks() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("continued"))
+        _ = try await engine.create(password: secret)
+        let bytes = Data(repeating: 31, count: 16 * 1024 * 1024)
+        let items = try await engine.add(data: bytes, name: "original.bin", contentType: "public.data")
+        let runtime = ControlledBackupRuntime(granted: true)
+        let access = DeviceAccess(service: "test.backup." + UUID().uuidString)
+        let credential = try await engine.credential()
+        try await access.enroll(code: "876543", credential: credential)
+        let vault = VaultModel(engine: engine, deviceAccess: access, backupRuntime: { runtime })
+        vault.unlocked = true; vault.items = items
+        var locked = false
+        runtime.onProgress = { value in
+            guard !locked, value.stage == .copyingSnapshot else { return }
+            locked = true
+            vault.lock(forBackground: true)
+            XCTAssertFalse(vault.unlocked); XCTAssertTrue(vault.items.isEmpty)
+            XCTAssertTrue(vault.busy, "A running worker keeps its mutation gate")
+        }
+        let result = await vault.prepareBackupForFiles()
+        XCTAssertNil(result); XCTAssertTrue(locked); XCTAssertFalse(vault.busy)
+        XCTAssertNil(vault.pendingBackup); XCTAssertFalse(vault.unlocked)
+        XCTAssertEqual(runtime.completions, [true])
+        do { _ = try await engine.contents(id: XCTUnwrap(items.first).id); XCTFail("Engine was reopened") }
+        catch { XCTAssertEqual(error as? VaultError, .locked) }
+        let entered = await vault.enter(code: "876543")
+        XCTAssertTrue(entered)
+        let ready = try XCTUnwrap(vault.pendingBackup)
+        let restored = VaultRepository(root: root.appendingPathComponent("continued-restored"))
+        try restored.restore(from: ready.url, password: secret)
+        XCTAssertEqual(try restored.contents(of: XCTUnwrap(items.first).id), bytes)
+        vault.cancelBackup(); try await waitForIdle(vault)
+        try await access.forget(for: credential.id)
+    }
+
+    func testRejectedRuntimeCancelsOnBackgroundAndNeverOffersArchive() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("rejected"))
+        _ = try await engine.create(password: secret)
+        let runtime = ControlledBackupRuntime(granted: false)
+        let vault = VaultModel(engine: engine, backupRuntime: { runtime })
+        vault.unlocked = true
+        runtime.onBegin = {
+            vault.lock(forBackground: true)
+            XCTAssertTrue(vault.busy)
+        }
+        let result = await vault.prepareBackupForFiles()
+        XCTAssertNil(result); XCTAssertNil(vault.pendingBackup); XCTAssertFalse(vault.busy)
+        XCTAssertEqual(runtime.completions, [false])
+        let original = try await engine.unlock(password: secret)
+        XCTAssertTrue(original.isEmpty)
+    }
+
+    func testExpirationAndExplicitLockDrainGrantedWorkersWithoutFalseSuccess() async throws {
+        for expiration in [true, false] {
+            let engine = VaultEngine(root: root.appendingPathComponent("cancel-" + String(expiration)))
+            _ = try await engine.create(password: secret)
+            let items = try await engine.add(data: Data(repeating: 77, count: 16 * 1024 * 1024),
+                                            name: "keep.bin", contentType: "public.data")
+            let runtime = ControlledBackupRuntime(granted: true)
+            let vault = VaultModel(engine: engine, backupRuntime: { runtime })
+            vault.unlocked = true; vault.items = items
+            var interrupted = false
+            runtime.onProgress = { value in
+                guard !interrupted, value.stage == .copyingSnapshot else { return }
+                interrupted = true
+                if expiration { runtime.expire() }
+                else { vault.lock() }
+                XCTAssertTrue(vault.busy, "Cancellation cannot release the gate before the writer drains")
+            }
+            let result = await vault.prepareBackupForFiles()
+            XCTAssertTrue(interrupted); XCTAssertNil(result)
+            XCTAssertFalse(vault.busy); XCTAssertNil(vault.pendingBackup)
+            XCTAssertEqual(runtime.completions, [false])
+            _ = try await engine.unlock(password: secret)
+            let original = try await engine.contents(id: XCTUnwrap(items.first).id)
+            XCTAssertEqual(original, Data(repeating: 77, count: 16 * 1024 * 1024))
+        }
+    }
+
+    func testFailedProviderReadbackPreservesCopyAndDoesNotRecordSuccess() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("readback"))
+        _ = try await engine.create(password: secret)
+        let vault = VaultModel(engine: engine, backupRuntime: { ForegroundBackupRuntime() })
+        vault.unlocked = true
+        let result = await vault.prepareBackupForFiles()
+        let ready = try XCTUnwrap(result)
+        let destination = root.appendingPathComponent("provider-copy.calc84backup")
+        let bytes = try Data(contentsOf: ready.url)
+        try bytes.write(to: destination)
+        let priorReceipt = UserDefaults.standard.object(forKey: "lastEncryptedExport") as? Double
+        // An in-app path is deliberately rejected by the real provider boundary.
+        vault.finishBackupExport(ready, destination: destination)
+        try await waitForIdle(vault)
+        XCTAssertNotNil(vault.backupActivity?.error)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "lastEncryptedExport") as? Double, priorReceipt)
+        XCTAssertEqual(try Data(contentsOf: destination), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ready.url.path))
+    }
+
+    func testBuiltApplicationDeclaresBackgroundTaskWithoutIncomingShareRoutes() {
+        let identifiers = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
+        XCTAssertTrue(identifiers?.contains((Bundle.main.bundleIdentifier ?? "") + ".file-export.*") == true)
+        XCTAssertNil(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes"))
+        let types = Bundle.main.object(forInfoDictionaryKey: "UTExportedTypeDeclarations") as? [[String: Any]]
+        XCTAssertTrue(types?.contains { $0["UTTypeIdentifier"] as? String == "studio.n3mo.calc84.backup" } == true)
+    }
+
+    func testRetainedArchiveCannotBeOfferedToAReplacementLibrary() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("replacement"))
+        _ = try await engine.create(password: secret)
+        let oldID = try await engine.identifier()
+        let access = DeviceAccess(service: "test.backup." + UUID().uuidString)
+        let vault = VaultModel(engine: engine, deviceAccess: access, backupRuntime: { ForegroundBackupRuntime() })
+        vault.unlocked = true
+        let result = await vault.prepareBackupForFiles()
+        let old = try XCTUnwrap(result)
+        vault.lock(forBackground: true)
+        await engine.lock()
+        // Simulate a different authenticated library through real core operations.
+        // Production erase additionally discards retained archives before replacing it.
+        try await engine.erase(expectedID: oldID)
+        _ = try await engine.create(password: secret)
+        let credential = try await engine.credential()
+        try await access.enroll(code: "876543", credential: credential)
+        let entered = await vault.enter(code: "876543")
+        XCTAssertTrue(entered); XCTAssertNil(vault.pendingBackup); XCTAssertFalse(vault.busy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.url.path))
+        try await access.forget(for: credential.id)
+    }
+
+    private func waitForIdle(_ vault: VaultModel) async throws {
+        for _ in 0..<400 {
+            if !vault.busy { return }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTFail("Backup operation did not drain")
+    }
+
+    func testCancelledPreparationDrainsBeforeRetryAndNeverOffersArchive() async throws {
+        let engine = VaultEngine(root: root.appendingPathComponent("cancel-preparation"))
+        _ = try await engine.create(password: secret)
+        let vault = VaultModel(engine: engine)
+        vault.unlocked = true
+        let work = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await vault.prepareBackupForFiles()
+        }
+        let request = await work.value
+        XCTAssertNil(request)
+        XCTAssertNil(vault.pendingBackup)
+        XCTAssertFalse(vault.busy)
+        let prepared = await vault.prepareBackupForFiles()
+        let retried = try XCTUnwrap(prepared)
+        vault.finishBackupExport(retried, destination: nil)
+        for _ in 0..<100 { if !vault.busy { break }; await Task.yield() }
+        XCTAssertFalse(vault.busy)
+    }
+}

@@ -52,10 +52,10 @@ struct PhotoImportReviewView: View {
             if review.imported < review.requested {
                 let missing = review.requested - review.imported
                 Text("\(missing) \(missing == 1 ? "item wasn't" : "items weren't") imported. Originals stay in Photos.")
-                    .font(.subheadline).foregroundStyle(ArithenPalette.color(.muted))
+                    .font(.subheadline).foregroundStyle(Calc84Palette.color(.muted))
             }
             if let importError = review.importError {
-                Text(importError).font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                Text(importError).font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             }
             if review.keptCount > 0 {
                 Text("Originals for \(review.keptCount.formatted()) imported \(review.keptCount == 1 ? "item will" : "items will") stay in Photos.")
@@ -68,11 +68,11 @@ struct PhotoImportReviewView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                }.font(.footnote).foregroundStyle(ArithenPalette.color(.muted))
+                }.font(.footnote).foregroundStyle(Calc84Palette.color(.muted))
             }
             if review.repeatedOriginalCount > 0 {
                 Text("\(review.originals.count.formatted()) imported copies share \(review.originalCount.formatted()) \(review.originalCount == 1 ? "original" : "originals") in Photos.")
-                    .font(.footnote).foregroundStyle(ArithenPalette.color(.muted)).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(Calc84Palette.color(.muted)).multilineTextAlignment(.center)
             }
             if review.originalCount > 0 {
                 if requireBackup {
@@ -82,7 +82,7 @@ struct PhotoImportReviewView: View {
                         .font(.body).multilineTextAlignment(.center)
                 }
                 Text("Deleting from Photos also deletes from devices using iCloud Photos.")
-                    .font(.footnote).foregroundStyle(ArithenPalette.color(.muted)).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(Calc84Palette.color(.muted)).multilineTextAlignment(.center)
             }
             if deleting { ProgressView(vault.status) }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -104,7 +104,7 @@ struct PhotoImportReviewView: View {
                     .accessibilityIdentifier("import.deleteOriginals")
             }
         }.padding(24).frame(maxWidth: 360)
-            .background(ArithenPalette.color(.surface), in: RoundedRectangle(cornerRadius: 26))
+            .background(Calc84Palette.color(.surface), in: RoundedRectangle(cornerRadius: 26))
             .disabled(deleting).accessibilityAddTraits(.isModal)
             .sheet(isPresented: $showingCloud) {
                 NavigationStack {
