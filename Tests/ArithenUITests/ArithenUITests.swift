@@ -5,7 +5,7 @@ final class ArithenUITests: XCTestCase {
     let app = XCUIApplication()
     override func setUpWithError() throws { continueAfterFailure = false }
     override func tearDownWithError() throws {
-        if (testRun?.failureCount ?? 0) > 0 {
+        if !name.contains("testReviewScreenshots"), (testRun?.failureCount ?? 0) > 0 {
             capture("failure-screen")
             print("UI_FAILURE_HIERARCHY\n" + app.debugDescription)
         }
@@ -775,5 +775,61 @@ final class ArithenUITests: XCTestCase {
         capture("11-calculator-ion-accessibility")
 
         try verifyNativeFilesImport()
+    }
+}
+
+extension ArithenUITests {
+    func testReviewScreenshots() throws {
+        app.launchArguments += ["-arithen.theme.v1","glacier"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 20))
+        enter("128"); tap("Add"); tap("3"); tap("6"); tap("Equals")
+        capture("review-calculator")
+        enter("1234567890123"); capture("review-long")
+        enter("1"); tap("Divide"); tap("0"); tap("Equals")
+        capture("review-error")
+        tap("Clear all")
+        openDisposableLibrary()
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 25))
+        capture("review-empty")
+        tap("Settings")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Backups")).firstMatch.waitForExistence(timeout: 12))
+        capture("review-settings")
+        let card = app.buttons.matching(NSPredicate(format:"label CONTAINS %@", "Make it yours")).firstMatch
+        if card.exists && card.isHittable {
+            card.tap()
+            XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+            capture("review-appearance")
+            back()
+        }
+        tap("Backups")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@", "Create Backup")).firstMatch.waitForExistence(timeout: 10))
+        capture("review-backup")
+        tap("Import Backup")
+        XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 10))
+        capture("review-restore")
+        tap("Close")
+        tap("Check a Backup")
+        XCTAssertTrue(app.buttons["Choose Backup File"].waitForExistence(timeout: 10))
+        capture("review-verify")
+        back(); back(); tap("Done")
+        tap("Add to Library"); tap("Import from Files")
+        XCTAssertTrue(app.buttons["Import"].waitForExistence(timeout: 10))
+        capture("review-import")
+        tap("Close")
+        try importSeededPhoto()
+        tap("Keep Originals")
+        XCTAssertTrue(app.buttons["1 Snap"].waitForExistence(timeout: 15))
+        let photo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo, ")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        capture("review-library")
+        photo.tap()
+        XCTAssertTrue(app.buttons["Snap Options"].waitForExistence(timeout: 10))
+        capture("review-viewer")
+        app.buttons["media.viewer.close"].tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.press(forDuration: 0.85)
+        XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 10))
+        capture("review-selection")
     }
 }

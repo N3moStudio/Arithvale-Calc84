@@ -1,0 +1,71 @@
+name: Calc84 baseline screenshots
+on:
+  push:
+    branches: [review/baseline-31]
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == 'N3moStudio/Calc84'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: [light, dark]
+    timeout-minutes: 48
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      ARITHEN_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+      STYLE: ${{ matrix.appearance }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build the unchanged app with a disposable UI test
+        run: |
+          xcodebuild -version
+          bash Scripts/cloud_simulator.sh build
+      - name: Exercise the original app in a disposable photo library
+        run: |
+          sim=.build/simulator
+          device=$(cat "$sim/device-id.txt")
+          xcrun simctl ui "$device" appearance "$STYLE"
+          xcrun simctl addmedia "$device" AppIcon.png
+          status=0
+          xcodebuild test-without-building -project "$sim/ArithenSimulator.xcodeproj" -scheme Arithen \
+            -derivedDataPath "$sim/DerivedData" -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO -testLanguage en -testRegion US \
+            -only-testing:ArithenUITests/ArithenUITests/testReviewScreenshots \
+            -resultBundlePath "$sim/review.xcresult" CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES \
+            > "$sim/review.log" 2>&1 || status=$?
+          xcrun xcresulttool export attachments --path "$sim/review.xcresult" --output-path "$sim/attachments"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, os, json, shutil
+          root=Path('.build/simulator')
+          out=Path('review-captures')
+          out.mkdir()
+          approved={'calculator','long','error','empty','settings','appearance','backup','restore','verify','import','library','viewer','selection'}
+          for entry in json.loads((root/'attachments/manifest.json').read_text()):
+              for item in entry['attachments']:
+                  name=item.get('suggestedHumanReadableName','')
+                  match=re.fullmatch(r'review-([a-z]+)(?:_[^/]+)?[.]png', name)
+                  if not match or match[1] not in approved: continue
+                  image=root/'attachments'/item['exportedFileName']
+                  assert image.read_bytes()[:8]==b'\x89PNG\r\n\x1a\n'
+                  shutil.copyfile(image,out/('before-'+os.environ['STYLE']+'-'+match[1]+'.png'))
+          log=(root/'review.log').read_text(errors='replace')
+          print('Sanitized PNG captures:',len(list(out.glob('*.png'))), flush=True)
+          print('Test diagnostics (source lines only):',re.findall(r'[a-zA-Z0-9]+\.swift:\d+: error:',log)[-5:])
+          assert re.search('testReviewScreenshots.* passed',log)
+          assert len(list(out.glob('*.png')))>=12
+          PY
+          exit "$status"
+      - name: Save only reviewed screen names
+        if: ${{ !cancelled() && hashFiles('review-captures/*.png') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-before-31-${{ matrix.appearance }}
+          path: review-captures/*.png
+          if-no-files-found: error
+          retention-days: 2
