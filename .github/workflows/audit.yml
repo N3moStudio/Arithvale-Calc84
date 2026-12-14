@@ -1,4 +1,4 @@
-name: Calc84 rescheduled simulator checks
+name: Calc84 individual device diagnostics
 on:
   push:
     branches: [review/preflight-32]
@@ -34,7 +34,48 @@ jobs:
           python3 Scripts/prepare_mega.py --simulator
           python3 Scripts/prepare_simulator.py
       - name: Test native app on disposable simulators
-        run: python3 -u Scripts/review_native.py --phase "$CALC84_PHASE"
+        run: |
+          PYTHONPATH=Scripts python3 -u - <<'PY'
+          import json, time, subprocess, re
+          from review_native import Review, simctl, SIM, OUT, UI, require
+          # Run each device independently. Retain the app, XCTest and verification logic from the checkout.
+          class Matrix(Review):
+              def devices(self):
+                  simctl('shutdown', self.device)
+                  inventory = json.loads(simctl('list','--json'))
+                  runtime = next(r for r in inventory['runtimes'] if r['identifier'] == self.runtime)
+                  supported = {d['identifier'] for d in runtime.get('supportedDeviceTypes', [])}
+                  types = {d['name']:d['identifier'] for d in inventory['devicetypes'] if not supported or d['identifier'] in supported}
+                  choices = {'compact':['iPhone SE (3rd generation)', 'iPhone 13 mini','iPhone 16e'],
+                             'large':['iPhone 17 Pro Max','iPhone 16 Pro Max'],
+                             'tablet':['iPad Pro 13-inch (M5)','iPad Pro 13-inch (M4)','iPad (A16)']}
+                  failed = []
+                  for label, candidates in choices.items():
+                      device = next((d for d in candidates if d in types), None)
+                      if device is None:
+                          failed.append(label)
+                          continue
+                      print('Testing', label, device, self.runtime, flush=True)
+                      try:
+                          with self.fresh(types[device]):
+                              time.sleep(12)
+                              self.xcode(label, {UI+'/'+UI+'/testCalculatorAcceptsOffCenterAndRapidKeypadTaps'})
+                              self.report['devices'][label] = device
+                      except (SystemExit, ValueError, subprocess.CalledProcessError) as error:
+                          failed.append(label)
+                          path = self.path / (label + '.log')
+                          if path.exists():
+                              data = path.read_text(errors='replace')
+                              for line in data.splitlines():
+                                  if re.search(r'(error:|failed to|could not|timed out|failed \(|invalid device|Early unexpected exit|XCTAssert|unable to|terminated|crash)', line, re.I):
+                                      # Only the synthetic locked calculator runs in this job. Never emit an element tree.
+                                      if len(line)<370 and not re.search('password|credential|recovery|token|secret|code sign|[{}]',line,re.I):
+                                          print(line[:250])
+                          print('Failed check', label, type(error).__name__)
+                  require(not failed, 'Unverified sizes ' + ', '.join(failed))
+          OUT.mkdir(parents=True,exist_ok=True)
+          Matrix('devices').run()
+          PY
       - name: Record only structured QA counts and approved review captures
         if: ${{ !cancelled() && hashFiles('.build/review/*.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
