@@ -76,7 +76,8 @@ class ReviewTests(unittest.TestCase):
                         (root/group/(name+'.png')).write_bytes(data)
                         report['captures'][group][name] = hashlib.sha256(data).hexdigest()
             (root/'A-light'/'failure-screen.png').write_bytes(data)
-            build(root, report, root/'review')
+            with redirect_stdout(io.StringIO()):
+                build(root, report, root/'review')
             with zipfile.ZipFile(root/'review.zip') as bundle:
                 self.assertEqual(len(bundle.namelist()), 1+len(SCREEN_NAMES)*6)
                 self.assertFalse(any('failure-screen' in p for p in bundle.namelist()))

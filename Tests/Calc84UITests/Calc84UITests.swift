@@ -7,7 +7,7 @@ final class Calc84UITests: XCTestCase {
     override func tearDownWithError() throws {
         if !name.contains("testReviewScreenshots"), (testRun?.failureCount ?? 0) > 0 {
             capture("failure-screen")
-            print("UI_FAILURE_HIERARCHY\n" + app.debugDescription)
+            print("UI test failed. Keep the diagnostic screenshot local to this simulator.")
         }
     }
 
@@ -98,7 +98,15 @@ final class Calc84UITests: XCTestCase {
             }.first ?? before.changedHeaderButton(after: after, above: tile, radius: radius)
             if target == nil { Thread.sleep(forTimeInterval: 0.2) }
         } while target == nil && Date() < tintDeadline
-        tapImagePoint(try XCTUnwrap(target, "Enabled picker checkmark missing from the visible header"))
+        if let target {
+            tapImagePoint(target)
+        } else {
+            // Some iOS appearances keep the same fill and only tint the glyph.
+            // Require an enabled, reachable system confirmation, never guess a coordinate.
+            XCTAssertTrue(add.exists && add.isEnabled && add.isHittable,
+                          "Selected photo has no reachable confirmation")
+            add.tap()
+        }
     }
     func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
     private var libraryTabBar: XCUIElement { app.tabBars.firstMatch }

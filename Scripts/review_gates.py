@@ -108,7 +108,9 @@ def diagnostics(log):
     for suite, method in sorted(set(failed))[:25]:
         print('Failed', suite, method, flush=True)
     for problem in ('No space left on device', 'Unable to find a destination', 'Simulator device failed to boot',
-                    'Failed to install', 'Testing failed', 'Undefined symbols', 'No such module'):
+                    'Failed to install', 'Testing failed', 'Undefined symbols', 'No such module',
+                    'Early unexpected exit', 'Timed out', 'Failed to launch', 'crashed', 'Lost connection',
+                    'Failed to boot', 'Failed to load', 'Lost communication', 'CoreSimulatorService'):
         if problem.lower() in log.lower():
             print(problem, flush=True)
 

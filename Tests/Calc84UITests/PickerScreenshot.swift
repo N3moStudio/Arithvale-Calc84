@@ -66,8 +66,11 @@ struct PickerScreenshot {
             let x = Int(center.x + radius * CGFloat(offset.0)), y = Int(center.y + radius * CGFloat(offset.1))
             guard (0..<width).contains(x), (0..<height).contains(y) else { return false }
             let old = color(x, y)
-            return (80...235).contains(old.x) && max(old.x, old.y, old.z) - min(old.x, old.y, old.z) < 25
-                && difference(old, after.color(x, y)) > 80
+            // Disabled confirmation surfaces can be nearly black in dark appearance.
+            // Require a neutral starting color and a meaningful change on the button.
+            let spread = max(old.x, old.y, old.z) - min(old.x, old.y, old.z)
+            let new = after.color(x, y)
+            return spread < 32 && difference(old, new) > 80
         }
         return changed.count >= 3 ? center : nil
     }

@@ -84,6 +84,17 @@ def baseline_project():
             'AppIcon.png' in original_generator.split("bundle.ui-testing", 1)[-1],
             'Unexpected baseline fixture placement')
     shutil.copyfile(ROOT / 'AppIcon.png', old / 'AppIcon.png')
+    # Use the same test-only Photos adapter for both generations. The app, data
+    # model and encrypted container are the original files at the pinned commit.
+    directory = old / 'Tests' / (product + 'UITests')
+    shutil.copyfile(ROOT / 'Tests' / UI / 'PickerScreenshot.swift', directory / 'PickerScreenshot.swift')
+    harness = directory / (product + 'UITests.swift')
+    original = harness.read_text()
+    current = (ROOT / 'Tests' / UI / (UI + '.swift')).read_text()
+    begin, end = 'func selectSeededPhoto()', 'func back()'
+    require(original.count(begin) == current.count(begin) == 1, 'Missing Photos adapter')
+    updated = current[current.index(begin):current.index(end)].replace(UI, product + 'UITests')
+    harness.write_text(original[:original.index(begin)] + updated + original[original.index(end):])
     env = dict(os.environ)
     env[product.upper() + '_SIMULATOR_RUNTIME'] = env['CALC84_SIMULATOR_RUNTIME']
     subprocess.run([sys.executable, 'Scripts/prepare_simulator.py'], cwd=old, env=env, check=True)
@@ -107,6 +118,9 @@ class Review:
         self.device = simctl('create', 'Calc84 Review', device_type, self.runtime)
         try:
             boot(self.device)
+            # Let SpringBoard and XCTest services settle on a newly provisioned device.
+            import time
+            time.sleep(10)
             yield
         finally:
             simctl('shutdown', self.device, check=False)
@@ -176,11 +190,13 @@ class Review:
                 require(set(hashes) == SCREEN_NAMES, 'Missing review screens ' +
                         ', '.join(sorted(SCREEN_NAMES - set(hashes))))
                 self.report['captures'][name] = hashes
+                print('Recorded', name, len(hashes), 'approved PNGs', flush=True)
 
     def upgrade(self):
-        self.product, self.path = baseline_project()
+        baseline = baseline_project()
+        self.product, self.path = baseline
         self.xcode('build-before')
-        self.capture('before')
+        boot(self.device)
         self.xcode('seed', {self.product + 'AppTests/UpgradeContinuityTests/testWriteSeed'})
         self.product, self.path = 'Calc84', SIM
         # Never uninstall, erase, reset privacy, or change device between the two runs.
@@ -195,6 +211,9 @@ class Review:
         self.report['installed'] = dict(name=info['CFBundleDisplayName'], build=info['CFBundleVersion'])
         self.xcode('read', {SEED})
         self.report.update(baseline=BASE, upgraded=['testWriteSeed', 'testReadSeed'])
+        simctl('shutdown', self.device)
+        self.product, self.path = baseline
+        self.capture('before')
 
     def designs(self):
         self.capture('A')
@@ -215,6 +234,7 @@ class Review:
             with self.fresh():
                 simctl('addmedia', self.device, ROOT / 'AppIcon.png')
                 self.xcode(method.rsplit('/', 1)[1], {method})
+        boot(self.device)
         simctl('spawn', self.device, 'defaults', 'write', 'com.apple.Accessibility',
                'ReduceMotionEnabled', '-bool', 'true')
         simctl('shutdown', self.device)
@@ -255,6 +275,7 @@ class Review:
         for label, candidates in choices.items():
             device = next((name for name in candidates if name in types), None)
             require(device, 'Missing simulator type for ' + label)
+            print('Device', label, device, self.runtime, flush=True)
             with self.fresh(types[device]):
                 test = UI + '/' + UI + '/testCalculatorAcceptsOffCenterAndRapidKeypadTaps'
                 self.xcode(label, {test})
@@ -264,6 +285,8 @@ class Review:
         try:
             boot(self.device)
             self.xcode('build')
+            if self.phase in ('devices', 'designs', 'upgrade', 'setup'):
+                simctl('shutdown', self.device)
             getattr(self, self.phase)()
             require(self.report['source'] == source_digest(), 'Source changed during native QA')
             self.report['complete'] = True

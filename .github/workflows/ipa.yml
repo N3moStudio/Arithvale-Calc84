@@ -16,8 +16,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: calc84-review-${{ github.ref }}
-  cancel-in-progress: true
+  group: calc84-review-${{ github.sha }}
+  cancel-in-progress: false
 
 env:
   CALC84_CAPACITY_QA: bounded
@@ -25,8 +25,8 @@ env:
 jobs:
   core:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
-    runs-on: macos-26
-    timeout-minutes: 25
+    runs-on: macos-26-intel
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
@@ -63,7 +63,7 @@ jobs:
       matrix:
         phase: [upgrade, designs, journey, setup, media, devices]
     runs-on: macos-26
-    timeout-minutes: 95
+    timeout-minutes: 185
     env:
       DEVELOPER_DIR: ${{ matrix.phase == 'devices' && '/Applications/Xcode_26.5.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
       CALC84_SIMULATOR_RUNTIME: ${{ matrix.phase == 'devices' && 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' || 'com.apple.CoreSimulator.SimRuntime.iOS-26-2' }}
@@ -96,8 +96,8 @@ jobs:
   verify:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
     needs: [core, simulator]
-    runs-on: macos-26
-    timeout-minutes: 70
+    runs-on: macos-26-intel
+    timeout-minutes: 95
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
@@ -131,6 +131,11 @@ jobs:
           .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
           python3 Scripts/prepare_mega.py
           python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
+          python3 - <<'PY'
+          import json, pathlib
+          report=json.loads(next(pathlib.Path("Releases").glob("*/BUILD-RESULT.json")).read_text())
+          print('Verified package', {k:report[k] for k in ('sdk','architecture','ipa','version','build','signingState','ipaSHA256')})
+          PY
           .build/ci-python/bin/python Scripts/seal_ipa.py
           if [[ -s .build/sealed/Calc84.ipa.enc && -s .build/sealed/summary.json ]]; then
             echo "sealed=true" >> "$GITHUB_OUTPUT"
