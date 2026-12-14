@@ -1,44 +1,25 @@
-name: Calc84 screenshot inspection
+name: Calc84 delivery readiness
 on:
   push:
     branches: [review/preflight-32]
 permissions:
-  actions: read
   contents: read
 jobs:
-  screens:
+  inventory:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 3
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49410280678
-          name: Calc84-Phase-6e2006548ef523581e9aa1671a4b92e8e73f1f4e-designs
-          path: screenshots
-      - name: Confirm the approved synthetic captures and render small visual test previews
+      - name: Check if the repository owner has public recipient keys
         run: |
-          python3 -m venv "$RUNNER_TEMP/preview"
-          "$RUNNER_TEMP/preview/bin/pip" install -q --only-binary=:all: pillow
-          "$RUNNER_TEMP/preview/bin/python" - <<'PY'
-          import json, hashlib, base64, io
-          from pathlib import Path
-          from PIL import Image
-          root=Path("screenshots")
-          report=json.loads((root/"designs.json").read_text())
-          assert report["sha"]=="6e2006548ef523581e9aa1671a4b92e8e73f1f4e"
-          allowed="calculator long error empty library selection viewer details metadata import settings appearance backup verify restore".split()
-          for i, name in enumerate(allowed):
-              key="review-"+name
-              file=root/"screens"/"A-light"/(key+".png")
-              assert report["captures"]["A-light"][key]==hashlib.sha256(file.read_bytes()).hexdigest()
-              with Image.open(file) as raw:
-                  print(name,*raw.size,flush=True)
-                  assert raw.width>800 and raw.height>1600
-                  im=raw.convert("RGB")
-                  im.thumbnail((230,495), Image.Resampling.LANCZOS)
-                  out=io.BytesIO()
-                  im.save(out,format="JPEG",quality=73,optimize=True)
-                  payload=base64.b64encode(out.getvalue()).decode()
-                  for n in range(0,len(payload),2048): print("preview",name,payload[n:n+2048])
+          python3 - <<'PY'
+          import json, urllib.request
+          for kind in ('keys','gpg_keys'):
+              with urllib.request.urlopen('https://api.github.com/users/N3moStudio/'+kind,timeout=15) as response:
+                  keys=json.load(response)
+              print('Registered public',kind,len(keys))
+              if kind=='keys':
+                  print('Key formats:',[k['key'].split()[0] for k in keys if k.get('key')])
+              else:
+                  print('Encryption capable:',sum(1 for k in keys if k.get('can_encrypt_comms') or k.get('can_encrypt_storage')))
           PY
