@@ -1,0 +1,33 @@
+name: Calc84 independent source audit
+on:
+  push:
+    branches: [review/preflight-32]
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d5e91f35c84b16f1ef5e93b03cb40fa0247c7142
+          persist-credentials: false
+      - name: Audit clean tracked tree and generated icon
+        run: |
+          python3 -m compileall -q Scripts
+          python3 Scripts/check_brand.py
+          python3 Scripts/create_icon.py --check
+      - name: Verify test selectors and screenshot allowlist
+        if: always()
+        run: |
+          python3 Scripts/test_review.py
+          python3 Scripts/test_cloud_probe.py
+      - name: Rehearse encrypted transfer with a disposable key
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q -r Scripts/recovery-requirements.txt
+          "$RUNNER_TEMP/py/bin/python" Scripts/seal_ipa.py --self-test
+          git diff --exit-code --stat
