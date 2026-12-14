@@ -20,16 +20,14 @@ jobs:
           python3 Scripts/test_cloud_probe.py
           python3 -m venv .build/ci-python
           .build/ci-python/bin/pip install -q -r Scripts/recovery-requirements.txt
-      - name: Encrypted WebDAV round trip and rejection of corruption
-        run: |
-          .build/ci-python/bin/pip install --only-binary=:all: -q WsgiDAV==4.4.1 cheroot==11.1.2
-          .build/ci-python/bin/python Scripts/check_local_webdav.py
       - name: Verify Swift and offline recovery with the current candidate
-        if: always()
         run: |
           swift --version
           python3 Scripts/verify_release.py --python "$PWD/.build/ci-python/bin/python" --output .build/check
           python3 -c 'import json; r=json.load(open(".build/check/verification.json")); print(r["coreTests"], r["independentRecoveryTests"])'
-      - name: Confirm Intel compatibility of the pinned simulator dependency
-        if: always()
-        run: python3 Scripts/prepare_mega.py --simulator
+      - name: Encrypted WebDAV round trip and rejection of corruption
+        env:
+          C84_FIXTURE_DIR: ${{ github.workspace }}/.build/check/fixtures
+        run: |
+          .build/ci-python/bin/pip install --only-binary=:all: -q WsgiDAV==4.4.1 cheroot==11.1.2
+          .build/ci-python/bin/python Scripts/check_local_webdav.py

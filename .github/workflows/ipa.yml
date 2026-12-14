@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   group: calc84-review-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   CALC84_CAPACITY_QA: bounded
@@ -109,7 +109,9 @@ jobs:
           path: .build/phases
           merge-multiple: true
       - name: Match all expected native tests and the source revision
-        run: python3 Scripts/review_native.py --collect .build/phases
+        run: |
+          python3 Scripts/review_native.py --collect .build/phases
+          python3 Scripts/review_gallery.py .build/phases/screens .build/review/native-review.json "$RUNNER_TEMP/Calc84-Comparison"
       - name: Record sanitized verification evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
