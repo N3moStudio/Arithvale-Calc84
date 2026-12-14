@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Calc84 • Private delivery</title>
+<style>
+*{box-sizing:border-box}body{background:#071725;color:#edf7fc;font:16px/1.55 system-ui;margin:auto;max-width:700px;padding:38px 17px}
+h1{font-size:clamp(32px,7vw,46px);letter-spacing:-.04em;line-height:1.12;margin:12px 0}h2{margin:0;line-height:1.25;font-size:22px}
+small{color:#90e7cf;font-weight:650}section{padding:22px;border:1px solid #324e5a;background:#0e2635;border-radius:20px;margin-top:20px}
+p{color:#c2d6e3}label{display:block;margin:12px 0}input,textarea{display:block;width:100%;color:#f0faff;background:#071725;padding:12px;border:1px solid #4b6b7c;border-radius:12px;margin:6px 0}
+button,a{font:inherit;font-weight:650;display:inline-block;border-radius:12px;padding:12px 18px;border:0;color:#07212d;background:#7be3c6;cursor:pointer;text-decoration:none}
+button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #ffc877;outline-offset:3px}
+output{display:block;margin-top:12px;overflow-wrap:anywhere}textarea{resize:vertical}[hidden]{display:none}
+</style>
+<small>CALC84 &nbsp; / &nbsp; PRIVATE DELIVERY</small>
+<h1>Receive a test build</h1>
+<p>Open this file on your own computer. It works offline. No Apple ID, account password, signing certificate or library key is needed.</p>
+<section>
+<h2>1. Create your delivery key</h2>
+<p>Save the private key file on this computer and keep it to yourself. Send only the public text below to the person preparing the build. Losing the file means you’ll need a new build.</p>
+<button id="make">Create key and save private file</button>
+<output id="status" aria-live="polite"></output>
+<div id="created" hidden>
+<label>Public key to share<textarea readonly id="pub" rows="5" spellcheck="false"></textarea></label>
+<button id="select">Select public text</button>
+</div>
+</section>
+<section>
+<h2>2. Open the encrypted build</h2>
+<p>Extract the encrypted archive. Choose its two files and the private key saved in step 1. Paste the SHA-256 from the private build message. The download appears only after integrity checks pass.</p>
+<label>Private delivery file<input type="file" id="key" accept=".pk8"></label>
+<label>summary.json<input type="file" id="manifest" accept=".json"></label>
+<label>Calc84.ipa.enc<input type="file" id="payload" accept=".enc"></label>
+<label>Expected SHA-256<input id="expected" spellcheck="false" autocomplete="off" maxlength="64"></label>
+<button id="decrypt">Verify and decrypt</button>
+<output id="result" aria-live="polite"></output>
+<a download="Calc84.ipa" hidden id="save">Save Calc84.ipa</a>
+</section>
+<p>Sign the package with your own sideloading setup. Keep your existing app and a verified backup until you have tested the new build with sample data.</p>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), rsa={name:'RSA-OAEP',hash:'SHA-256'}, enc=new TextEncoder();
+const digest=async raw=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('');
+const read=async(id,max)=>{const file=el(id).files[0]; if(!file||file.size>max)throw Error();return file.arrayBuffer()};
+const save=el('save');
+function invalidate(){if(save.hasAttribute('href'))URL.revokeObjectURL(save.href);save.removeAttribute('href');save.hidden=true;el('result').textContent=''}
+for(const input of document.querySelectorAll('input'))input.oninput=invalidate;
+el('select').onclick=()=>{el('pub').focus();el('pub').select()};
+el('make').onclick=async()=>{
+ el('make').disabled=true;
+ try{
+  const pair=await crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt']);
+  const spki=await crypto.subtle.exportKey('spki',pair.publicKey);
+  const code=btoa(String.fromCharCode(...new Uint8Array(spki))).match(/.{1,64}/g).join('\n');
+  const pem='-----BEGIN PUBLIC KEY-----\n'+code+'\n-----END PUBLIC KEY-----\n';
+  const tag=(await digest(enc.encode(pem))).slice(0,12), secret=await crypto.subtle.exportKey('pkcs8',pair.privateKey);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([secret],{type:'application/octet-stream'}));
+  a.download='Calc84-private-'+tag+'.pk8';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  el('pub').value=pem;el('created').hidden=false;
+  el('status').textContent='Check that '+a.download+' was saved before sharing the public text. Never send the .pk8 file.';
+ }catch{el('status').textContent='Could not generate keys. Open this local file in a current browser with Web Crypto enabled.';el('make').disabled=false}
+};
+el('decrypt').onclick=async()=>{
+ invalidate();el('decrypt').disabled=true;
+ const fields=Array.from(document.querySelectorAll('input'));fields.forEach(x=>x.disabled=true);
+ try{
+  const expected=el('expected').value.toLowerCase();
+  const data=await read('manifest',8192), m=JSON.parse(new TextDecoder().decode(data));
+  if(!/^[a-f0-9]{64}$/.test(expected)||m.schema!==1||m.sha256!==expected||!Number.isSafeInteger(m.size)||m.size<1||!/^[a-f0-9]{40}$/.test(m.commit))throw Error();
+  const privateKey=await crypto.subtle.importKey('pkcs8',await read('key',8192),rsa,false,['decrypt']);
+  if(privateKey.algorithm.modulusLength<3072)throw Error();
+  const wrap=Uint8Array.from(atob(m.wrapped),c=>c.charCodeAt(0));
+  const secret=await crypto.subtle.decrypt({name:rsa.name,label:enc.encode('Calc84 private device build v1')},privateKey,wrap);
+  if(secret.byteLength!==32)throw Error();
+  const key=await crypto.subtle.importKey('raw',secret,{name:'AES-GCM'},false,['decrypt']);
+  const body=new Uint8Array(await read('payload',512*1024*1024));
+  if(body.length!==m.size+28)throw Error();
+  const ipa=await crypto.subtle.decrypt({name:'AES-GCM',iv:body.subarray(0,12),additionalData:data,tagLength:128},key,body.subarray(12));
+  if(ipa.byteLength!==m.size||await digest(ipa)!==expected)throw Error();
+  save.href=URL.createObjectURL(new Blob([ipa],{type:'application/octet-stream'}));save.hidden=false;
+  el('result').textContent='Verified '+m.size.toLocaleString()+' bytes from '+m.commit.slice(0,12)+'.';
+ }catch{el('result').textContent='Verification failed. Check the private file, the two original files and the SHA-256.'}
+ finally{fields.forEach(x=>x.disabled=false);el('decrypt').disabled=false}
+};
+</script>
+</html>
