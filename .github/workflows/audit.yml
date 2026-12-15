@@ -1,4 +1,4 @@
-name: Calc84 upgrade opt-out verification
+name: Calc84 rescheduled simulator checks
 on:
   push:
     branches: [review/preflight-32]
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        phase: [upgrade]
+        phase: [devices]
     runs-on: macos-26
     timeout-minutes: 185
     env:
@@ -33,47 +33,8 @@ jobs:
           if [[ "$CALC84_PHASE" == media ]]; then bash Scripts/review_media.sh prepare; fi
           python3 Scripts/prepare_mega.py --simulator
           python3 Scripts/prepare_simulator.py
-      - name: Trace the two saved opt-outs around the unmodified in-place test
-        run: |
-          git grep -nE 'privateBackupReminders|cloudUseCellular|setPersistentDomain' -- Sources/Calc84 Sources/CalcCore | cut -c 1-170
-          PYTHONPATH=Scripts python3 -u - <<'PY'
-          from review_native import Review, BUNDLE, simctl
-          from pathlib import Path
-          import time, plistlib
-
-          class ObservedUpgrade(Review):
-              def check_preferences(self, stage):
-                  container = Path(simctl('get_app_container', self.device, BUNDLE, 'data'))
-                  path = container / 'Library/Preferences' / (BUNDLE + '.plist')
-                  deadline = time.monotonic() + 20
-                  keys = ('cloudUseCellular','privateBackupReminders')
-                  while True:
-                      try:
-                          prefs = plistlib.loads(path.read_bytes())
-                      except (OSError, plistlib.InvalidFileException):
-                          prefs = {}
-                      okay = [prefs.get(key) is False for key in keys]
-                      if all(okay) or time.monotonic() > deadline:
-                          break
-                      time.sleep(0.25)
-                  print(stage, 'cellular opt-out preserved', okay[0], 'reminders opt-out preserved', okay[1], flush=True)
-                  if not all(okay):
-                      raise RuntimeError('The two seeded opt-outs must exist on disk before and after upgrading')
-
-              def xcode(self, name, *args, **kwargs):
-                  if name == 'read':
-                      self.check_preferences('After install')
-                  try:
-                      result = super().xcode(name, *args, **kwargs)
-                  finally:
-                      if name == 'read':
-                          self.check_preferences('After launch')
-                  if name == 'seed':
-                      self.check_preferences('Before install')
-                  return result
-
-          ObservedUpgrade('upgrade').run()
-          PY
+      - name: Test native app on disposable simulators
+        run: python3 -u Scripts/review_native.py --phase "$CALC84_PHASE"
       - name: Record only structured QA counts and approved review captures
         if: ${{ !cancelled() && hashFiles('.build/review/*.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
