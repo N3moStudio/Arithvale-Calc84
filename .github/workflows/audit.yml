@@ -1,55 +1,83 @@
-name: Calc84 scientific history check
+name: Calc84 sanitized screen checks
 on:
   push:
     branches: [review/preflight-32]
 permissions:
+  actions: read
   contents: read
 jobs:
-  scientific:
+  screens:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 6930e6ab36e1d32d29b88303d5a3327e377e382a
           persist-credentials: false
-      - name: Identify scientific history control on a fresh iPhone
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49423546803
+          name: Calc84-Phase-6930e6ab36e1d32d29b88303d5a3327e377e382a-upgrade
+          path: .build/phases
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49423546803
+          name: Calc84-Phase-6930e6ab36e1d32d29b88303d5a3327e377e382a-designs
+          path: .build/phases
+      - name: Verify the 90 synthetic iPhone screenshots by checksum and dimensions
         run: |
-          xcodebuild -version
-          brew install xcodegen
-          python3 Scripts/prepare_mega.py --simulator
-          python3 Scripts/prepare_simulator.py
-          PYTHONPATH=Scripts python3 -u - <<'PY'
-          from review_native import Review, boot, simctl, UI, SIM
-          import re
-          case = 'testCalculatorEditsHistoryInItsOriginalMode'
-          review = Review("setup")
-          boot(review.device)
-          review.xcode('build')
-          simctl('shutdown', review.device)
-          labels = ("Calculator mode", "Scientific Calculator", "sin", "3", "0", ")", "Add", "1", "Equals",
-                    "DEG", "Basic Calculator", "History", "Edit Expression", "Delete at caret", "2")
-          try:
-              with review.fresh():
-                  review.xcode(case, {UI + '/' + UI + '/' + case})
-          finally:
-              path = SIM / (case+'.log')
-              if path.exists():
-                  data = path.read_text(errors='replace')
-                  for label in labels:
-                      if "Missing button: "+label in data:
-                          print("Missing control", label)
-                      elif "Disabled button: "+label in data:
-                          print("Disabled control", label)
-                  for line in data.splitlines():
-                      if " Tap " in line or " Press " in line:
-                          for label in labels:
-                              if ('"'+label+'"') in line:
-                                  print("Interacted with",label)
-              simctl('delete', review.device, check=False)
+          python3 -m venv "$RUNNER_TEMP/preview"
+          "$RUNNER_TEMP/preview/bin/pip" install -q --only-binary=:all: pillow
+          PYTHONPATH=Scripts "$RUNNER_TEMP/preview/bin/python" - <<'PY'
+          from pathlib import Path
+          import base64, io, json, re
+          from PIL import Image
+          from review_gates import revision, source_digest, BASE, SCREEN_NAMES
+          import review_gallery as gallery
+          src=Path('.build/phases')
+          report=dict(sha=revision(),captures={})
+          for name in ['upgrade','designs']:
+              part=json.loads((src/(name+'.json')).read_bytes())
+              assert part['phase']==name and part['complete'] and part['sha']==revision() and part['source']==source_digest()
+              if name=='upgrade':
+                  assert part['baseline']==BASE
+                  report['baseline']=BASE
+              report['captures'].update(part['captures'])
+          assert set(report['captures'])=={v+'-'+m for v in gallery.VARIANTS for m in gallery.MODES}
+          assert all(set(data)==SCREEN_NAMES for data in report['captures'].values())
+          out=Path('simulator-screens')
+          gallery.TEMPLATE=re.sub('<footer>.*?<small>', '<footer><small>', gallery.TEMPLATE, flags=re.S)
+          gallery.TEMPLATE=gallery.TEMPLATE.replace(' The separate device package uses design A.', '')
+          gallery.build(src/'screens',report,out)
+          files=sorted(out.rglob('*.png'))
+          sizes={Image.open(p).size for p in files}
+          assert len(files)==90 and len(sizes)==1 and min(sizes.pop())>900
+          html=(out/'index.html').read_text()
+          assert html.count('<img ')==90 and 'http' not in html.replace('http-equiv','')
+          assert all((out/x).is_file() for x in re.findall('src="([^"]+)"',html))
+          for mode in gallery.MODES:
+              for index,screen in enumerate(gallery.ROUTES,1):
+                  sheet=Image.new('RGB',(3*180,390),(32,32,32))
+                  for n,v in enumerate(gallery.VARIANTS):
+                      path=out/'screens'/(v+'-'+mode)/('review-'+screen+'.png')
+                      with Image.open(path) as im:
+                          im.thumbnail((180,390),Image.Resampling.LANCZOS)
+                          sheet.paste(im.convert('RGB'),(n*180,0))
+                  buf=io.BytesIO()
+                  sheet.save(buf,'JPEG',quality=68,optimize=True)
+                  data=base64.b64encode(buf.getvalue()).decode()
+                  for j in range(0,len(data),3000):
+                      print('sheet',mode+screen,data[j:j+3000])
           PY
+      - name: Retain the approved synthetic screen set with its local index
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-90-simulator-screens
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            simulator-screens/index.html
+            simulator-screens/screens/*/review-*.png
