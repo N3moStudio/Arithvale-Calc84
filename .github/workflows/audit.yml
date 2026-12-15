@@ -1,21 +1,88 @@
-name: Calc84 upgrade preference audit
+name: Calc84 upgrade opt-out verification
 on:
   push:
     branches: [review/preflight-32]
 permissions:
-  actions: read
   contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  CALC84_CAPACITY_QA: bounded
 jobs:
-  preferences:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
+  simulator:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/preflight-32'
+    name: iOS · ${{ matrix.phase }}
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [upgrade]
+    runs-on: macos-26
+    timeout-minutes: 185
+    env:
+      DEVELOPER_DIR: ${{ matrix.phase == 'devices' && '/Applications/Xcode_26.5.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
+      CALC84_SIMULATOR_RUNTIME: ${{ matrix.phase == 'devices' && 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' || 'com.apple.CoreSimulator.SimRuntime.iOS-26-2' }}
+      CALC84_PHASE: ${{ matrix.phase }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 4ec5ca71ae8951b5d1460ae0e9154684359ae468
           persist-credentials: false
-      - name: Inspect preference reads and writes for upgrade continuity
+      - name: Prepare pinned SDK and a clean Calc84Simulator project
         run: |
-          git grep -nE 'AppPreferences|remindersKey|cellularKey|removePersistentDomain|[Ss]etBackupReminder' -- Sources Tests/Calc84AppTests | cut -c 1-205
-          git grep -n -E 'test[A-Za-z]*(Motion|Setup|Calculator)' -- Tests/Calc84UITests | cut -c 1-145
+          xcodebuild -version
+          brew install xcodegen
+          if [[ "$CALC84_PHASE" == media ]]; then bash Scripts/review_media.sh prepare; fi
+          python3 Scripts/prepare_mega.py --simulator
+          python3 Scripts/prepare_simulator.py
+      - name: Trace the two saved opt-outs around the unmodified in-place test
+        run: |
+          git grep -nE 'privateBackupReminders|cloudUseCellular|setPersistentDomain' -- Sources/Calc84 Sources/CalcCore | cut -c 1-170
+          PYTHONPATH=Scripts python3 -u - <<'PY'
+          from review_native import Review, BUNDLE, simctl
+          from pathlib import Path
+          import time, plistlib
+
+          class ObservedUpgrade(Review):
+              def check_preferences(self, stage):
+                  container = Path(simctl('get_app_container', self.device, BUNDLE, 'data'))
+                  path = container / 'Library/Preferences' / (BUNDLE + '.plist')
+                  deadline = time.monotonic() + 20
+                  keys = ('cloudUseCellular','privateBackupReminders')
+                  while True:
+                      try:
+                          prefs = plistlib.loads(path.read_bytes())
+                      except (OSError, plistlib.InvalidFileException):
+                          prefs = {}
+                      okay = [prefs.get(key) is False for key in keys]
+                      if all(okay) or time.monotonic() > deadline:
+                          break
+                      time.sleep(0.25)
+                  print(stage, 'cellular opt-out preserved', okay[0], 'reminders opt-out preserved', okay[1], flush=True)
+                  if not all(okay):
+                      raise RuntimeError('The two seeded opt-outs must exist on disk before and after upgrading')
+
+              def xcode(self, name, *args, **kwargs):
+                  if name == 'read':
+                      self.check_preferences('After install')
+                  try:
+                      result = super().xcode(name, *args, **kwargs)
+                  finally:
+                      if name == 'read':
+                          self.check_preferences('After launch')
+                  if name == 'seed':
+                      self.check_preferences('Before install')
+                  return result
+
+          ObservedUpgrade('upgrade').run()
+          PY
+      - name: Record only structured QA counts and approved review captures
+        if: ${{ !cancelled() && hashFiles('.build/review/*.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-${{ matrix.phase }}
+          path: |
+            .build/review/${{ matrix.phase }}.json
+            .build/review/screens/*/review-*.png
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 2
