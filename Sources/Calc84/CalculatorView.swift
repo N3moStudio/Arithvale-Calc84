@@ -439,6 +439,13 @@ private struct CalculatorEntryView: UIViewRepresentable {
         let caretTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.placeCaret(_:)))
         caretTap.cancelsTouchesInView = false
         caretTap.delegate = context.coordinator
+        // Keep the single-tap correction from collapsing UIKit's double-tap selection.
+        let numberTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectNumber(_:)))
+        numberTap.numberOfTapsRequired = 2
+        numberTap.cancelsTouchesInView = false
+        numberTap.delegate = context.coordinator
+        caretTap.require(toFail: numberTap)
+        view.addGestureRecognizer(numberTap)
         view.addGestureRecognizer(caretTap)
         view.inputView = UIView(frame: .zero)
         if let drop = view.textDropInteraction { view.removeInteraction(drop) }
@@ -500,6 +507,22 @@ private struct CalculatorEntryView: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+
+        @objc func selectNumber(_ tap: UITapGestureRecognizer) {
+            guard let view = tap.view as? UITextView, let original = view.text,
+                  !original.isEmpty, original.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let glyphs = view.textRange(from: view.beginningOfDocument, to: view.endOfDocument),
+                  view.firstRect(for: glyphs).insetBy(dx: -4, dy: -4).contains(tap.location(in: view)) else { return }
+            // A plain digit run has one unambiguous selection. Keep UIKit's normal
+            // word selection for expressions, punctuation, and long presses.
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, view.window != nil, view.text == original else { return }
+                let range = NSRange(location: 0, length: original.utf16.count)
+                view.becomeFirstResponder()
+                if view.selectedRange != range { view.selectedRange = range }
+                self.selection.wrappedValue = range
+            }
+        }
 
         @objc func placeCaret(_ tap: UITapGestureRecognizer) {
             guard let view = tap.view as? UITextView,

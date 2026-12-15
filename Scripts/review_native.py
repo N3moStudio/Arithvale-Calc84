@@ -155,6 +155,13 @@ class Review:
         log = logfile.read_text(errors='replace')
         if process.returncode:
             diagnostics(log)
+            if name == 'calculator':
+                # Only test labels from the locked calculator. No user content, values or dumps.
+                for label in ('Calculator mode', 'Scientific Calculator', 'Basic Calculator',
+                              'Edit Expression', 'Delete at caret', 'History', 'Copy Result',
+                              'DEG', 'sin', 'Equals', 'Done', 'Add'):
+                    if 'Missing button: ' + label in log:
+                        print('Missing calculator control', label, flush=True)
             if building:
                 for msg in re.findall(r'([\w.-]+\.swift:\d+:\d+: error: [^\n]{1,200})', log)[:20]:
                     print(msg, flush=True)
@@ -230,7 +237,14 @@ class Review:
         self.xcode('journey', {JOURNEY})
 
     def setup(self):
-        for method in sorted(expected(UI) - {REVIEW, JOURNEY, PHOTO, MOTION}):
+        remaining = expected(UI) - {REVIEW, JOURNEY, PHOTO, MOTION}
+        # Calculator methods launch a new locked process per test. They don't set up a
+        # library. Reserve a separate device for each destructive or setup journey.
+        keypad = {method for method in remaining if method.rsplit('/', 1)[1].startswith('testCalculator')}
+        require(keypad, 'Missing calculator journeys')
+        with self.fresh():
+            self.xcode('calculator', keypad)
+        for method in sorted(remaining - keypad):
             with self.fresh():
                 simctl('addmedia', self.device, ROOT / 'AppIcon.png')
                 self.xcode(method.rsplit('/', 1)[1], {method})

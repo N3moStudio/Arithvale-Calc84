@@ -6,7 +6,9 @@ extension Calc84UITests {
         enter("123456")
         let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
         XCTAssertTrue(display.waitForExistence(timeout: 5))
+        XCTAssertEqual(display.value as? String, "123456")
         display.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).doubleTap()
+        XCTAssertTrue(app.buttons["Delete at caret"].waitForExistence(timeout: 5))
         tap("9")
         XCTAssertEqual(display.value as? String, "9", "A keypad digit should replace the natively selected number")
         XCTAssertFalse(app.keyboards.firstMatch.exists)

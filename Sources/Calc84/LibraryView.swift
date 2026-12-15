@@ -359,9 +359,13 @@ private struct LibraryPane: View {
             }
             else if !showingAlbums && filter != "All" { Button("Show All Snaps", action: resetFilter) }
             else if pageTab == .library && filter == "All" && !selecting && !vault.busy {
-                Button("Add Photos or Files", systemImage: "plus") { adding = true }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .accessibilityHint("Choose photos, videos, files or a backup.")
+                Button { adding = true } label: {
+                    Label("Add Photos or Files", systemImage: "plus")
+                        .foregroundStyle(Calc84Palette.color(.onAccent, theme: theme))
+                }
+                .tint(Calc84Palette.color(.accent, theme: theme))
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .accessibilityHint("Choose photos, videos, files or a backup.")
             }
         }
     }

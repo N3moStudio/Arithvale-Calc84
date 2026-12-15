@@ -130,7 +130,21 @@ jobs:
           python3 -m venv .build/ci-python
           .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
           python3 Scripts/prepare_mega.py
-          python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python"
+          python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python" --output .build/device-verification || {
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in (Path('.build/device-verification/brand-check.log'), Path('.build/device-verification/package-check.log')):
+              if not p.is_file():
+                  continue
+              for line in p.read_text(errors='replace').splitlines():
+                  if re.fullmatch(r'Unexplained product name in Payload/[A-Za-z0-9. /_-]{1,160}', line):
+                      print(line)
+                  if re.fullmatch(r'AssertionError: [A-Za-z0-9. /_-]{1,120}', line):
+                      print(line)
+          PY
+            exit 1
+          }
           python3 - <<'PY'
           import json, pathlib
           report=json.loads(next(pathlib.Path("Releases").glob("*/BUILD-RESULT.json")).read_text())
