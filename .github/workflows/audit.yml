@@ -1,23 +1,55 @@
-name: Calc84 offline delivery test
+name: Calc84 scientific history check
 on:
   push:
     branches: [review/preflight-32]
 permissions:
   contents: read
 jobs:
-  offline:
+  scientific:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: 6930e6ab36e1d32d29b88303d5a3327e377e382a
           persist-credentials: false
-      - name: Validate offline receiver against the candidate with random test bytes
+      - name: Identify scientific history control on a fresh iPhone
         run: |
-          git fetch -q --depth=1 https://github.com/N3moStudio/Calc84.git 6930e6ab36e1d32d29b88303d5a3327e377e382a
-          git show 6930e6ab36e1d32d29b88303d5a3327e377e382a:Scripts/seal_ipa.py > Scripts/seal_ipa.py
-          python3 -m venv "$RUNNER_TEMP/test"
-          "$RUNNER_TEMP/test/bin/pip" install --quiet --only-binary=:all: "playwright==1.56.0" "cryptography>=45"
-          "$RUNNER_TEMP/test/bin/python" -m playwright install --with-deps chromium webkit
-          "$RUNNER_TEMP/test/bin/python" Scripts/test_delivery_offline.py
+          xcodebuild -version
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+          python3 Scripts/prepare_simulator.py
+          PYTHONPATH=Scripts python3 -u - <<'PY'
+          from review_native import Review, boot, simctl, UI, SIM
+          import re
+          case = 'testCalculatorEditsHistoryInItsOriginalMode'
+          review = Review("setup")
+          boot(review.device)
+          review.xcode('build')
+          simctl('shutdown', review.device)
+          labels = ("Calculator mode", "Scientific Calculator", "sin", "3", "0", ")", "Add", "1", "Equals",
+                    "DEG", "Basic Calculator", "History", "Edit Expression", "Delete at caret", "2")
+          try:
+              with review.fresh():
+                  review.xcode(case, {UI + '/' + UI + '/' + case})
+          finally:
+              path = SIM / (case+'.log')
+              if path.exists():
+                  data = path.read_text(errors='replace')
+                  for label in labels:
+                      if "Missing button: "+label in data:
+                          print("Missing control", label)
+                      elif "Disabled button: "+label in data:
+                          print("Disabled control", label)
+                  for line in data.splitlines():
+                      if " Tap " in line or " Press " in line:
+                          for label in labels:
+                              if ('"'+label+'"') in line:
+                                  print("Interacted with",label)
+              simctl('delete', review.device, check=False)
+          PY
