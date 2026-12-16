@@ -88,11 +88,11 @@ def instrument(folder, old):
         try check(vault.cloudPreferences[.koofr].mode != .automatic)
         let unchanged = try await vault.engine.automaticCloudPlan(provider: .mega, receipt: receipt)
         try check(unchanged == nil)
-        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 21,height: 17)).pngData { context in
+        let secondImageData = UIGraphicsImageRenderer(size: CGSize(width: 21,height: 17)).pngData { context in
             UIColor.systemBlue.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 21, height: 17))
         }
-        let added = try await vault.engine.add(data: bytes,name: "new.png",contentType: "public.png")
+        let added = try await vault.engine.add(data: secondImageData,name: "new.png",contentType: "public.png")
         let newPhoto = try XCTUnwrap(added.first(where: { $0.name == "new.png" }))
         let changed = try await vault.engine.automaticCloudPlan(provider: .mega, receipt: receipt)
         let plan = try XCTUnwrap(changed)
@@ -111,7 +111,7 @@ def instrument(folder, old):
         try check(digest(try await vault.engine.contents(id: photo.id)) == prior.hashes[photo.id])
         let after = await provider.snapshot()
         try check(after[oldName] == existing[oldName] && after[newName] != nil)
-        try check(try await vault.engine.contents(id: newPhoto.id) == bytes)
+        try check(try await vault.engine.contents(id: newPhoto.id) == secondImageData)
         cloud.setLibrary(UUID())
         try check(cloud.backupConnections.isEmpty && cloud.receipt(for: .mega) == nil)
         try account.remove(.mega)
