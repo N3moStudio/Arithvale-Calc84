@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="680" viewBox="0 0 820 680">
+<rect width="820" height="680" fill="#070707"/>
+<defs>
+  <pattern id="keys" width="304" height="304" patternUnits="userSpaceOnUse">
+    <g fill="none" stroke="#98e5d6" opacity=".21" stroke-width="1.2">
+      <circle cx="38" cy="38" r="32"/>
+      <circle cx="114" cy="38" r="32"/>
+      <circle cx="190" cy="38" r="32"/>
+      <circle cx="266" cy="38" r="32"/>
+      <circle cx="38" cy="114" r="32"/>
+      <circle cx="114" cy="114" r="32"/>
+      <circle cx="190" cy="114" r="32"/>
+      <circle cx="266" cy="114" r="32"/>
+      <circle cx="38" cy="190" r="32"/>
+      <circle cx="114" cy="190" r="32"/>
+      <circle cx="190" cy="190" r="32"/>
+      <circle cx="266" cy="190" r="32"/>
+      <circle cx="38" cy="266" r="32"/>
+      <circle cx="114" cy="266" r="32"/>
+      <circle cx="190" cy="266" r="32"/>
+      <circle cx="266" cy="266" r="32"/>
+    </g>
+    <g stroke="#7af4de" opacity=".34" stroke-width="2.4" stroke-linecap="round">
+      <path d="M29 38h18m-9-9v18m143 67h18m60 69 14 14m0-14-14 14M105 262h18m-18 8h18"/>
+    </g>
+  </pattern>
+</defs>
+<rect x="-160" y="-160" width="1140" height="1000" transform="rotate(-12 410 340)" fill="url(#keys)"/>
+</svg>

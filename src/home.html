@@ -1,0 +1,94 @@
+<section class="hero shell" aria-labelledby="hero-title">
+  <div class="hero-intro">
+    <h1 id="hero-title">A calculator with a private library.</h1>
+    <p class="lead">Do your calculations offline. Store photos, videos and files in an encrypted library on your iPhone.</p>
+  </div>
+  <div class="hero-actions">
+    <div class="actions">
+      <a class="button pale" href="#experience">Explore Calc84 for iPhone $arrow</a>
+      <a class="text-link hero-preview" href="#studio" data-open-preview>Preview the app $play</a>
+    </div>
+    <p class="hero-price">iOS 17 or later. Build 32 is in private review.</p>
+  </div>
+  $hero
+</section>
+
+<section class="capture-section shell section-space" id="experience" aria-labelledby="capture-title">
+  <div class="section-intro">
+    <h2 id="capture-title">Inside Calc84</h2>
+  </div>
+  <div class="capture-grid">
+$tiles
+  </div>
+</section>
+  <section class="studio-section section-space" id="studio" aria-labelledby="studio-title">
+    <div class="shell studio-heading">
+      <h2 id="studio-title">Make Calc84 yours.</h2>
+    </div>
+    <div id="studio-slot" class="shell"><div id="studio-body" class="studio">
+      <div class="studio-controls">
+        <section aria-labelledby="screen-title">
+          <div class="picker-heading"><h3 id="screen-title">Preview screen</h3></div>
+          <div class="switches" role="group" aria-label="Preview screen">
+            <button type="button" data-screen="calculator" aria-pressed="true">Calculator</button>
+            <button type="button" data-screen="library" aria-pressed="false">Library</button>
+          </div>
+        </section>
+        <section class="theme-section" aria-labelledby="theme-picker-title">
+          <div class="picker-heading"><h3 id="theme-picker-title">Color theme</h3><span id="theme-name">Glacier</span></div>
+          <div id="themes" class="theme-choices" role="group" aria-label="Preview theme">
+$themes
+          </div>
+          <div id="glacier-mode"><label><input type="checkbox" checked> Dark appearance</label></div>
+        </section>
+        <div class="studio-actions">
+          <button id="reset-preview" class="text-link reset" type="button"><svg class="icon" aria-hidden="true"><use href="symbols.svg#reset"/></svg>Reset preview</button>
+          <button class="text-link preview-jump" type="button" data-open-preview hidden>Open full preview <svg class="icon" aria-hidden="true"><use href="symbols.svg#external"/></svg></button>
+        </div>
+        <p id="studio-status" class="studio-status" role="status">Glacier follows your iPhone’s appearance. Try it in light or dark mode.</p>
+      </div>
+      <div class="phone-stage" id="preview-stage">
+        <div class="preview-identity"><img src="icon.png" width="36" height="36" alt=""><div><strong>Calc84</strong><span id="icon-name">Glacier · Dark</span></div></div>
+        <img class="preview-shot" id="phone" src="screenshots/glacier-dark-calculator.webp" width="1206" height="2622" loading="lazy" alt="Calculator in Glacier, dark appearance">
+        <p class="preview-caption">Captured on an iPhone 17 Pro simulator.</p>
+      </div>
+    </div></div>
+    <noscript><p class="shell preview-fallback">Enable JavaScript to switch themes and screens.</p></noscript>
+  </section>
+
+  <section id="setup" class="setup-section section-space" aria-labelledby="setup-title">
+    <div class="shell setup">
+      <div>
+        <h2 id="setup-title">Set up <em>Calc84.</em></h2>
+        <p>Already have a review copy? Install it on your iPhone and check your first backup before you move any originals.</p>
+        <a class="button pale" href="guide.html">Follow the setup guide $arrow</a>
+      </div>
+      <ol class="setup-steps">
+        <li><span aria-hidden="true">1</span><div><h3>Install your copy</h3><p>Sign the Calc84 IPA with your iPhone installer. If you’re updating, keep the same app identity.</p></div></li>
+        <li><span aria-hidden="true">2</span><div><h3>Save your recovery key</h3><p>Follow the setup instructions that came with your build. Keep your key somewhere safe outside the app.</p></div></li>
+        <li><span aria-hidden="true">3</span><div><h3>Check a backup</h3><p>Add a sample file and create a backup in Settings. Use <strong>Check a Backup</strong> to test the file and key together.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="faq shell section-space" id="faq" aria-labelledby="faq-title">
+    <div><h2 id="faq-title">Questions about <em>Calc84.</em></h2></div>
+    <div>
+      <details><summary>Can I use the calculator offline?</summary><p>Yes. Both basic and scientific calculations work offline. You can edit an expression or reuse a result from History.</p></details>
+      <details><summary>Where do my photos and files go?</summary><p>Calc84 saves encrypted copies in a library on your iPhone. You choose whether to create an external backup or connect a cloud provider. <a href="privacy.html">Read about privacy</a>.</p></details>
+      <details><summary>Does importing delete the original?</summary><p>Importing creates a copy. Choose <strong>Keep Originals</strong> after a Photos import to leave the originals in place. The standard Files picker also leaves your files where they were.</p></details>
+      <details><summary>Can I open an older backup?</summary><p>Calc84 reads earlier backup formats. Use <strong>Settings → Backups → Check a Backup</strong> with the original key or password before you import anything.</p></details>
+      <details><summary>What happens if I lose my recovery key?</summary><p>N3mo Studio can’t replace the key to an encrypted backup. If your library still opens, keep the app installed and check your recovery options before you change phones.</p></details>
+      <details><summary>Where can I get Calc84?</summary><p>Build 32 is in private review. There’s no public IPA download for this build. If you have a copy, start with the <a href="guide.html">installation guide</a>.</p></details>
+    </div>
+  </section>
+  <section class="faq shell section-space" id="changelog" aria-labelledby="changes-title">
+    <div><h2 id="changes-title">Changelog</h2></div>
+    <div>
+      <details open><summary>0.16.0 · Build 32 · In review</summary><p>A larger calculator display makes long entries easier to read. The library has a clearer Add button, and the new Calc84 icon matches the app. Existing libraries and older backups stay compatible.</p></details>
+      <details><summary>0.15.2 · Build 31</summary><p>Photos can return to your camera roll with their saved capture dates. You can also create encrypted backups in a connected folder and choose what to back up to MEGA or Koofr.</p></details>
+      <details><summary>0.14.0 · Build 28</summary><p>Use the iPhone Files picker to select documents or a backup. Review the contents before adding them to your library.</p></details>
+    </div>
+  </section>
+
+

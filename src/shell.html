@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#070707">
+  <title>$title</title>
+  <meta name="description" content="$description">
+  <meta name="robots" content="$robots">
+  <meta property="og:site_name" content="Calc84">
+  <meta property="og:title" content="$title">
+  <meta property="og:description" content="$description">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="$canonical">
+  <meta property="og:image" content="$origin/calc84-social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Calc84 on iPhone showing a calculation and a private library of landscape illustrations.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="$title">
+  <meta name="twitter:description" content="$description">
+  <meta name="twitter:image" content="$origin/calc84-social.png">
+  <link rel="canonical" href="$canonical">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="styles.css">
+  $glass
+  <script defer src="app.js"></script>
+</head>
+<body class="$page_class">
+<a tabindex="0" class="skip" href="#main">Skip to content</a>
+<header class="site-header shell">
+  <a tabindex="0" class="wordmark" href="index.html" aria-label="Calc84 home"><img src="icon.png" width="38" height="38" alt="">Calc84</a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navigation">Menu <svg class="icon" aria-hidden="true"><use href="symbols.svg#menu"/></svg></button>
+  <nav id="navigation" aria-label="Main navigation">
+    <a tabindex="0" href="$home#experience">Inside the app</a>
+    <a tabindex="0" href="$home#studio">Appearance</a>
+    <a tabindex="0" href="$home#faq">FAQ</a>
+    <a tabindex="0" href="$home#changelog">Changelog</a>
+    <a tabindex="0" class="nav-cta" href="guide.html">Setup guide <svg class="icon" aria-hidden="true"><use href="symbols.svg#arrow"/></svg></a>
+  </nav>
+</header>
+<main id="main" tabindex="-1"$layout>
+$content
+</main>
+<footer class="site-footer shell"><div><a tabindex="0" class="wordmark" href="index.html"><img src="icon.png" width="38" height="38" alt="">Calc84</a><p>A calculator and private library for iPhone.</p></div><nav aria-label="Footer"><a tabindex="0" href="guide.html">Setup guide</a><a tabindex="0" href="privacy.html">Privacy</a><a tabindex="0" href="licenses.html">Licenses &amp; credits</a></nav><small>© 2026 N3mo Studio. Calc84 is independent of Apple.</small></footer>
+$dialog
+</body>
+</html>
