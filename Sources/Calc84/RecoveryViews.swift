@@ -65,7 +65,8 @@ struct RecoveryTestView: View {
                         passed = verified && backupInput.backup?.url == backup.url
                         secret = ""
                     }
-                }.disabled(backupInput.backup == nil || secret.isEmpty || vault.busy || backupInput.working)
+                }.buttonStyle(ImportButtonStyle())
+                    .disabled(backupInput.backup == nil || secret.isEmpty || vault.busy || backupInput.working)
                 if vault.busy { OperationProgressView(title: "Authenticating backup…", detail: "") }
                 if vault.canCancelBackup {
                     Button("Cancel Backup", role: .cancel) { vault.cancelBackup() }

@@ -1,6 +1,6 @@
 # Testing a cloud backup
 
-Public GitHub testing on `N3moStudio/Calc84` uses branch `review/native-32` and synthetic data. The review does not authorize a live-account test. Keep real credentials, private content and raw simulator logs out of review runs.
+Public GitHub testing on `N3moStudio/Calc84` uses branch `review/native-33` and synthetic data. The review does not authorize a live-account test. Keep real credentials, private content and raw simulator logs out of review runs.
 
 ## Test an approved connection on iPhone
 

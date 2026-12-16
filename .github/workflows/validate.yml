@@ -7,7 +7,7 @@ jobs:
   # This registered workflow can be dispatched from the Actions UI while
   # cloud changes live on a branch. No push/PR receives provider credentials.
   live-cloud:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: macos-15
     environment: calc84-cloud-tests
     timeout-minutes: 45

@@ -225,12 +225,18 @@ struct SharedFilesImportView: View {
     var body: some View {
         ThemedForm {
             Section("Files") {
-                Button("Import", systemImage: "doc.on.doc") {
+                Button("Import", systemImage: "folder") {
                     pickerError = nil
                     pickerDismissed = false
                     choosing = true
                 }
-                    .disabled(inspection != nil || shared.working || vault.busy)
+                .buttonStyle(ImportButtonStyle())
+                .accessibilityHint("Opens Files to choose documents or a backup.")
+                .disabled(inspection != nil || shared.working || vault.busy)
+                if shared.entries.isEmpty && inspection == nil && !shared.working && shared.importedCount == nil {
+                    Text("Choose files to review before adding them to your library. Select a backup separately.")
+                        .font(.subheadline).foregroundStyle(Calc84Palette.color(.muted))
+                }
             }
             Section {
                 if !shared.entries.isEmpty { Label("\(shared.entries.count.formatted()) \(shared.entries.count == 1 ? "file received" : "files received")", systemImage: "doc.on.doc") }
@@ -382,7 +388,10 @@ struct ImportButtonStyle: ButtonStyle {
     @Environment(\.calc84Theme) private var theme
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+        configuration.label.font(.headline).multilineTextAlignment(.center)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Capsule())
             .foregroundStyle(enabled ? Calc84Palette.color(.onAccent, theme: theme) : Calc84Palette.color(.muted, theme: theme))
             .background(enabled ? Calc84Palette.color(.accent, theme: theme) : Calc84Palette.color(.muted, theme: theme).opacity(0.12), in: Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)

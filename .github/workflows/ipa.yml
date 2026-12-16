@@ -1,7 +1,7 @@
 name: Calc84 iPhone review
 on:
   push:
-    branches: [review/native-32]
+    branches: [review/native-33]
   workflow_dispatch:
     inputs:
       build_ipa:
@@ -24,7 +24,7 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
   core:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: macos-26-intel
     timeout-minutes: 40
     env:
@@ -56,10 +56,11 @@ jobs:
           print(json.dumps({k:result[k] for k in ('coreTests','independentRecoveryTests','headAtStart')}))
           PY
   simulator:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     name: iOS · ${{ matrix.phase }}
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         phase: [upgrade, designs, journey, setup, media, devices]
     runs-on: macos-26
@@ -94,7 +95,7 @@ jobs:
           overwrite: true
           retention-days: 2
   verify:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     needs: [core, simulator]
     runs-on: macos-26-intel
     timeout-minutes: 95
@@ -150,11 +151,26 @@ jobs:
           report=json.loads(next(pathlib.Path("Releases").glob("*/BUILD-RESULT.json")).read_text())
           print('Verified package', {k:report[k] for k in ('sdk','architecture','ipa','version','build','signingState','ipaSHA256')})
           PY
+          mkdir -p Scripts/Delivery
+          cat > Scripts/Delivery/recipient.pub <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAm2kEfZdZQ2CteXNK3AKr
+          B+4lCpSDkXN0RZURnEtgC0qCOh9k2CEHrUqpgPhzZlfmJF2KvZuGiYkLFLD61HYo
+          Wqe8OsXpDF6xtqNKzgm+lGaPZpMkMcU2JprBnNlfq4xAvY6qFcUShrkmsjnobS3k
+          YeDSn/PdqUIAK6Y6hEKwyLAiOFzSJdYU9dK+M5BMFnbTU561wiPu2TWhcJD36LNr
+          dQP8UGvu9LxoXHQKeIsLSI0iS6Kgun+lHU0AbOXfsG8vP/xYxv8cAm/imfBbjQM2
+          kI5H2PcyT24UlZD8Q7eoeb2SAyIp0XONRYKXOFdSgs0RZugcXqbblAE1tSy0amGj
+          U7N1pi4Afq27UZpqQkp9I3o3y2gB2G8ehw5adP5rXebe25WgRlGHqPChJmHH/hbX
+          dcQU5L9AZoaW7fx+LjTZSs4OaPoEzafWX2Jzg7YgZ94mIprFs2APd+vLabYfHkhh
+          dtSGlNUQ9iCL6QR35CRIB4zLd3yihJeNBiVS1Y+GhP6bAgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
           .build/ci-python/bin/python Scripts/seal_ipa.py
           if [[ -s .build/sealed/Calc84.ipa.enc && -s .build/sealed/summary.json ]]; then
             echo "sealed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::No sealed package available. No IPA delivery was attempted."
+            echo "::error::Missing encrypted package."
+            exit 1
           fi
       - name: Upload ciphertext and public digest only
         if: success() && steps.package.outputs.sealed == 'true'

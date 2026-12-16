@@ -56,7 +56,7 @@ section[hidden],figure[hidden]{display:none}footer{border-top:1px solid #344a56;
 <main aria-live="polite">ROWS</main>
 <footer><strong>Recommendation · A</strong>
 <p>The larger display keeps results readable. The familiar keypad and prominent Add button suit one-handed use. B gives the grid more room on wider phones.</p>
-<small>Baseline 0.15.2 (31) · BASE_REV<br>Review 0.16.0 (32) · HEAD_REV<br>Images show simulator builds. The separate device package uses design A.</small></footer>
+<small>Baseline 0.15.2 (31) · BASE_REV<br>Review 0.16.0 (33) · HEAD_REV<br>Images show simulator builds. The separate device package uses design A.</small></footer>
 <script>
 const s=document.querySelector('#screen'), sections=Array.from(document.querySelectorAll('section'));
 let mode='light';
@@ -81,7 +81,7 @@ def build(input_dir, report, out):
         options.append(f'<option>{index} / {len(ROUTES)} · {html.escape(name)}</option>')
         cells = []
         for mode in MODES:
-            for variant, caption in zip(VARIANTS, ('Before · 31','A · 32','B · 32')):
+            for variant, caption in zip(VARIANTS, ('Before · 31','A · 33','B · 33')):
                 group = variant + '-' + mode
                 filename = 'review-' + page + '.png'
                 source = input_dir / group / filename

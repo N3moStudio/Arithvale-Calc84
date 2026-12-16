@@ -132,6 +132,7 @@ struct BackupInputSection: View {
     var body: some View {
         Section {
             Button("Choose Backup File", systemImage: "doc") { input.choose(.file) }
+                .buttonStyle(ImportButtonStyle())
                 .accessibilityIdentifier("backup.chooseFile")
             if let backup = input.backup {
                 Label(backup.displayName, systemImage: "doc.badge.checkmark")

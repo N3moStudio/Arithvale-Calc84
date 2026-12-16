@@ -485,7 +485,11 @@ private struct LibraryPane: View {
                         filterButtons.fixedSize(horizontal: true, vertical: false)
                         sortMenu
                     }
-                    VStack(alignment: .leading, spacing: 0) { countAndSort; filterButtons }
+                    VStack(alignment: .leading, spacing: 0) {
+                            countAndSort
+                            ScrollView(.horizontal) { filterButtons.fixedSize(horizontal: true, vertical: false) }
+                                .accessibilityLabel("Snap filters")
+                        }
                 }
             }
         }.padding(.horizontal, 14).padding(.vertical, Calc84Layout.headerInset / 2)
@@ -557,16 +561,19 @@ private struct LibraryPane: View {
     private var filterButtons: some View {
         HStack(spacing: Calc84Layout.filterSpacing) {
             ForEach(["Photos", "Videos", "Favorites"], id: \.self) { value in
-                Button { setFilter(filter == value ? "All" : value) } label: {
+                let selected = filter == value
+                Button { setFilter(selected ? "All" : value) } label: {
                     filterLabel(value)
-                        .foregroundStyle(Calc84Palette.color(filter == value ? .accent : .muted, theme: theme))
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .foregroundStyle(Calc84Palette.color(selected ? .onAccent : .text, theme: theme))
+                        .background(Calc84Palette.color(selected ? .accent : .surface, theme: theme), in: Capsule())
+                        .overlay { Capsule().strokeBorder(Calc84Palette.color(.text, theme: theme).opacity(selected ? 0 : 0.22)) }
                         .frame(minWidth: 44, minHeight: 44)
-                        .background(Calc84Palette.color(.accent, theme: theme)
-                            .opacity(filter == value ? 0.10 : 0), in: Capsule())
-                        .overlay(alignment: .bottom) {
-                            if filter == value { Capsule().fill(.tint).frame(width: 16, height: 3) }
-                        }.contentShape(Rectangle())
-                }.accessibilityAddTraits(filter == value ? .isSelected : [])
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(CalcKeyStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint(selected ? Text("Show all snaps.") : Text("Filter the library."))
             }
         }
     }

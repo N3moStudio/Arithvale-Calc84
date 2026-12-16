@@ -6,7 +6,7 @@ permissions:
 jobs:
   endpoints:
     name: Verify provider TLS without signing in
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions: {}
@@ -30,7 +30,7 @@ jobs:
 
   simulator:
     name: iPhone cloud adapters and native Photos recovery
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: macos-15
     timeout-minutes: 65
     env: &simulator-env
@@ -63,7 +63,7 @@ jobs:
     # Fresh installs reset Photos authorization. Keep this longer UI suite
     # independent of native Photos recovery.
     name: iPhone fresh setup, accessibility and backup journeys
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: macos-15
     timeout-minutes: 100
     env: *simulator-env
@@ -85,7 +85,7 @@ jobs:
 
 
   core:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     runs-on: macos-15
     timeout-minutes: 30
     env:

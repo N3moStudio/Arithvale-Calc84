@@ -44,6 +44,8 @@ struct CalculatorView: View {
     @State private var dismissingForBackground = false
     @State private var unlockInFlight = false
     @State private var showingHistory = false
+    @State private var confirmingClear = false
+    @State private var copyNotice: UUID?
     @State private var showingSettings = false
     @State private var history: [CalculationRecord] = []
     private var ink: Color { Calc84Palette.color(.text, theme: theme) }
@@ -104,9 +106,12 @@ struct CalculatorView: View {
                                     Image(systemName: "delete.left").font(.system(size: min(26, side * 0.34)))
                                         .frame(width: side, height: keyHeight)
                                 }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
+                                Rectangle().fill(ink.opacity(0.22))
+                                    .frame(width: 1, height: keyHeight * 0.42)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
                                 Button { press("AC") } label: {
                                     Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
-                                        .frame(width: side + 7, height: keyHeight)
+                                        .frame(width: side + 6, height: keyHeight)
                                 }.accessibilityLabel("Clear all")
                             }.modifier(Calc84Glass(tint: glassTint, shape: Calc84Layout.keyShape(height: keyHeight), interactive: false))
                                 .contextMenu { Button("Clear Current Entry") { press("C") } }
@@ -144,7 +149,13 @@ struct CalculatorView: View {
             .sheet(isPresented: $showingHistory) {
                 NavigationStack {
                     ThemedList {
-                        if history.isEmpty { Text("Your calculations appear here.").foregroundStyle(Calc84Palette.color(.muted, theme: theme)) }
+                        if history.isEmpty {
+                            ContentUnavailableView("No Calculations", systemImage: "clock.arrow.circlepath",
+                                                   description: Text("Tap equals to save a result here. History clears when you leave the app."))
+                        } else {
+                            Text("Tap a result to use it. Touch and hold to copy it or edit the calculation.")
+                                .font(.footnote).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                        }
                         ForEach(history) { item in
                             Button {
                                 expression = item.result; result = item.result; didEvaluate = true
@@ -155,8 +166,10 @@ struct CalculatorView: View {
                                     Text(item.result).font(.title2).foregroundStyle(Calc84Palette.color(.text, theme: theme))
                                 }.multilineTextAlignment(.trailing)
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityHint("Uses this result in the calculator.")
                             .contextMenu {
                                 Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
                                 Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
@@ -165,8 +178,27 @@ struct CalculatorView: View {
                             .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
                         }
                     }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
+                        .alert("Clear History?", isPresented: $confirmingClear) {
+                            Button("Clear History", role: .destructive) { history.removeAll(); copyNotice = nil }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { Text("Your current calculation will stay on the display.") }
+                        .safeAreaInset(edge: .bottom) {
+                            if copyNotice != nil {
+                                Label("Result copied", systemImage: "checkmark.circle.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 16).padding(.vertical, 10)
+                                    .background(.regularMaterial, in: Capsule())
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .task(id: copyNotice) {
+                            guard let notice = copyNotice else { return }
+                            try? await Task.sleep(for: .seconds(2))
+                            if !Task.isCancelled, copyNotice == notice { copyNotice = nil }
+                        }
+                        .onDisappear { confirmingClear = false; copyNotice = nil }
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Clear", role: .destructive) { history = [] }.disabled(history.isEmpty) }
+                            ToolbarItem(placement: .cancellationAction) { Button("Clear", role: .destructive) { confirmingClear = true }.disabled(history.isEmpty) }
                             ToolbarItem(placement: .confirmationAction) { Button("Done") { showingHistory = false } }
                         }
                 }
@@ -206,6 +238,7 @@ struct CalculatorView: View {
 
     private func copyHistoryResult(_ value: String) {
         UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]], options: [.localOnly: true])
+        copyNotice = UUID()
         UIAccessibility.post(notification: .announcement, argument: String(localized: "Result copied"))
     }
 

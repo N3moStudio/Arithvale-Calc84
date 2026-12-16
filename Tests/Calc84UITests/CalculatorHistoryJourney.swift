@@ -1,6 +1,29 @@
 import XCTest
 
 extension Calc84UITests {
+    func testCalculatorHistoryClearRequiresConfirmationAndPreservesCurrentEntry() {
+        app.launch()
+        tap("7"); tap("Add"); tap("6"); tap("Equals")
+        enter("42")
+        tap("History")
+        let record = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "7+6")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        tap("Clear")
+        let prompt = app.alerts.firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        prompt.buttons["Cancel"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        tap("Clear")
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        prompt.buttons["Clear History"].tap()
+        XCTAssertTrue(record.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Clear"].isEnabled)
+        tap("Done")
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertTrue(display.waitForExistence(timeout: 5))
+        XCTAssertEqual(display.value as? String, "42")
+    }
+
     func testCalculatorDoubleTapKeepsNativeSelectionForKeypadReplacement() {
         app.launch()
         enter("123456")

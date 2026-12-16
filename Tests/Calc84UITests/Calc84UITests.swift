@@ -568,6 +568,16 @@ final class Calc84UITests: XCTestCase {
         let libraryTab = libraryTabBar.buttons["Library"]
         let albumsTab = libraryTabBar.buttons["Albums"]
         let searchTab = libraryTabBar.buttons["Search"]
+        let photosFilter = app.buttons["Photos"].firstMatch
+        XCTAssertTrue(photosFilter.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(photosFilter.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(photosFilter.frame.width, 44)
+        tap("Photos")
+        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(photosFilter.isSelected)
+        tap("Photos")
+        XCTAssertTrue(app.staticTexts["Your memories go here"].waitForExistence(timeout: 5))
+        XCTAssertFalse(photosFilter.isSelected)
         tap("Photos")
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
 

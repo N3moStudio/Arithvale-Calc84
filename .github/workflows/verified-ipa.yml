@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-32'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-33'
     uses: ./.github/workflows/ipa.yml
     with:
       build_ipa: true

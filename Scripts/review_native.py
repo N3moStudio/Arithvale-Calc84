@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from review_gates import (APP, BASE, HEAVY, PHASES, PROBE, REVIEW, ROOT, SCREEN_NAMES, SEED, UI,
                           check_native, check_summary, diagnostics, expected, require, revision,
@@ -199,6 +200,21 @@ class Review:
                 self.report['captures'][name] = hashes
                 print('Recorded', name, len(hashes), 'approved PNGs', flush=True)
 
+    def check_opt_outs(self, stage):
+        container = Path(simctl('get_app_container', self.device, BUNDLE, 'data'))
+        path = container / 'Library/Preferences' / (BUNDLE + '.plist')
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                prefs = plistlib.loads(path.read_bytes())
+            except (OSError, plistlib.InvalidFileException):
+                prefs = {}
+            if all(prefs.get(key) is False for key in ('cloudUseCellular', 'privateBackupReminders')):
+                self.report.setdefault('optOutChecks', []).append(stage)
+                return
+            require(time.monotonic() < deadline, 'Seeded opt-outs missing ' + stage)
+            time.sleep(0.25)
+
     def upgrade(self):
         baseline = baseline_project()
         self.product, self.path = baseline
@@ -206,6 +222,7 @@ class Review:
         boot(self.device)
         self.xcode('seed', {self.product + 'AppTests/UpgradeContinuityTests/testWriteSeed'})
         self.product, self.path = 'Calc84', SIM
+        self.check_opt_outs('before install')
         # Never uninstall, erase, reset privacy, or change device between the two runs.
         simctl('install', self.device, self.product_path(self.product))
         installed = Path(simctl('get_app_container', self.device, BUNDLE, 'app'))
@@ -216,7 +233,9 @@ class Review:
                 'Installed app identity differs from the candidate')
         require((installed / 'AppIcon.png').is_file(), 'Missing installed icon')
         self.report['installed'] = dict(name=info['CFBundleDisplayName'], build=info['CFBundleVersion'])
+        self.check_opt_outs('after install')
         self.xcode('read', {SEED})
+        self.check_opt_outs('after launch')
         self.report.update(baseline=BASE, upgraded=['testWriteSeed', 'testReadSeed'])
         simctl('shutdown', self.device)
         self.product, self.path = baseline

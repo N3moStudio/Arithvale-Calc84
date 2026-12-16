@@ -112,7 +112,9 @@ struct BackupImportView: View {
                     Section("Backup File") {
                         Button("Import", systemImage: "doc") {
                             input.choose(.file)
-                        }.disabled(input.working || review.working || review.recoveryReport != nil || vault.busy)
+                        }.buttonStyle(ImportButtonStyle())
+                            .accessibilityHint("Choose an encrypted backup from Files.")
+                            .disabled(input.working || review.working || review.recoveryReport != nil || vault.busy)
                         if let backup = input.backup {
                             Label(backup.displayName, systemImage: "doc.badge.checkmark").font(.subheadline)
                         }
@@ -183,6 +185,7 @@ struct BackupImportView: View {
             }
         }
         .navigationTitle("Add from Backup")
+        .navigationBarBackButtonHidden(true)
         .backupPicker(input)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) {
