@@ -1,144 +1,160 @@
-name: Calc84 verified private build 32
+name: Calc84 simulator appearance captures
 on:
   push:
     branches: [review/preflight-32]
 permissions:
   contents: read
-  actions: read
-env:
-  CALC84_CAPACITY_QA: bounded
-  HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
-  verify:
+  captures:
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
-    runs-on: macos-26-intel
-    timeout-minutes: 95
+    runs-on: macos-26
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 4ec5ca71ae8951b5d1460ae0e9154684359ae468
           persist-credentials: false
-      - name: Retrieve designs results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49614652169
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-designs
-          path: .build/phases
-      - name: Retrieve upgrade results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49616293251
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-upgrade
-          path: .build/phases
-      - name: Retrieve devices results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49617013101
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-devices
-          path: .build/phases
-      - name: Retrieve media results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49609051208
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-media
-          path: .build/phases
-      - name: Retrieve setup results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49609051208
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-setup
-          path: .build/phases
-      - name: Retrieve journey results for the pinned app revision
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49609051208
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-journey
-          path: .build/phases
-      - name: Confirm matching pinned checkout
-        run: test "$(git rev-parse HEAD)" = "4ec5ca71ae8951b5d1460ae0e9154684359ae468"
-      - name: Match all expected native tests and the source revision
+      - name: Add disposable simulator tests and synthetic sample media only
         run: |
-          python3 Scripts/review_native.py --collect .build/phases
-          python3 Scripts/review_gallery.py .build/phases/screens .build/review/native-review.json "$RUNNER_TEMP/Calc84-Comparison"
-      - name: Record sanitized verification evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Calc84-Simulator-${{ github.sha }}
-          path: .build/review/native-review.json
-          if-no-files-found: error
-          include-hidden-files: true
-          overwrite: true
-          retention-days: 2
-      - name: Verify the device IPA and seal it for the recipient
-        id: package
-        if: success() && (github.event_name == 'push' || inputs.build_ipa)
-        run: |
-          brew install xtool-org/tap/xtool
-          xcodebuild -version
-          python3 -m venv .build/ci-python
-          .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
-          .build/ci-python/bin/python Scripts/seal_ipa.py --self-test
-          python3 Scripts/prepare_mega.py
-          python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python" --output .build/device-verification || {
-            python3 - <<'PY'
-          from pathlib import Path
-          import re
-          for p in (Path('.build/device-verification/brand-check.log'), Path('.build/device-verification/package-check.log')):
-              if not p.is_file():
-                  continue
-              for line in p.read_text(errors='replace').splitlines():
-                  if re.fullmatch(r'Unexplained product name in Payload/[A-Za-z0-9. /_-]{1,160}', line):
-                      print(line)
-                  if re.fullmatch(r'AssertionError: [A-Za-z0-9. /_-]{1,120}', line):
-                      print(line)
-          PY
-            exit 1
+          cat > Tests/Calc84AppTests/DemoGalleryTests.swift <<'SWIFT'
+          import XCTest
+          import UIKit
+          import CalcCore
+          @testable import Calc84
+          
+          @MainActor
+          final class DemoGalleryTests: XCTestCase {
+              func testSeedGallery() async throws {
+                  #if targetEnvironment(simulator)
+                  let engine = VaultModel().engine
+                  guard !(await engine.exists()) else { throw VaultError.invalidBackup }
+                  _ = try await engine.create(password: VaultCode.generateRecovery())
+                  let credential = try await engine.credential()
+                  try await DeviceAccess().enroll(code: "963852", credential: credential, backupCodeEnabled: false)
+                  UserDefaults.standard.set(false, forKey: AppPreferences.remindersKey)
+                  _ = UserDefaults.standard.synchronize()
+                  for i in 0..<24 {
+                      let image = artwork(i)
+                      let file = FileManager.default.temporaryDirectory.appendingPathComponent("Horizon-\(i).png")
+                      try image.write(to: file)
+                      _ = try await engine.add(file: file, name: file.lastPathComponent, contentType: "public.png",
+                                               details: .init(captured: Date().addingTimeInterval(-Double(i * 60))))
+                      try FileManager.default.removeItem(at: file)
+                  }
+                  await engine.lock()
+                  #else
+                  XCTFail("Simulator only")
+                  #endif
+              }
+          
+              private func artwork(_ n: Int) -> Data {
+                  let palette: [[Int]] = [
+                      [0x083c56,0x4bcbd0,0xffe6be,0x257c87,0x0b435f,0x061930],
+                      [0x895580,0xff8a68,0xffdd87,0xd4574d,0x842a54,0x301b43],
+                      [0x202555,0x927dd0,0xffbba4,0x595ca2,0x33315c,0x10172e],
+                      [0x258bb5,0x9adbce,0xfff5cf,0x479983,0x167374,0x0c3853],
+                      [0x102745,0x457fa7,0xf0bb9b,0x356e8d,0x1f4168,0x101933],
+                      [0x913759,0xf47a5b,0xf9ce9d,0x992e42,0x5b2236,0x260f2b],
+                      [0x163140,0x228977,0xe5ce89,0x2a6259,0x0f3d46,0x101e2a]]
+                  let colors = palette[(n * 3 + n / 4) % palette.count].map { v in
+                      UIColor(red: CGFloat(v >> 16)/255, green: CGFloat((v >> 8) & 255)/255, blue: CGFloat(v & 255)/255, alpha: 1).cgColor
+                  }
+                  return UIGraphicsImageRenderer(size: CGSize(width: 180, height: 240)).pngData { context in
+                      let c = context.cgContext
+                      let sky = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: Array(colors.prefix(3)) as CFArray, locations: nil)!
+                      c.drawLinearGradient(sky, start: .zero, end: CGPoint(x: 0, y: 150), options: .drawsAfterEndLocation)
+                      let phase = Double(n) * 1.7
+                      let r = Double(14 + 8 * (n % 4))
+                      let x = 90.0 + 46 * cos(phase), y = 82.0 + 28 * sin(phase)
+                      c.setFillColor(UIColor(red: 1, green: 0.95, blue: 0.76, alpha: 0.96).cgColor)
+                      c.fillEllipse(in: CGRect(x: x-r, y: y-r, width: 2*r, height: 2*r))
+                      for j in 0..<3 {
+                          c.setFillColor(colors[j+3])
+                          c.beginPath()
+                          c.move(to: CGPoint(x: 0, y: 240))
+                          for i in 0...180 {
+                              let t = Double(i) * 0.026 + phase + Double(j)
+                              var h = Double(123 + 28*j) + 24 * sin(t)
+                              if n % 3 != 0 { h += 8 * sin(3*t) + 4 * cos(9*t) + sin(21*t) }
+                              c.addLine(to: CGPoint(x: Double(i), y: h))
+                          }
+                          c.addLine(to: CGPoint(x: 180, y: 240))
+                          c.closePath()
+                          c.fillPath()
+                      }
+                  }
+              }
           }
-          python3 - <<'PY'
-          import json, pathlib
-          info=json.loads(pathlib.Path(".build/device-verification/verification.json").read_text())
-          print({k:info[k] for k in ('coreTests','independentRecoveryTests','headAtStart')})
-          report=json.loads(next(pathlib.Path("Releases").glob("*/BUILD-RESULT.json")).read_text())
-          print('Verified package', {k:report[k] for k in ('sdk','architecture','ipa','version','build','signingState','ipaSHA256')})
+          SWIFT
+          cat > Tests/Calc84UITests/DemoGallery.swift <<'SWIFT'
+          import XCTest
+          extension Calc84UITests {
+              func testDarkGallery() throws {
+                  for theme in ["glacier","bloom","afterhours","porcelain","ion","ember","blueprint"] {
+                      try sample(theme)
+                  }
+              }
+              func testLightGallery() throws { try sample("glacier") }
+              private func sample(_ theme: String) throws {
+                  app.launchArguments = ["-arithen.theme.v1",theme]
+                  app.launch()
+                  XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 20))
+                  enter("12"); tap("Multiply"); tap("7"); tap("Equals")
+                  Thread.sleep(forTimeInterval: 0.65)
+                  XCTAssertTrue(app.buttons["Equals"].isHittable)
+                  capture("review-" + theme + "-calculator")
+                  enter("963852"); holdEquals()
+                  XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: 25))
+                  XCTAssertTrue(app.buttons["24 Snaps"].waitForExistence(timeout: 15))
+                  Thread.sleep(forTimeInterval: 2.0)
+                  XCTAssertTrue(app.buttons["Add to Library"].isHittable && !app.alerts.firstMatch.exists)
+                  capture("review-" + theme + "-library")
+                  app.terminate()
+              }
+          }
+          SWIFT
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+          python3 Scripts/prepare_simulator.py
+      - name: Capture the unchanged app on a disposable iPhone
+        run: |
+          python3 -u - <<'PY'
+          import sys
+          sys.path.insert(0,'Scripts')
+          import review_native as rn
+          from review_native import Review, simctl, OUT, UI, APP, ROOT, subprocess, require, export_screens
+          
+          class Demo(Review):
+              def designs(self):
+                  for mode in ('dark','light'):
+                      with self.fresh():
+                          simctl('ui', self.device, 'appearance', mode)
+                          simctl('status_bar', self.device, 'override', '--time', '9:41', '--batteryLevel', '100', check=False)
+                          self.xcode('fixtures-'+mode, {APP+'/DemoGalleryTests/testSeedGallery'})
+                          result = self.xcode('website-'+mode, {UI+'/'+UI+'/test'+mode.title()+'Gallery'})
+                          folder = self.path / (mode+'-raw')
+                          subprocess.run(['xcrun','xcresulttool','export','attachments','--path',result,'--output-path',folder], stdout=subprocess.DEVNULL, check=True)
+                          themes = ['glacier'] if mode == 'light' else 'glacier bloom afterhours porcelain ion ember blueprint'.split()
+                          rn.SCREEN_NAMES = {'review-'+theme+'-'+task for theme in themes for task in ['calculator','library']}
+                          hashes = export_screens(folder, OUT/'screens'/mode)
+                          require(set(hashes) == rn.SCREEN_NAMES, 'Incomplete captures')
+                          self.report['captures'][mode] = hashes
+          OUT.mkdir(parents=True,exist_ok=True)
+          Demo('designs').run()
           PY
-          mkdir -p Scripts/Delivery
-          cat > Scripts/Delivery/recipient.pub <<'KEY'
-          -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAm2kEfZdZQ2CteXNK3AKr
-          B+4lCpSDkXN0RZURnEtgC0qCOh9k2CEHrUqpgPhzZlfmJF2KvZuGiYkLFLD61HYo
-          Wqe8OsXpDF6xtqNKzgm+lGaPZpMkMcU2JprBnNlfq4xAvY6qFcUShrkmsjnobS3k
-          YeDSn/PdqUIAK6Y6hEKwyLAiOFzSJdYU9dK+M5BMFnbTU561wiPu2TWhcJD36LNr
-          dQP8UGvu9LxoXHQKeIsLSI0iS6Kgun+lHU0AbOXfsG8vP/xYxv8cAm/imfBbjQM2
-          kI5H2PcyT24UlZD8Q7eoeb2SAyIp0XONRYKXOFdSgs0RZugcXqbblAE1tSy0amGj
-          U7N1pi4Afq27UZpqQkp9I3o3y2gB2G8ehw5adP5rXebe25WgRlGHqPChJmHH/hbX
-          dcQU5L9AZoaW7fx+LjTZSs4OaPoEzafWX2Jzg7YgZ94mIprFs2APd+vLabYfHkhh
-          dtSGlNUQ9iCL6QR35CRIB4zLd3yihJeNBiVS1Y+GhP6bAgMBAAE=
-          -----END PUBLIC KEY-----
-          KEY
-          .build/ci-python/bin/python Scripts/seal_ipa.py
-          if [[ -s .build/sealed/Calc84.ipa.enc && -s .build/sealed/summary.json ]]; then
-            echo "sealed=true" >> "$GITHUB_OUTPUT"
-          else
-            exit 1
-          fi
-      - name: Upload ciphertext and public digest only
-        if: success() && steps.package.outputs.sealed == 'true'
+          git diff --exit-code -- Sources
+      - name: Retain approved calculator and library images only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Calc84-Sealed-${{ github.sha }}
+          name: Calc84-Website-Simulator-32
           path: |
-            .build/sealed/Calc84.ipa.enc
-            .build/sealed/summary.json
-          include-hidden-files: true
+            .build/review/designs.json
+            .build/review/screens/*/review-*-calculator.png
+            .build/review/screens/*/review-*-library.png
           if-no-files-found: error
-          overwrite: true
-          retention-days: 1
-          compression-level: 0
+          include-hidden-files: true
+          retention-days: 2
