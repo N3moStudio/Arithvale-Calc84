@@ -1,0 +1,48 @@
+name: Calc84 photo backup across app updates
+on:
+  push:
+    branches: [review/photo-backup-33]
+permissions:
+  contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+jobs:
+  update:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f6ebe18c66dbb01567a29a008c85433ac5652c33
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: .build/previous
+          ref: 4ec5ca71ae8951b5d1460ae0e9154684359ae468
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: .build/qa
+          persist-credentials: false
+          sparse-checkout: Scripts/photo_update33.py
+          sparse-checkout-cone-mode: false
+      - name: Install simulator dependencies
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+      - name: Exercise an update, saved cloud approval and incremental photos using local storage
+        run: PYTHONPATH="$PWD/Scripts" python3 -u .build/qa/Scripts/photo_update33.py
+      - name: Export only status flags and method counts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-Photos-${{ github.sha }}
+          path: |
+            .build/continuity/checks.json
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 2
