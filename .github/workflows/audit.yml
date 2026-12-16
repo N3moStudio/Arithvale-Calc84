@@ -1,49 +1,144 @@
-name: Calc84 rescheduled simulator checks
+name: Calc84 verified private build 32
 on:
   push:
     branches: [review/preflight-32]
 permissions:
   contents: read
+  actions: read
 env:
-  HOMEBREW_NO_AUTO_UPDATE: "1"
   CALC84_CAPACITY_QA: bounded
+  HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
-  simulator:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/preflight-32'
-    name: iOS · ${{ matrix.phase }}
-    strategy:
-      fail-fast: false
-      matrix:
-        phase: [devices]
-    runs-on: macos-26
-    timeout-minutes: 185
+  verify:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
+    runs-on: macos-26-intel
+    timeout-minutes: 95
     env:
-      DEVELOPER_DIR: ${{ matrix.phase == 'devices' && '/Applications/Xcode_26.5.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
-      CALC84_SIMULATOR_RUNTIME: ${{ matrix.phase == 'devices' && 'com.apple.CoreSimulator.SimRuntime.iOS-26-5' || 'com.apple.CoreSimulator.SimRuntime.iOS-26-2' }}
-      CALC84_PHASE: ${{ matrix.phase }}
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 4ec5ca71ae8951b5d1460ae0e9154684359ae468
           persist-credentials: false
-      - name: Prepare pinned SDK and a clean Calc84Simulator project
+      - name: Retrieve designs results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49614652169
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-designs
+          path: .build/phases
+      - name: Retrieve upgrade results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49616293251
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-upgrade
+          path: .build/phases
+      - name: Retrieve devices results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49617013101
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-devices
+          path: .build/phases
+      - name: Retrieve media results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49609051208
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-media
+          path: .build/phases
+      - name: Retrieve setup results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49609051208
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-setup
+          path: .build/phases
+      - name: Retrieve journey results for the pinned app revision
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49609051208
+          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-journey
+          path: .build/phases
+      - name: Confirm matching pinned checkout
+        run: test "$(git rev-parse HEAD)" = "4ec5ca71ae8951b5d1460ae0e9154684359ae468"
+      - name: Match all expected native tests and the source revision
         run: |
-          xcodebuild -version
-          brew install xcodegen
-          if [[ "$CALC84_PHASE" == media ]]; then bash Scripts/review_media.sh prepare; fi
-          python3 Scripts/prepare_mega.py --simulator
-          python3 Scripts/prepare_simulator.py
-      - name: Test native app on disposable simulators
-        run: python3 -u Scripts/review_native.py --phase "$CALC84_PHASE"
-      - name: Record only structured QA counts and approved review captures
-        if: ${{ !cancelled() && hashFiles('.build/review/*.json') != '' }}
+          python3 Scripts/review_native.py --collect .build/phases
+          python3 Scripts/review_gallery.py .build/phases/screens .build/review/native-review.json "$RUNNER_TEMP/Calc84-Comparison"
+      - name: Record sanitized verification evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Calc84-Phase-4ec5ca71ae8951b5d1460ae0e9154684359ae468-${{ matrix.phase }}
-          path: |
-            .build/review/${{ matrix.phase }}.json
-            .build/review/screens/*/review-*.png
+          name: Calc84-Simulator-${{ github.sha }}
+          path: .build/review/native-review.json
           if-no-files-found: error
           include-hidden-files: true
           overwrite: true
           retention-days: 2
+      - name: Verify the device IPA and seal it for the recipient
+        id: package
+        if: success() && (github.event_name == 'push' || inputs.build_ipa)
+        run: |
+          brew install xtool-org/tap/xtool
+          xcodebuild -version
+          python3 -m venv .build/ci-python
+          .build/ci-python/bin/pip install -r Scripts/recovery-requirements.txt
+          .build/ci-python/bin/python Scripts/seal_ipa.py --self-test
+          python3 Scripts/prepare_mega.py
+          python3 Scripts/verify_release.py --ipa --python "$PWD/.build/ci-python/bin/python" --output .build/device-verification || {
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in (Path('.build/device-verification/brand-check.log'), Path('.build/device-verification/package-check.log')):
+              if not p.is_file():
+                  continue
+              for line in p.read_text(errors='replace').splitlines():
+                  if re.fullmatch(r'Unexplained product name in Payload/[A-Za-z0-9. /_-]{1,160}', line):
+                      print(line)
+                  if re.fullmatch(r'AssertionError: [A-Za-z0-9. /_-]{1,120}', line):
+                      print(line)
+          PY
+            exit 1
+          }
+          python3 - <<'PY'
+          import json, pathlib
+          info=json.loads(pathlib.Path(".build/device-verification/verification.json").read_text())
+          print({k:info[k] for k in ('coreTests','independentRecoveryTests','headAtStart')})
+          report=json.loads(next(pathlib.Path("Releases").glob("*/BUILD-RESULT.json")).read_text())
+          print('Verified package', {k:report[k] for k in ('sdk','architecture','ipa','version','build','signingState','ipaSHA256')})
+          PY
+          mkdir -p Scripts/Delivery
+          cat > Scripts/Delivery/recipient.pub <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAm2kEfZdZQ2CteXNK3AKr
+          B+4lCpSDkXN0RZURnEtgC0qCOh9k2CEHrUqpgPhzZlfmJF2KvZuGiYkLFLD61HYo
+          Wqe8OsXpDF6xtqNKzgm+lGaPZpMkMcU2JprBnNlfq4xAvY6qFcUShrkmsjnobS3k
+          YeDSn/PdqUIAK6Y6hEKwyLAiOFzSJdYU9dK+M5BMFnbTU561wiPu2TWhcJD36LNr
+          dQP8UGvu9LxoXHQKeIsLSI0iS6Kgun+lHU0AbOXfsG8vP/xYxv8cAm/imfBbjQM2
+          kI5H2PcyT24UlZD8Q7eoeb2SAyIp0XONRYKXOFdSgs0RZugcXqbblAE1tSy0amGj
+          U7N1pi4Afq27UZpqQkp9I3o3y2gB2G8ehw5adP5rXebe25WgRlGHqPChJmHH/hbX
+          dcQU5L9AZoaW7fx+LjTZSs4OaPoEzafWX2Jzg7YgZ94mIprFs2APd+vLabYfHkhh
+          dtSGlNUQ9iCL6QR35CRIB4zLd3yihJeNBiVS1Y+GhP6bAgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
+          .build/ci-python/bin/python Scripts/seal_ipa.py
+          if [[ -s .build/sealed/Calc84.ipa.enc && -s .build/sealed/summary.json ]]; then
+            echo "sealed=true" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+      - name: Upload ciphertext and public digest only
+        if: success() && steps.package.outputs.sealed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-Sealed-${{ github.sha }}
+          path: |
+            .build/sealed/Calc84.ipa.enc
+            .build/sealed/summary.json
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
