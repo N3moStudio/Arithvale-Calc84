@@ -1,0 +1,47 @@
+name: Calc84 landscape and older runtime checks
+on:
+  push:
+    branches: [review/runtime-33]
+permissions:
+  contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+jobs:
+  update:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983'
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f6ebe18c66dbb01567a29a008c85433ac5652c33
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: .build/previous
+          ref: 4ec5ca71ae8951b5d1460ae0e9154684359ae468
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: .build/qa
+          persist-credentials: false
+          sparse-checkout: Scripts/runtime33.py
+          sparse-checkout-cone-mode: false
+      - name: Install simulator dependencies
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+      - name: Exercise launch, accessibility and landscape calculator on the oldest available runtime
+        run: PYTHONPATH="$PWD/Scripts" python3 -u .build/qa/Scripts/runtime33.py
+      - name: Export only runtime and measurement summary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-Runtime-${{ github.sha }}
+          path: |
+            .build/continuity/checks.json
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 2
