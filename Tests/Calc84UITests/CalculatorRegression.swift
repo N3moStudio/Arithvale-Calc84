@@ -55,6 +55,10 @@ extension Calc84UITests {
 
     func testCalculatorEqualsDistinguishesEvaluationFromFreshSetup() {
         app.launch()
+        let equals = app.buttons.matching(identifier: "Equals")
+        XCTAssertTrue(equals.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(equals.count, 1)
+        XCTAssertTrue(equals.firstMatch.isHittable)
         enter("160160")
         tap("Equals")
         holdEquals()

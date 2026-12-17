@@ -104,6 +104,7 @@ jobs:
               simctl('delete', device, check=False)
           PY
   simulator:
+    needs: older
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-34'
     name: iOS · ${{ matrix.phase }}
     strategy:

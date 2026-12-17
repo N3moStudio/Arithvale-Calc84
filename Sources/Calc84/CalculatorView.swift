@@ -352,11 +352,15 @@ struct CalculatorView: View {
             } else {
                 // SwiftUI on iOS 17 can consume the tap when a high-priority hold fails.
                 // Keep the same appearance and give the native button both actions.
-                keyFace(value, side: side, utility: utility)
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                let height = min(side, Calc84Layout.keyHeightLimit)
+                CalculatorEqualsButton(evaluate: { press("=") }, hold: unlockLibrary)
+                    .frame(width: side, height: height)
+                    .background(Calc84Palette.color(.accent, theme: theme), in: Calc84Layout.keyShape(height: height))
                     .overlay {
-                        CalculatorEqualsButton(evaluate: { press("=") }, hold: unlockLibrary)
-                            .frame(width: side, height: min(side, Calc84Layout.keyHeightLimit))
+                        Text("=")
+                            .font(.system(size: min(30, side * 0.38), weight: .semibold, design: .rounded))
+                            .foregroundStyle(Calc84Palette.color(.onAccent, theme: theme))
+                            .allowsHitTesting(false).accessibilityHidden(true)
                     }
             }
         } else { keyFace(value, side: side, utility: utility) }
@@ -498,6 +502,7 @@ private struct CalculatorEqualsButton: UIViewRepresentable {
     func makeUIView(context: Context) -> Key {
         let key = Key(frame: .zero)
         key.isAccessibilityElement = true
+        key.accessibilityIdentifier = "Equals"
         key.accessibilityLabel = String(localized: "Equals")
         key.accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: String(localized: "Hold Equals")) { [weak key] _ in

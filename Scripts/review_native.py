@@ -157,6 +157,10 @@ class Review:
         if process.returncode:
             diagnostics(log)
             if name == 'calculator':
+                for issue in ('Multiple matching elements', 'No matches found', 'not hittable',
+                              'Failed to synthesize event', 'matching elements found', 'Failed to find'):
+                    if issue.lower() in log.lower():
+                        print('Calculator input issue', issue, flush=True)
                 # Only test labels from the locked calculator. No user content, values or dumps.
                 for label in ('Calculator mode', 'Scientific Calculator', 'Basic Calculator',
                               'Edit Expression', 'Delete at caret', 'History', 'Copy Result',
