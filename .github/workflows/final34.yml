@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: e5a613eac13d1239cd294126434206380f6ac184
+          ref: bc254cc2ceea15017965c3fad3aae6fb066c31e4
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: matrix.test == 'photos'

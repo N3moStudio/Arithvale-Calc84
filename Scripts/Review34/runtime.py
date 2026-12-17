@@ -3,7 +3,7 @@ from pathlib import Path
 import os,sys,subprocess,shutil,json,plistlib,re,time
 import review_native as qa
 from review_gates import ROOT, require, revision, UI, APP
-NEW='e5a613eac13d1239cd294126434206380f6ac184'
+NEW='bc254cc2ceea15017965c3fad3aae6fb066c31e4'
 OUT=ROOT/'.build/continuity'
 def installed():
     options=[]

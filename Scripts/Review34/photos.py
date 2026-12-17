@@ -10,7 +10,7 @@ from review_gates import require, ROOT, UI, SEED, revision
 
 BASE_BUILD = os.environ['BASE_BUILD']
 OLD = 'f6ebe18c66dbb01567a29a008c85433ac5652c33' if BASE_BUILD == '33' else '4ec5ca71ae8951b5d1460ae0e9154684359ae468'
-NEW = 'e5a613eac13d1239cd294126434206380f6ac184'
+NEW = 'bc254cc2ceea15017965c3fad3aae6fb066c31e4'
 BEFORE = ROOT / '.build/previous'
 OUT = ROOT / '.build/continuity'
 

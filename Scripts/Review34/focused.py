@@ -9,7 +9,7 @@ import review_native as qa
 from review_gates import require, ROOT, UI, SEED, revision
 
 OLD = '4ec5ca71ae8951b5d1460ae0e9154684359ae468'
-NEW = 'e5a613eac13d1239cd294126434206380f6ac184'
+NEW = 'bc254cc2ceea15017965c3fad3aae6fb066c31e4'
 BEFORE = ROOT / '.build/previous'
 OUT = ROOT / '.build/continuity'
 SCREENS = {'review-history','review-clear','review-filters','review-invalid','review-pending','review-progress','review-imported'}
