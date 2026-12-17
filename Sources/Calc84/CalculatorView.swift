@@ -63,73 +63,13 @@ struct CalculatorView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let availableWidth = max(197, min(geometry.size.width - 36, 390))
-            let side = max(44, min((availableWidth - 21) / 4, (geometry.size.height - 226) / 5))
-            let keyHeight = min(side, Calc84Layout.keyHeightLimit)
-            let panel = Calc84GlassGroup {
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        toolbarButton("History", symbol: "clock.arrow.circlepath") { showingHistory = true }
-                        Spacer(minLength: 2)
-                        if !textSize.isAccessibilitySize { calculatorTitle }
-                        Spacer(minLength: 2)
-                        Menu {
-                            Button(scientific ? "Basic Calculator" : "Scientific Calculator") { scientific.toggle() }
-                            Button(degrees ? "Use Radians" : "Use Degrees") { degrees.toggle() }
-                        } label: {
-                            Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44)
-                                .dynamicTypeSize(.xSmall ... .xxxLarge)
-                                .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
-                        }.accessibilityLabel("Calculator mode")
-                        toolbarButton("Settings", symbol: "gearshape") { showingSettings = true }
-                    }.font(.title3.weight(.medium)).padding(.top, 6)
-                    if textSize.isAccessibilitySize { calculatorTitle.padding(.top, 8) }
-                    Spacer(minLength: 16)
-                    calculatorDisplay(width: availableWidth - 2 * Calc84Layout.displayInset)
-                    if scientific {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
-                            ForEach(["sin", "cos", "tan", "sqrt", "ln", "log", "π", "^", "(", ")", "e", degrees ? "DEG" : "RAD"], id: \.self) { key in
-                                Button {
-                                    if key == "DEG" || key == "RAD" { degrees.toggle() } else { press(key) }
-                                } label: {
-                                    Text(key == "sqrt" ? "√" : key).font(.headline)
-                                        .frame(maxWidth: .infinity, minHeight: 44)
-                                        .contentShape(Rectangle())
-                                }.modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
-                            }
-                        }.buttonStyle(CalcKeyStyle()).padding(.bottom, 8)
-                    }
-                    VStack(spacing: 7) {
-                        HStack(spacing: 7) {
-                            HStack(spacing: 0) {
-                                Button { press("⌫") } label: {
-                                    Image(systemName: "delete.left").font(.system(size: min(26, side * 0.34)))
-                                        .frame(width: side, height: keyHeight)
-                                }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
-                                Rectangle().fill(ink.opacity(0.22))
-                                    .frame(width: 1, height: keyHeight * 0.42)
-                                    .allowsHitTesting(false).accessibilityHidden(true)
-                                Button { press("AC") } label: {
-                                    Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
-                                        .frame(width: side + 6, height: keyHeight)
-                                }.accessibilityLabel("Clear all")
-                            }.modifier(Calc84Glass(tint: glassTint, shape: Calc84Layout.keyShape(height: keyHeight), interactive: false))
-                                .contextMenu { Button("Clear Current Entry") { press("C") } }
-                            key("%", side: side, utility: true)
-                            key("÷", side: side)
-                        }
-                        ForEach([["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["+/−", "0", ".", "="]], id: \.self) { row in
-                            HStack(spacing: 7) { ForEach(row, id: \.self) { value in key(value, side: side) } }
-                        }
-                    }.buttonStyle(CalcKeyStyle()).padding(.bottom, 10)
-                // Keep the header and display readable when short windows shrink the keys.
-                }.foregroundStyle(ink).frame(width: availableWidth, alignment: .center)
-                    .frame(minHeight: geometry.size.height, alignment: .bottom).frame(maxWidth: .infinity)
-            }
-            // A keypad that fits receives taps directly. Short windows can still scroll.
-            ViewThatFits(in: .vertical) {
-                panel.fixedSize(horizontal: false, vertical: true)
-                ScrollView { panel }
+            let size = geometry.size
+            Group {
+                if size.width >= 540, size.height >= 268, size.width > size.height * 1.25 {
+                    wideCalculator(size)
+                } else {
+                    uprightCalculator(size)
+                }
             }.background { Calc84Palette.color(.canvas, theme: theme).ignoresSafeArea() }
         }
             .sheet(isPresented: $showingSettings) {
@@ -153,29 +93,11 @@ struct CalculatorView: View {
                             ContentUnavailableView("No Calculations", systemImage: "clock.arrow.circlepath",
                                                    description: Text("Tap equals to save a result here. History clears when you leave the app."))
                         } else {
-                            Text("Tap a result to use it. Touch and hold to copy it or edit the calculation.")
+                            Text("Tap a result to use it. Touch and hold to edit the calculation.")
                                 .font(.footnote).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                         }
                         ForEach(history) { item in
-                            Button {
-                                expression = item.result; result = item.result; didEvaluate = true
-                                entrySelection = nil; directCodeEntry = false; calculationError = nil; showingHistory = false
-                            } label: {
-                                VStack(alignment: .trailing, spacing: 6) {
-                                    Text(item.expression).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
-                                    Text(item.result).font(.title2).foregroundStyle(Calc84Palette.color(.text, theme: theme))
-                                }.multilineTextAlignment(.trailing)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityHint("Uses this result in the calculator.")
-                            .contextMenu {
-                                Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
-                                Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
-                            }
-                            .accessibilityAction(named: Text("Edit Expression")) { editHistoryExpression(item) }
-                            .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
+                            historyRow(item)
                         }
                     }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
                         .alert("Clear History?", isPresented: $confirmingClear) {
@@ -222,6 +144,152 @@ struct CalculatorView: View {
                     entrySelection = nil
                 }
             }
+    }
+
+    @ViewBuilder private var calculatorToolbar: some View {
+        HStack(spacing: 8) {
+            toolbarButton("History", symbol: "clock.arrow.circlepath") { showingHistory = true }
+            Spacer(minLength: 2)
+            if !textSize.isAccessibilitySize { calculatorTitle }
+            Spacer(minLength: 2)
+            Menu {
+                Button(scientific ? "Basic Calculator" : "Scientific Calculator") { scientific.toggle() }
+                Button(degrees ? "Use Radians" : "Use Degrees") { degrees.toggle() }
+            } label: {
+                Image(systemName: "plus.forwardslash.minus").frame(width: 44, height: 44)
+                    .dynamicTypeSize(.xSmall ... .xxxLarge)
+                    .modifier(Calc84Glass(tint: glassTint, shape: Circle()))
+            }.accessibilityLabel("Calculator mode")
+            toolbarButton("Settings", symbol: "gearshape") { showingSettings = true }
+        }.font(.title3.weight(.medium)).padding(.top, 6)
+        if textSize.isAccessibilitySize { calculatorTitle.padding(.top, 8) }
+    }
+
+    @ViewBuilder private var scientificKeys: some View {
+        if scientific {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+                ForEach(["sin", "cos", "tan", "sqrt", "ln", "log", "π", "^", "(", ")", "e", degrees ? "DEG" : "RAD"], id: \.self) { key in
+                    Button {
+                        if key == "DEG" || key == "RAD" { degrees.toggle() } else { press(key) }
+                    } label: {
+                        Text(key == "sqrt" ? "√" : key).font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }.modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
+                }
+            }.buttonStyle(CalcKeyStyle()).padding(.bottom, 8)
+        }
+    }
+
+    private func numberPad(side: CGFloat) -> some View {
+        let keyHeight = min(side, Calc84Layout.keyHeightLimit)
+        return VStack(spacing: 7) {
+            HStack(spacing: 7) {
+                HStack(spacing: 0) {
+                    Button { press("⌫") } label: {
+                        Image(systemName: "delete.left").font(.system(size: min(26, side * 0.34)))
+                            .frame(width: side, height: keyHeight)
+                    }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
+                    Rectangle().fill(ink.opacity(0.22))
+                        .frame(width: 1, height: keyHeight * 0.42)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                    Button { press("AC") } label: {
+                        Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
+                            .frame(width: side + 6, height: keyHeight)
+                    }.accessibilityLabel("Clear all")
+                }.modifier(Calc84Glass(tint: glassTint, shape: Calc84Layout.keyShape(height: keyHeight), interactive: false))
+                    .contextMenu { Button("Clear Current Entry") { press("C") } }
+                key("%", side: side, utility: true)
+                key("÷", side: side)
+            }
+            ForEach([["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["+/−", "0", ".", "="]], id: \.self) { row in
+                HStack(spacing: 7) { ForEach(row, id: \.self) { value in key(value, side: side) } }
+            }
+        }.buttonStyle(CalcKeyStyle()).padding(.bottom, 10)
+    }
+
+    private func uprightCalculator(_ size: CGSize) -> some View {
+        let width = max(197, min(size.width - 36, 390))
+        let side = max(44, min((width - 21) / 4, (size.height - 226) / 5))
+        let panel = Calc84GlassGroup {
+            VStack(spacing: 0) {
+                calculatorToolbar
+                Spacer(minLength: 16)
+                calculatorDisplay(width: width - 2 * Calc84Layout.displayInset)
+                scientificKeys
+                numberPad(side: side)
+            }.foregroundStyle(ink).frame(width: width)
+                .frame(minHeight: size.height, alignment: .bottom).frame(maxWidth: .infinity)
+        }
+        return ViewThatFits(in: .vertical) {
+            panel.fixedSize(horizontal: false, vertical: true)
+            ScrollView { panel }
+        }
+    }
+
+    private func wideCalculator(_ size: CGSize) -> some View {
+        // Reserve the full five rows, including four 7-point gaps and the bottom inset.
+        // Only the display column may need extra height for large type or scientific keys.
+        let side = max(44, min(88, floor((size.height - 42) / 5), floor((size.width - 306) / 4)))
+        let padWidth = side * 4 + 21
+        let columnWidth = min(390, size.width - padWidth - 56)
+        return Calc84GlassGroup {
+            HStack(spacing: 24) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        calculatorToolbar
+                        Spacer(minLength: 12)
+                        calculatorDisplay(width: columnWidth - 2 * Calc84Layout.displayInset)
+                        scientificKeys
+                    }
+                    .frame(width: columnWidth)
+                    .frame(minHeight: size.height)
+                }
+                .frame(width: columnWidth, height: size.height)
+                .scrollBounceBehavior(.basedOnSize)
+                numberPad(side: side).frame(width: padWidth)
+            }
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func historyRow(_ item: CalculationRecord) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                expression = item.result; result = item.result; didEvaluate = true
+                entrySelection = nil; directCodeEntry = false; calculationError = nil; showingHistory = false
+            } label: {
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text(item.expression).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                    Text(item.result).font(.title2).foregroundStyle(Calc84Palette.color(.text, theme: theme))
+                }.multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("Uses this result in the calculator.")
+            .contextMenu {
+                Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
+                Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
+            }
+            .accessibilityAction(named: Text("Edit Expression")) { editHistoryExpression(item) }
+            .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
+
+            Button { copyHistoryResult(item.result) } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Calc84Palette.color(.text, theme: theme))
+                    .frame(width: 44, height: 44)
+                    .background(Calc84Palette.color(.accent, theme: theme).opacity(0.12), in: Circle())
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Copy answer")
+            .accessibilityValue(Text(verbatim: item.result))
+            .accessibilityHint("Keeps your current calculation in place.")
+            .accessibilityIdentifier("history.copy")
+        }
+        .buttonStyle(.borderless)
     }
 
     private func editHistoryExpression(_ item: CalculationRecord) {

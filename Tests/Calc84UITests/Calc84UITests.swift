@@ -590,7 +590,11 @@ final class Calc84UITests: XCTestCase {
         XCTAssertTrue(nothingDeleted.waitForExistence(timeout: 5))
         libraryTab.tap()
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 5))
-        tap("Show All Snaps")
+        let allSnaps = app.buttons["Show All Snaps"].firstMatch
+        XCTAssertTrue(allSnaps.isHittable)
+        XCTAssertGreaterThanOrEqual(allSnaps.frame.height, 43.9)
+        allSnaps.tap()
+        XCTAssertTrue(app.buttons["Add Photos or Files"].waitForExistence(timeout: 5))
         tap("Sort Snaps")
         XCTAssertTrue(app.buttons["Date Imported"].waitForExistence(timeout: 5))
         app.buttons["Date Imported"].tap()
@@ -660,6 +664,13 @@ final class Calc84UITests: XCTestCase {
         let namesOnly = app.textFields["Search names, albums or tags"]
         XCTAssertTrue(namesOnly.waitForExistence(timeout: 5))
         namesOnly.tap(); namesOnly.typeText("no-such-photo\n")
+        let clear = app.buttons["Clear Search"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 8))
+        XCTAssertTrue(clear.isHittable)
+        clear.tap()
+        XCTAssertFalse(app.buttons["Clear Search Query"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        namesOnly.typeText("no-such-photo\n")
         tap("Photo Indexing")
         XCTAssertTrue(indexing.waitForExistence(timeout: 5))
         indexingToggle.tap()

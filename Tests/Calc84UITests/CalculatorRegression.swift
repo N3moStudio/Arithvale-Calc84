@@ -41,14 +41,19 @@ extension Calc84UITests {
             Thread.sleep(forTimeInterval: 0.25)
         }
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
-        // In a short landscape window SwiftUI can omit the bottom row from
-        // the accessibility tree until the scroll view exposes it.
-        let equals = app.buttons["Equals"]
-        if !equals.waitForExistence(timeout: 3) || !equals.isHittable { app.swipeUp() }
-        XCTAssertTrue(equals.waitForExistence(timeout: 8))
-        XCTAssertTrue(equals.isHittable)
-        XCTAssertGreaterThanOrEqual(equals.frame.height, 43.9)
+        // The basic keypad and toolbar must be usable at the same time, without a scroll.
+        XCTAssertTrue(app.buttons["Equals"].waitForExistence(timeout: 8))
+        for key in ["History", "Settings", "Calculator mode", "Clear all", "1", "0", "Multiply", "Equals"] {
+            let button = app.buttons[key].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5), key)
+            XCTAssertTrue(button.isHittable, key)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.9, key)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 43.9, key)
+        }
+        XCTAssertLessThan(calculatorReadout.frame.midX, app.buttons["1"].frame.minX)
+        XCTAssertEqual(calculatorReadout.value as? String, "5")
         tap("Multiply"); tap("4"); tap("Equals")
+        XCTAssertEqual(calculatorReadout.value as? String, "20")
         device.orientation = .portrait
         XCTAssertTrue(calculatorReadout.waitForExistence(timeout: 12))
         XCTAssertEqual(calculatorReadout.value as? String, "20")

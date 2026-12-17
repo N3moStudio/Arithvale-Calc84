@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   inspect:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-34'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-35'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

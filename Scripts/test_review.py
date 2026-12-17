@@ -87,7 +87,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_review_upload_allowlist(self):
         review = (ROOT / '.github/workflows/ipa.yml').read_text()
-        self.assertIn('review/native-34', review)
+        self.assertIn('review/native-35', review)
         self.assertIn('Scripts/seal_ipa.py', review)
         self.assertIn('Scripts/verify_release.py --ipa', review)
         self.assertIn('phase: [' + ', '.join(PHASES) + ']', review)

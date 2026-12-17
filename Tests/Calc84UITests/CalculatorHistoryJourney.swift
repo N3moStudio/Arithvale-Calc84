@@ -1,6 +1,24 @@
 import XCTest
 
 extension Calc84UITests {
+    func testCalculatorHistoryCopyButtonLeavesTheEntryAndHistoryIntact() {
+        app.launch()
+        enter("9"); tap("Multiply"); tap("4"); tap("Equals")
+        enter("81"); tap("History")
+        let copy = app.buttons["history.copy"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 8))
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertGreaterThanOrEqual(copy.frame.height, 43.9)
+        XCTAssertGreaterThanOrEqual(copy.frame.width, 43.9)
+        XCTAssertEqual(copy.value as? String, "36")
+        copy.tap()
+        XCTAssertTrue(app.navigationBars["History"].isHittable)
+        XCTAssertTrue(copy.exists)
+        tap("Done")
+        let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
+        XCTAssertEqual(display.value as? String, "81")
+    }
+
     func testCalculatorHistoryClearRequiresConfirmationAndPreservesCurrentEntry() {
         app.launch()
         tap("7"); tap("Add"); tap("6"); tap("Equals")

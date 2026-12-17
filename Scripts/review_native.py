@@ -320,7 +320,8 @@ class Review:
             print('Device', label, device, self.runtime, flush=True)
             with self.fresh(types[device]):
                 test = UI + '/' + UI + '/testCalculatorAcceptsOffCenterAndRapidKeypadTaps'
-                self.xcode(label, {test})
+                rotation = UI + '/' + UI + '/testCalculatorChainsAcrossRotation'
+                self.xcode(label, {test, rotation})
                 self.report['devices'][label] = device
 
     def run(self):

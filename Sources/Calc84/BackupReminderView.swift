@@ -22,28 +22,52 @@ struct BackupReminderView: View {
     var body: some View {
         Group {
             if due && !vault.busy && vault.photoImportReview == nil && vault.fileImportReview == nil {
-                HStack(alignment: .top, spacing: 6) {
+                let layout = textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+                layout {
                     Button(action: open) {
-                        HStack(alignment: .top, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
                             if !textSize.isAccessibilitySize {
                                 Image(systemName: "externaldrive.badge.exclamationmark")
-                                    .font(.system(size: 18)).padding(.top, 3)
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(Calc84Palette.color(.accent, theme: theme))
+                                    .accessibilityHidden(true)
                             }
                             // Accessibility text gets the available width instead
-                            // of competing with a scaled Label icon and close glyph.
+                            // of competing with the icon and reminder action.
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Time for a backup").font(.subheadline.weight(.semibold))
                                 Text("Save changes to Files.").font(.caption)
                                     .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
                             }.multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Calc84Palette.color(.muted, theme: theme))
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("backup.reminder.open")
-                    Button("Remind Me Tomorrow", systemImage: "xmark") {
+                        .accessibilityHint("Opens Backups.")
+                    Button {
                         snoozed = Date().addingTimeInterval(24 * 60 * 60).timeIntervalSince1970
-                    }.labelStyle(.iconOnly).font(.system(size: 17, weight: .medium))
-                        .frame(width: 44, height: 44)
-                        .accessibilityShowsLargeContentViewer { Label("Remind Me Tomorrow", systemImage: "xmark") }
+                    } label: {
+                        Label("Tomorrow", systemImage: "clock")
+                            .labelStyle(.titleAndIcon)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Calc84Palette.color(.text, theme: theme))
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(Calc84Palette.color(.text, theme: theme).opacity(0.08), in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: true)
+                    .accessibilityLabel("Remind Me Tomorrow")
+                    .accessibilityIdentifier("backup.reminder.snooze")
                 }.padding(10).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 14).padding(.bottom, 8)
             }

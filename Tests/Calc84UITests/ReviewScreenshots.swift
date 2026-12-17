@@ -50,6 +50,17 @@ extension Calc84UITests {
         XCTAssertTrue(app.staticTexts["1 Snap Selected"].waitForExistence(timeout: 10))
         try recordReview("review-selection")
         tap("Cancel")
+        #if !CALC84_BASELINE
+        let snooze = app.buttons["backup.reminder.snooze"]
+        let reminder = app.buttons["backup.reminder.open"]
+        XCTAssertTrue(snooze.waitForExistence(timeout: 8))
+        XCTAssertTrue(reminder.isHittable)
+        XCTAssertGreaterThanOrEqual(snooze.frame.height, 43.9)
+        snooze.tap()
+        XCTAssertTrue(snooze.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(reminder.exists)
+        XCTAssertTrue(app.buttons["1 Snap"].exists)
+        #endif
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         photo.tap()
         XCTAssertTrue(app.buttons["Snap Options"].waitForExistence(timeout: 10))

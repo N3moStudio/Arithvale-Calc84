@@ -349,15 +349,27 @@ private struct LibraryPane: View {
             Text(!search.isEmpty ? (photoIndexingEnabled ? "Try a different name, album, tag or word inside an indexed photo." : "Try a different name, album or tag. Turn on Photo Indexing to search words in photos.")
                 : filter == "Recently Deleted" ? "Deleted items stay here until you remove them permanently."
                 : filter == "Favorites" ? "Open a snap and use its options menu to add it to Favs."
+                : filter == "Photos" ? "Tap + to add photos, or clear this filter to see everything."
+                : filter == "Videos" ? "Tap + to add videos, or clear this filter to see everything."
                 : filteringUnfiledSnaps ? "Snaps appear here until you add them to an album."
                 : filter.hasPrefix("album:") ? "Select snaps in Library and choose Add to Album."
                 : LibrarySmartAlbum(route: filter)?.detail ?? "Tap + to add photos, videos, files or a backup.")
         } actions: {
             if !search.isEmpty {
-                if !photoIndexingEnabled { Button("Photo Indexing") { showingPhotoIndexing = true } }
-                Button("Clear Search", action: clearSearch)
+                VStack(spacing: 8) {
+                    Button("Clear Search", systemImage: "xmark.circle", action: clearSearch)
+                        .buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+                    if !photoIndexingEnabled {
+                        Button("Photo Indexing") { showingPhotoIndexing = true }
+                            .frame(minHeight: 44)
+                    }
+                }
             }
-            else if !showingAlbums && filter != "All" { Button("Show All Snaps", action: resetFilter) }
+            else if !showingAlbums && filter != "All" {
+                Button("Show All Snaps", systemImage: "rectangle.grid.2x2", action: resetFilter)
+                    .buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+                    .accessibilityHint("Clears the current library filter.")
+            }
             else if pageTab == .library && filter == "All" && !selecting && !vault.busy {
                 Button { adding = true } label: {
                     Label("Add Photos or Files", systemImage: "plus")
