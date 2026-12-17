@@ -46,6 +46,7 @@ UI_TEST=r'''
 import XCTest
 extension Calc84UITests {
     func testMeasuredCalculatorLaunchAndScroll() {
+        continueAfterFailure = true
         for _ in 0..<3 {
             app.terminate()
             let start = Date()
@@ -54,8 +55,22 @@ extension Calc84UITests {
             print("QA33 launchMs=\(Int(Date().timeIntervalSince(start) * 1000))")
         }
         let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
-        tap("2"); tap("Add"); tap("3"); tap("Equals")
-        XCTAssertEqual(display.value as? String, "5")
+        func read(_ expected: String) {
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline && (!display.exists || display.value as? String != expected) { Thread.sleep(forTimeInterval: 0.25) }
+            let val = display.exists ? display.value as? String : nil
+            let observations = ["0","2","2+","2+3","5","5×4","20","7","23","2+3×4"]
+            let index = observations.firstIndex(of: val ?? "") ?? (display.exists ? 90 : 91)
+            print("QA33 readoutIndex=\(index)")
+            let byLabel = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@ AND value == %@", "Calculator display", expected)).firstMatch
+            print("QA33 correctByLabel=\(byLabel.exists)")
+            XCTAssertTrue(val == expected || byLabel.exists)
+        }
+        app.buttons["Clear all"].tap()
+        app.buttons["2"].tap(); app.buttons["Add"].tap(); app.buttons["3"].tap()
+        app.buttons["Equals"].tap()
+        capture("review-sum")
+        read("5")
         let device = XCUIDevice.shared
         defer { device.orientation = .portrait }
         device.orientation = .landscapeLeft
@@ -69,16 +84,18 @@ extension Calc84UITests {
         app.swipeUp()
         let equals = app.buttons["Equals"]
         if !equals.isHittable { app.swipeUp() }
+        capture("review-landscape")
         XCTAssertTrue(equals.isHittable)
         XCTAssertGreaterThanOrEqual(equals.frame.height,43.9)
         XCTAssertGreaterThanOrEqual(equals.frame.width,43.9)
         tap("Multiply"); tap("4"); tap("Equals")
         app.swipeDown()
         device.orientation = .portrait
-        XCTAssertTrue(display.waitForExistence(timeout: 12))
-        XCTAssertEqual(display.value as? String,"20")
+        Thread.sleep(forTimeInterval: 1.2)
+        capture("review-product")
+        read("20")
         tap("7")
-        XCTAssertEqual(display.value as? String,"7")
+        read("7")
     }
 }
 '''
@@ -136,7 +153,9 @@ def run():
         qa.simctl('shutdown',device)
         qa.boot(device)
         qa.simctl('ui',device,'increase_contrast','enabled',check=False)
-        for number,folder in [('32',BEFORE),('33',ROOT)]:
+        failures=[]
+        OUT.mkdir(exist_ok=True)
+        for number,folder in [('33',ROOT),('32',BEFORE)]:
             review.path=folder/'.build/simulator'
             review.xcode('build'+number)
             app=review.product_path('Calc84')
@@ -148,16 +167,29 @@ def run():
             if number=='33':
                 methods.add(UI+'/'+UI+'/testCalculatorAcceptsOffCenterAndRapidKeypadTaps')
                 methods.add(UI+'/'+UI+'/testCalculatorRepeatedEqualsChainsFromTheResultAndDigitsStartFresh')
-            review.xcode('scenario'+number,methods)
+            try:
+                review.xcode('scenario'+number,methods)
+            except SystemExit:
+                failures.append(number)
+            result=review.path/('scenario'+number+'.xcresult')
+            if result.exists():
+                raw=review.path/'measured'
+                subprocess.run(['xcrun','xcresulttool','export','attachments','--path',result,'--output-path',raw],stdout=subprocess.DEVNULL,check=True)
+                qa.SCREEN_NAMES={'review-sum','review-landscape','review-product'}
+                try:
+                    metrics['screens']=qa.export_screens(raw,OUT/number)
+                except ValueError:
+                    print('No measured screenshots',number)
             log=(review.path/('scenario'+number+'.log')).read_text(errors='replace')
-            for key in ['launchMs','scrollPairMs','reducedTransparency','darkerColors']:
+            for key in ['launchMs','scrollPairMs','reducedTransparency','darkerColors','readoutIndex','correctByLabel']:
                 entries=re.findall(r'QA33 '+key+r'=(true|false|[0-9]+)\b',log)
                 metrics[key]=[json.loads(v) for v in entries]
             report['measurements'][number]=metrics
             print('Build',number,metrics,flush=True)
         report['runs']=review.report['runs']
-        OUT.mkdir(exist_ok=True)
+        report['failedBuilds']=failures
         (OUT/'checks.json').write_text(json.dumps(report,indent=2))
+        require(not failures,'Runtime check failed')
     finally:
         qa.simctl('shutdown',device,check=False)
         qa.simctl('delete',device,check=False)

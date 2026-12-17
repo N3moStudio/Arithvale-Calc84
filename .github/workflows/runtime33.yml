@@ -36,12 +36,14 @@ jobs:
           python3 Scripts/prepare_mega.py --simulator
       - name: Exercise launch, accessibility and landscape calculator on the oldest available runtime
         run: PYTHONPATH="$PWD/Scripts" python3 -u .build/qa/Scripts/runtime33.py
-      - name: Export only runtime and measurement summary
+      - name: Export summary and synthetic calculator captures only
+        if: ${{ !cancelled() && hashFiles('.build/continuity/checks.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calc84-Runtime-${{ github.sha }}
           path: |
             .build/continuity/checks.json
+            .build/continuity/*/review-*.png
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 2
