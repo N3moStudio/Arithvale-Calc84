@@ -15,6 +15,10 @@ extension Calc84UITests {
         XCTAssertTrue(equation.waitForExistence(timeout: 5))
         XCTAssertTrue(equation.isHittable)
         XCTAssertGreaterThanOrEqual(equation.frame.height, 43.9)
+        XCTAssertGreaterThanOrEqual(equation.frame.width, 43.9)
+        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "9×4")).firstMatch
+        XCTAssertTrue(result.isHittable)
+        XCTAssertGreaterThanOrEqual(result.frame.height, 43.9)
         XCTAssertEqual(equation.value as? String, "9×4 = 36")
         let bar = app.navigationBars["History"].firstMatch
         XCTAssertGreaterThan(bar.frame.minY, app.frame.height * 0.32)

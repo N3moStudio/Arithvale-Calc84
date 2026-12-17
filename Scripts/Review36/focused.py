@@ -9,7 +9,7 @@ import review_native as qa
 from review_gates import require, ROOT, UI, SEED, revision
 
 OLD = '4ec5ca71ae8951b5d1460ae0e9154684359ae468'
-NEW = '36d408383f4b1986542b3b17f8b12140ff42af0a'
+NEW = 'afba352db6e3b73790c9b4375f17638bd04b2f39'
 BEFORE = ROOT / '.build/previous'
 OUT = ROOT / '.build/continuity'
 SCREENS = {'review-basic','review-scientific','review-expanded','review-history','review-clear','review-filters','review-invalid','review-pending','review-progress','review-imported'}
@@ -53,6 +53,10 @@ extension Calc84UITests {
         XCTAssertTrue(copy.isHittable && equation.isHittable)
         XCTAssertEqual(equation.value as? String, "7+6 = 13")
         XCTAssertEqual(copy.value as? String, "13")
+        for control in [result, copy, equation] {
+            XCTAssertGreaterThanOrEqual(control.frame.height, 43.9)
+            XCTAssertGreaterThanOrEqual(control.frame.width, 43.9)
+        }
         capture("review-history")
         let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09))
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -lower * 0.8)))
@@ -60,6 +64,10 @@ extension Calc84UITests {
         while Date() < timeout && bar.frame.minY > lower * 0.55 { Thread.sleep(forTimeInterval: 0.15) }
         XCTAssertLessThan(bar.frame.minY, lower * 0.55)
         XCTAssertTrue(copy.isHittable && equation.isHittable)
+        for control in [result, copy, equation] {
+            XCTAssertGreaterThanOrEqual(control.frame.height, 43.9)
+            XCTAssertGreaterThanOrEqual(control.frame.width, 43.9)
+        }
         capture("review-expanded")
         equation.tap()
         copy.tap()
