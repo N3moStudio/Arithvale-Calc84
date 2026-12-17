@@ -84,27 +84,34 @@ jobs:
         run: |
           export CALC84_SIMULATOR_RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-${TARGET_IOS/./-}"
           PYTHONPATH=Scripts python3 -u - <<'PY'
-          from review_native import Review, SIM, simctl, boot, UI
-          import os
+          from review_native import Review, SIM, simctl, boot, UI, APP, BUNDLE
+          import os, time
           runtime = os.environ['CALC84_SIMULATOR_RUNTIME']
           device = simctl('create', 'Calc84 Input', 'com.apple.CoreSimulator.SimDeviceType.iPhone-15', runtime)
           try:
               (SIM / 'device-id.txt').write_text(device)
               review = Review('compatibility')
+              # Finish first-boot initialization before launching the UI test runner.
+              boot(device)
+              simctl('shutdown', device)
               boot(device)
               simctl('ui', device, 'increase_contrast', 'enabled')
               review.xcode('build')
+              simctl('install', device, review.product_path('Calc84'))
+              simctl('launch', device, BUNDLE)
+              time.sleep(10)
+              simctl('terminate', device, BUNDLE)
+              host = APP + '/BackupPresentationTests/testBuiltApplicationDeclaresBackgroundTaskWithoutIncomingShareRoutes'
               names = ['AcceptsOffCenterAndRapidKeypadTaps','RepeatedEqualsChainsFromTheResultAndDigitsStartFresh',
                        'ShortTapEvaluatesWhileHoldPreservesAnOrdinaryExpression',
                        'EqualsDistinguishesEvaluationFromFreshSetup', 'ChainsAcrossRotation']
-              review.xcode('calculator', {UI + '/' + UI + '/testCalculator' + name for name in names})
+              review.xcode('calculator', {host} | {UI + '/' + UI + '/testCalculator' + name for name in names})
               print('Calculator verified', runtime, review.report['sha'], review.report['source'])
           finally:
               simctl('shutdown', device, check=False)
               simctl('delete', device, check=False)
           PY
   simulator:
-    needs: older
     if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-34'
     name: iOS · ${{ matrix.phase }}
     strategy:

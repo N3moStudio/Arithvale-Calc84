@@ -161,6 +161,11 @@ class Review:
                               'Failed to synthesize event', 'matching elements found', 'Failed to find'):
                     if issue.lower() in log.lower():
                         print('Calculator input issue', issue, flush=True)
+                for marker in ('Test runner exited', 'Failed to establish communication', 'testmanagerd',
+                               'Test runner never began', 'Timed out waiting for', 'Failed to start',
+                               'Lost connection to the application', 'Failed to launch', 'Unable to boot'):
+                    if marker.lower() in log.lower():
+                        print('Calculator simulator issue', marker, flush=True)
                 # Only test labels from the locked calculator. No user content, values or dumps.
                 for label in ('Calculator mode', 'Scientific Calculator', 'Basic Calculator',
                               'Edit Expression', 'Delete at caret', 'History', 'Copy Result',

@@ -41,8 +41,11 @@ extension Calc84UITests {
             Thread.sleep(forTimeInterval: 0.25)
         }
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        // In a short landscape window SwiftUI can omit the bottom row from
+        // the accessibility tree until the scroll view exposes it.
         let equals = app.buttons["Equals"]
-        if !equals.isHittable { app.swipeUp() }
+        if !equals.waitForExistence(timeout: 3) || !equals.isHittable { app.swipeUp() }
+        XCTAssertTrue(equals.waitForExistence(timeout: 8))
         XCTAssertTrue(equals.isHittable)
         XCTAssertGreaterThanOrEqual(equals.frame.height, 43.9)
         tap("Multiply"); tap("4"); tap("Equals")
