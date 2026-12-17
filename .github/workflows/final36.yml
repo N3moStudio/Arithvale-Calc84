@@ -1,0 +1,64 @@
+name: Calc84 build 36 update and input checks
+on:
+  push:
+    branches: [review/validation-36]
+permissions:
+  contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+jobs:
+  update:
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/validation-36'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { test: photos, report: Photos, build: '32', previous: '4ec5ca71ae8951b5d1460ae0e9154684359ae468' }
+          - { test: photos, report: Direct, build: '33', previous: 'f6ebe18c66dbb01567a29a008c85433ac5652c33' }
+          - { test: photos, report: From34, build: '34', previous: 'bc254cc2ceea15017965c3fad3aae6fb066c31e4' }
+          - { test: runtime, report: Runtime }
+          - { test: focused, report: Focused }
+          - { test: text, report: Text }
+    name: Verify · ${{ matrix.report }}
+    runs-on: ${{ matrix.test == 'runtime' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 95
+    env:
+      BASE_BUILD: ${{ matrix.build }}
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 36d408383f4b1986542b3b17f8b12140ff42af0a
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.test == 'photos'
+        with:
+          path: .build/previous
+          ref: ${{ matrix.previous }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: .build/qa
+          persist-credentials: false
+          sparse-checkout: Scripts/Review36
+      - name: Install simulator dependencies
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          python3 Scripts/prepare_mega.py --simulator
+      - name: Run the native check against the pinned app with disposable data
+        run: PYTHONPATH="$PWD/Scripts" python3 -u .build/qa/Scripts/Review36/${{ matrix.test }}.py
+      - name: Save only sanitized checks and allowlisted synthetic screens
+        if: ${{ !cancelled() && (hashFiles('.build/continuity/checks.json') != '' || hashFiles('.build/continuity/review-*.png') != '') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Calc84-${{ matrix.report }}-${{ github.sha }}
+          path: |
+            .build/continuity/checks.json
+            .build/continuity/review-*.png
+            .build/continuity/36/review-*.png
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 2
