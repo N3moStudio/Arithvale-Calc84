@@ -32,12 +32,14 @@ jobs:
           python3 Scripts/prepare_mega.py --simulator
       - name: Exercise controls, cancel and retry the Files picker and import a sample on a fresh install
         run: PYTHONPATH="$PWD/Scripts" python3 -u .build/qa/Scripts/text33.py
-      - name: Export only test summary
+      - name: Export only test summary or synthetic picker captures
+        if: ${{ !cancelled() && (hashFiles('.build/continuity/review-*.png') != '' || hashFiles('.build/continuity/checks.json') != '') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calc84-Text-${{ github.sha }}
           path: |
             .build/continuity/checks.json
+            .build/continuity/review-*.png
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 2

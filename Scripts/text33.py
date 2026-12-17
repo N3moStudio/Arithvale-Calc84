@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import review_native as qa
@@ -26,18 +27,34 @@ def prepare():
     picker=ROOT/'Tests/Calc84UITests/FilesImportJourney.swift'
     change(picker,'let deadline = Date().addingTimeInterval(35)','let deadline = Date().addingTimeInterval(100)')
     change(picker,'XCTAssertTrue(destination.waitForExistence(timeout: 20)','XCTAssertTrue(destination.waitForExistence(timeout: 85)')
-    change(picker,'let open = picker.buttons["Open"]','let open = hostOpenButton(picker)')
-    change(picker,'    private func selectSample(','''    private func hostOpenButton(_ picker: XCUIElement) -> XCUIElement {
-        let local = picker.buttons["Open"]
-        return local.exists ? local : app.buttons["Open"].firstMatch
-    }
-
-    private func selectSample(''')
+    change(picker,'let open = picker.buttons["Open"]','''let open = app.buttons.matching(NSPredicate(format:"label == %@ OR label BEGINSWITH %@", "Open", "Open (")).firstMatch''')
     change(picker,'        let thumb = cell.images.firstMatch','''        if name == "River-reading-52.txt" {
-            cell.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.4)).tap()
+            if !cell.isHittable { app.swipeUp() }
+            XCTAssertTrue(cell.isHittable)
+            cell.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            if filesNavigation(app).exists && cell.exists { capture("review-picker") }
         } else {
         let thumb = cell.images.firstMatch''')
     change(picker,'        // Single-file pickers','        }\n        // Single-file pickers')
+    change(picker,'        var confirmations = 0','''        var confirmations = 0
+        var attempts = 0''')
+    change(picker,'            // Retry a missed tap',r'''            if name == "River-reading-52.txt" && attempts < 3 {
+                print("QAFile open=\(open.exists && open.isEnabled && open.isHittable) selected=\(cell.exists && cell.isSelected) alert=\(app.alerts.firstMatch.exists) attempts=\(attempts) confirmations=\(confirmations)")
+                if confirmations == 0 && !(open.exists && open.isEnabled) && cell.exists && cell.isHittable && !cell.isSelected && !app.alerts.firstMatch.exists {
+                    if attempts == 1 {
+                        cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5,dy: 0.27)).tap()
+                    } else if attempts == 2 && cell.images.firstMatch.exists && cell.images.firstMatch.isHittable {
+                        cell.images.firstMatch.tap()
+                    }
+                }
+                attempts += 1
+            }
+            // Retry a missed tap''')
+    change(picker,'        // The filename alone','''        if name == "River-reading-52.txt" && picker.exists {
+            capture("review-picker-still-open")
+        }
+        // The filename alone''')
     with (ROOT/'Tests/Calc84UITests/FilesImportJourney.swift').open('a') as stream:
         stream.write("""
 extension Calc84UITests {
@@ -117,6 +134,13 @@ def run():
                 for label in ['Invalid-sample.calc84backup','River-reading-52.txt']:
                     for marker in ['Files still open for ','Expected Calc84 to handle fixture ']:
                         if marker+label in report:print('Controlled picker diagnostic',marker,label,flush=True)
+                for line in re.findall(r'QAFile open=(?:true|false) selected=(?:true|false) alert=(?:true|false) attempts=\d+ confirmations=\d+',report):
+                    print(line,flush=True)
+                raw=qa.SIM/'text-screens'
+                subprocess.run(['xcrun','xcresulttool','export','attachments','--path',qa.SIM/'controls.xcresult','--output-path',raw],stdout=subprocess.DEVNULL,check=True)
+                qa.SCREEN_NAMES={'review-picker','review-picker-still-open'}
+                try:qa.export_screens(raw,OUT)
+                except ValueError:pass
                 raise
         (OUT/'checks.json').write_text(json.dumps(dict(after=NEW,sampleMiB=192,
             runs=review.report['runs'],sampleFormat="txt",cancelAndRetry=True,rejectedInvalidBackup=True,imported=1),indent=2))
