@@ -29,6 +29,41 @@ extension Calc84UITests {
         XCTAssertEqual(calculatorReadout.value as? String, "11")
     }
 
+    func testCalculatorChainsAcrossRotation() {
+        app.launch()
+        enter("2"); tap("Add"); tap("3"); tap("Equals")
+        XCTAssertEqual(calculatorReadout.value as? String, "5")
+        let device = XCUIDevice.shared
+        defer { device.orientation = .portrait }
+        device.orientation = .landscapeLeft
+        let deadline = Date().addingTimeInterval(15)
+        while app.frame.width <= app.frame.height && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        let equals = app.buttons["Equals"]
+        if !equals.isHittable { app.swipeUp() }
+        XCTAssertTrue(equals.isHittable)
+        XCTAssertGreaterThanOrEqual(equals.frame.height, 43.9)
+        tap("Multiply"); tap("4"); tap("Equals")
+        device.orientation = .portrait
+        XCTAssertTrue(calculatorReadout.waitForExistence(timeout: 12))
+        XCTAssertEqual(calculatorReadout.value as? String, "20")
+        tap("7")
+        XCTAssertEqual(calculatorReadout.value as? String, "7")
+    }
+
+    func testCalculatorEqualsDistinguishesEvaluationFromFreshSetup() {
+        app.launch()
+        enter("160160")
+        tap("Equals")
+        holdEquals()
+        XCTAssertFalse(app.staticTexts["A space of your own."].exists)
+        enter("160160")
+        holdEquals()
+        XCTAssertTrue(app.staticTexts["A space of your own."].waitForExistence(timeout: 15))
+    }
+
     func testCalculatorDecimalPointAndRoundingInCommaDecimalRegion() {
         app.launchArguments += ["-AppleLocale", "fr_FR"]
         app.launch()

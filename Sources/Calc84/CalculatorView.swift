@@ -347,12 +347,27 @@ struct CalculatorView: View {
     }
     @ViewBuilder private func key(_ value: String, side: CGFloat, utility: Bool = false) -> some View {
         if value == "=" {
-            keyFace(value, side: side, utility: utility)
-                // Recognize at the threshold while still held; a short tap remains Equals.
-                .highPriorityGesture(LongPressGesture(minimumDuration: 0.5, maximumDistance: 10)
-                    .onEnded { _ in unlockLibrary() })
-                .accessibilityAction(named: "Hold Equals") { unlockLibrary() }
+            if #available(iOS 26.0, *) {
+                modernEquals(side: side)
+            } else {
+                // SwiftUI on iOS 17 can consume the tap when a high-priority hold fails.
+                // Keep the same appearance and give the native button both actions.
+                keyFace(value, side: side, utility: utility)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                    .overlay {
+                        CalculatorEqualsButton(evaluate: { press("=") }, hold: unlockLibrary)
+                            .frame(width: side, height: min(side, Calc84Layout.keyHeightLimit))
+                    }
+            }
         } else { keyFace(value, side: side, utility: utility) }
+    }
+
+    private func modernEquals(side: CGFloat) -> some View {
+        keyFace("=", side: side, utility: false)
+            // Recognize at the threshold while still held; a short tap remains Equals.
+            .highPriorityGesture(LongPressGesture(minimumDuration: 0.5, maximumDistance: 10)
+                .onEnded { _ in unlockLibrary() })
+            .accessibilityAction(named: "Hold Equals") { unlockLibrary() }
     }
     private func keyFace(_ value: String, side: CGFloat, utility: Bool) -> some View {
         let operation = ["÷", "×", "−", "+", "="].contains(value)
@@ -453,6 +468,56 @@ struct CalculatorView: View {
         ["2nd": "Scientific functions", "⌫": "Delete last character", "AC": "Clear all", "C": "Clear current entry", "+/−": "Change sign",
          "÷": "Divide", "×": "Multiply", "−": "Subtract", "+": "Add", "=": "Equals",
          "^": "Power", "sqrt": "Square root", "π": "Pi", "%": "Percent" ][key] ?? key
+    }
+}
+
+// A recognized long press cancels the button tracking before it can send touchUpInside.
+// A short tap follows UIButton's ordinary activation path, including VoiceOver.
+private struct CalculatorEqualsButton: UIViewRepresentable {
+    let evaluate: () -> Void
+    let hold: () -> Void
+
+    final class Key: UIButton {
+        var evaluate: (() -> Void)?
+        var hold: (() -> Void)?
+        override var isHighlighted: Bool {
+            didSet { backgroundColor = isHighlighted ? UIColor.black.withAlphaComponent(0.16) : .clear }
+        }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.cornerRadius = min(bounds.width, bounds.height) / 2
+        }
+        @objc func calculate() { evaluate?() }
+        @objc func longPress(_ gesture: UILongPressGestureRecognizer) {
+            guard gesture.state == .began else { return }
+            cancelTracking(with: nil)
+            hold?()
+        }
+    }
+
+    func makeUIView(context: Context) -> Key {
+        let key = Key(frame: .zero)
+        key.isAccessibilityElement = true
+        key.accessibilityLabel = String(localized: "Equals")
+        key.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: String(localized: "Hold Equals")) { [weak key] _ in
+                guard let action = key?.hold else { return false }
+                action()
+                return true
+            }
+        ]
+        key.addTarget(key, action: #selector(Key.calculate), for: .touchUpInside)
+        let recognizer = UILongPressGestureRecognizer(target: key, action: #selector(Key.longPress(_:)))
+        recognizer.minimumPressDuration = 0.5
+        recognizer.allowableMovement = 10
+        recognizer.cancelsTouchesInView = true
+        key.addGestureRecognizer(recognizer)
+        return key
+    }
+
+    func updateUIView(_ key: Key, context: Context) {
+        key.evaluate = evaluate
+        key.hold = hold
     }
 }
 
