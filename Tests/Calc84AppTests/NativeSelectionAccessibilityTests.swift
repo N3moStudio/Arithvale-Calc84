@@ -1,5 +1,23 @@
 import UIKit
 import XCTest
+@testable import Calc84
+
+@MainActor
+final class CalculatorCopyTests: XCTestCase {
+    func testLocalCopySeparatesEquationExpressionAndAnswer() throws {
+        let name = UIPasteboard.Name(rawValue: "studio.n3mo.calc84.tests." + UUID().uuidString)
+        let board = try XCTUnwrap(UIPasteboard(name: name, create: true))
+        defer { UIPasteboard.remove(withName: name) }
+        let record = CalculationRecord(expression: "9×4", result: "36", degrees: true, scientific: false)
+        record.copy(.equation, to: board)
+        XCTAssertEqual(board.string, "9×4 = 36")
+        record.copy(.answer, to: board)
+        XCTAssertEqual(board.string, "36")
+        record.copy(.expression, to: board)
+        XCTAssertEqual(board.string, "9×4")
+        XCTAssertEqual(board.numberOfItems, 1)
+    }
+}
 
 @MainActor
 final class NativeSelectionAccessibilityTests: XCTestCase {

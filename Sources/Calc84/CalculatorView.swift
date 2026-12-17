@@ -9,12 +9,42 @@ enum CalcTheme {
     static var display: Color { Calc84Palette.color(.surface) }
 }
 
-private struct CalculationRecord: Identifiable {
+struct CalculationRecord: Identifiable {
     let id = UUID()
     let expression: String
     let result: String
     let degrees: Bool
     let scientific: Bool
+
+    enum Part { case answer, expression, equation }
+
+    func text(for part: Part) -> String {
+        switch part {
+        case .answer: return result
+        case .expression: return expression
+        case .equation: return "\(expression) = \(result)"
+        }
+    }
+
+    @MainActor func copy(_ part: Part, to pasteboard: UIPasteboard) {
+        pasteboard.setItems([[UTType.utf8PlainText.identifier: text(for: part)]], options: [.localOnly: true])
+    }
+}
+
+private struct HistorySurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if reduceTransparency || contrast == .increased {
+            content.presentationBackground(Color(uiColor: .systemBackground))
+        } else if #available(iOS 26.0, *) {
+            // The system owns the glass at the medium detent and the transition to full height.
+            content
+        } else {
+            content.presentationBackground(.thinMaterial)
+        }
+    }
 }
 
 struct CalculatorView: View {
@@ -46,6 +76,8 @@ struct CalculatorView: View {
     @State private var showingHistory = false
     @State private var confirmingClear = false
     @State private var copyNotice: UUID?
+    @State private var copyMessage = ""
+    @State private var historyHeight: PresentationDetent = .medium
     @State private var showingSettings = false
     @State private var history: [CalculationRecord] = []
     private var ink: Color { Calc84Palette.color(.text, theme: theme) }
@@ -87,43 +119,10 @@ struct CalculatorView: View {
                 }.tint(Calc84Palette.color(.accent, theme: theme))
             }
             .sheet(isPresented: $showingHistory) {
-                NavigationStack {
-                    ThemedList {
-                        if history.isEmpty {
-                            ContentUnavailableView("No Calculations", systemImage: "clock.arrow.circlepath",
-                                                   description: Text("Tap equals to save a result here. History clears when you leave the app."))
-                        } else {
-                            Text("Tap a result to use it. Touch and hold to edit the calculation.")
-                                .font(.footnote).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
-                        }
-                        ForEach(history) { item in
-                            historyRow(item)
-                        }
-                    }.navigationTitle("History").navigationBarTitleDisplayMode(.inline)
-                        .alert("Clear History?", isPresented: $confirmingClear) {
-                            Button("Clear History", role: .destructive) { history.removeAll(); copyNotice = nil }
-                            Button("Cancel", role: .cancel) {}
-                        } message: { Text("Your current calculation will stay on the display.") }
-                        .safeAreaInset(edge: .bottom) {
-                            if copyNotice != nil {
-                                Label("Result copied", systemImage: "checkmark.circle.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16).padding(.vertical, 10)
-                                    .background(.regularMaterial, in: Capsule())
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .task(id: copyNotice) {
-                            guard let notice = copyNotice else { return }
-                            try? await Task.sleep(for: .seconds(2))
-                            if !Task.isCancelled, copyNotice == notice { copyNotice = nil }
-                        }
-                        .onDisappear { confirmingClear = false; copyNotice = nil }
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Clear", role: .destructive) { confirmingClear = true }.disabled(history.isEmpty) }
-                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showingHistory = false } }
-                        }
-                }
+                historySheet
+                    .presentationDetents([.medium, .large], selection: $historyHeight)
+                    .presentationDragIndicator(.visible)
+                    .modifier(HistorySurface())
             }
             .fullScreenCover(isPresented: $access, onDismiss: {
                 if !dismissingForBackground { vault.lock() }
@@ -148,7 +147,10 @@ struct CalculatorView: View {
 
     @ViewBuilder private var calculatorToolbar: some View {
         HStack(spacing: 8) {
-            toolbarButton("History", symbol: "clock.arrow.circlepath") { showingHistory = true }
+            toolbarButton("History", symbol: "clock.arrow.circlepath") {
+                historyHeight = textSize.isAccessibilitySize ? .large : .medium
+                showingHistory = true
+            }
             Spacer(minLength: 2)
             if !textSize.isAccessibilitySize { calculatorTitle }
             Spacer(minLength: 2)
@@ -165,59 +167,67 @@ struct CalculatorView: View {
         if textSize.isAccessibilitySize { calculatorTitle.padding(.top, 8) }
     }
 
-    @ViewBuilder private var scientificKeys: some View {
-        if scientific {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
-                ForEach(["sin", "cos", "tan", "sqrt", "ln", "log", "π", "^", "(", ")", "e", degrees ? "DEG" : "RAD"], id: \.self) { key in
-                    Button {
-                        if key == "DEG" || key == "RAD" { degrees.toggle() } else { press(key) }
-                    } label: {
-                        Text(key == "sqrt" ? "√" : key).font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }.modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
+    private func scientificKeys(width: CGFloat, height: CGFloat, spacing: CGFloat) -> some View {
+        let columns = width >= 6 * 44 + 5 * spacing ? 6 : 4
+        let keys = ["(", ")", "sqrt", "^", "ln", "log", "sin", "cos", "tan", "e", "π", degrees ? "DEG" : "RAD"]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
+            ForEach(keys, id: \.self) { key in
+                Button {
+                    if key == "DEG" || key == "RAD" { degrees.toggle() } else { press(key) }
+                } label: {
+                    Text(key == "sqrt" ? "√" : key)
+                        .font(.system(size: min(19, height * 0.36), weight: .medium))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity).frame(height: height)
+                        .contentShape(Rectangle())
+                        .modifier(Calc84Glass(tint: glassTint, shape: Capsule()))
                 }
-            }.buttonStyle(CalcKeyStyle()).padding(.bottom, 8)
-        }
+            }
+        }.buttonStyle(CalcKeyStyle())
     }
 
-    private func numberPad(side: CGFloat) -> some View {
-        let keyHeight = min(side, Calc84Layout.keyHeightLimit)
-        return VStack(spacing: 7) {
-            HStack(spacing: 7) {
-                HStack(spacing: 0) {
-                    Button { press("⌫") } label: {
-                        Image(systemName: "delete.left").font(.system(size: min(26, side * 0.34)))
-                            .frame(width: side, height: keyHeight)
-                    }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
-                    Rectangle().fill(ink.opacity(0.22))
-                        .frame(width: 1, height: keyHeight * 0.42)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    Button { press("AC") } label: {
-                        Text("AC").font(.system(size: min(27, side * 0.34), design: .rounded))
-                            .frame(width: side + 6, height: keyHeight)
-                    }.accessibilityLabel("Clear all")
-                }.modifier(Calc84Glass(tint: glassTint, shape: Calc84Layout.keyShape(height: keyHeight), interactive: false))
+    private func numberPad(width: CGFloat, height: CGFloat, spacing: CGFloat) -> some View {
+        let side = (width - 3 * spacing) / 4
+        let shape = Calc84Layout.keyShape(height: height)
+        return VStack(spacing: spacing) {
+            HStack(spacing: spacing) {
+                Button { press("⌫") } label: {
+                    Image(systemName: "delete.left").font(.system(size: min(29, height * 0.39)))
+                        .frame(width: side, height: height)
+                        .modifier(Calc84Glass(tint: glassTint, shape: shape))
+                }.accessibilityLabel(entrySelection == nil ? "Delete last character" : "Delete at caret")
+                Button { press("AC") } label: {
+                    Text("AC").font(.system(size: min(30, height * 0.43), design: .rounded))
+                        .frame(width: side, height: height)
+                        .modifier(Calc84Glass(tint: glassTint, shape: shape))
+                }.accessibilityLabel("Clear all")
                     .contextMenu { Button("Clear Current Entry") { press("C") } }
-                key("%", side: side, utility: true)
-                key("÷", side: side)
+                key("%", side: side, height: height)
+                key("÷", side: side, height: height)
             }
             ForEach([["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["+/−", "0", ".", "="]], id: \.self) { row in
-                HStack(spacing: 7) { ForEach(row, id: \.self) { value in key(value, side: side) } }
+                HStack(spacing: spacing) { ForEach(row, id: \.self) { value in
+                    key(value, side: side, height: height)
+                } }
             }
-        }.buttonStyle(CalcKeyStyle()).padding(.bottom, 10)
+        }.buttonStyle(CalcKeyStyle())
     }
 
     private func uprightCalculator(_ size: CGSize) -> some View {
-        let width = max(197, min(size.width - 36, 390))
-        let side = max(44, min((width - 21) / 4, (size.height - 226) / 5))
+        let width = min(390, max(min(size.width - 24, 294), size.width * 0.875))
+        let spacing = min(8, max(6, width * 0.022))
+        let side = (width - 3 * spacing) / 4
+        let height = min(Calc84Layout.keyHeightLimit, scientific ? max(44, min(54, width * 0.132)) : side)
+        let bottom = min(36, max(12, (size.height - 570) * 0.15))
         let panel = Calc84GlassGroup {
             VStack(spacing: 0) {
                 calculatorToolbar
-                Spacer(minLength: 16)
+                Spacer(minLength: 12)
                 calculatorDisplay(width: width - 2 * Calc84Layout.displayInset)
-                scientificKeys
-                numberPad(side: side)
+                if scientific {
+                    scientificKeys(width: width, height: height, spacing: spacing).padding(.bottom, spacing)
+                }
+                numberPad(width: width, height: height, spacing: spacing).padding(.bottom, bottom)
             }.foregroundStyle(ink).frame(width: width)
                 .frame(minHeight: size.height, alignment: .bottom).frame(maxWidth: .infinity)
         }
@@ -240,56 +250,122 @@ struct CalculatorView: View {
                         calculatorToolbar
                         Spacer(minLength: 12)
                         calculatorDisplay(width: columnWidth - 2 * Calc84Layout.displayInset)
-                        scientificKeys
+                        if scientific {
+                            scientificKeys(width: columnWidth, height: 44, spacing: 6).padding(.bottom, 8)
+                        }
                     }
                     .frame(width: columnWidth)
                     .frame(minHeight: size.height)
                 }
                 .frame(width: columnWidth, height: size.height)
                 .scrollBounceBehavior(.basedOnSize)
-                numberPad(side: side).frame(width: padWidth)
+                numberPad(width: padWidth, height: min(side, Calc84Layout.keyHeightLimit), spacing: 7)
+                    .frame(width: padWidth).padding(.bottom, 10)
             }
             .foregroundStyle(ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
+    private var historySheet: some View {
+        NavigationStack {
+            Group {
+                if history.isEmpty {
+                    ContentUnavailableView("No Calculations", systemImage: "clock.arrow.circlepath",
+                        description: Text("Tap equals to save a result. History clears when you leave the app."))
+                } else {
+                    List {
+                        ForEach(history) { item in
+                            historyRow(item)
+                                .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))
+                                .listRowBackground(Color.clear)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                }
+            }
+            .navigationTitle("History").navigationBarTitleDisplayMode(.inline)
+            .alert("Clear History?", isPresented: $confirmingClear) {
+                Button("Clear History", role: .destructive) { history.removeAll(); copyNotice = nil }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Your current calculation will stay on the display.") }
+            .safeAreaInset(edge: .bottom) {
+                if copyNotice != nil {
+                    Label(copyMessage, systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .accessibilityHidden(true)
+                }
+            }
+            .task(id: copyNotice) {
+                guard let notice = copyNotice else { return }
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled, copyNotice == notice { copyNotice = nil }
+            }
+            .onDisappear { confirmingClear = false; copyNotice = nil }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Clear", role: .destructive) { confirmingClear = true }.disabled(history.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingHistory = false } }
+            }
+        }
+    }
+
     private func historyRow(_ item: CalculationRecord) -> some View {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Button {
                 expression = item.result; result = item.result; didEvaluate = true
                 entrySelection = nil; directCodeEntry = false; calculationError = nil; showingHistory = false
             } label: {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(item.expression).font(.subheadline).foregroundStyle(Calc84Palette.color(.muted, theme: theme))
-                    Text(item.result).font(.title2).foregroundStyle(Calc84Palette.color(.text, theme: theme))
-                }.multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(verbatim: item.expression).font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim: item.result).font(.title.bold()).foregroundStyle(.primary)
+                }
+                .monospacedDigit().multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                .contentShape(Rectangle())
             }
-            .accessibilityHint("Uses this result in the calculator.")
+            .buttonStyle(.plain)
+            .accessibilityHint("Uses this answer in the calculator.")
             .contextMenu {
                 Button("Edit Expression", systemImage: "pencil") { editHistoryExpression(item) }
-                Button("Copy Result", systemImage: "document.on.document") { copyHistoryResult(item.result) }
+                Button("Copy Expression", systemImage: "doc.on.doc") { copyHistory(item, .expression) }
+                Button("Copy Result", systemImage: "equal") { copyHistory(item, .answer) }
             }
             .accessibilityAction(named: Text("Edit Expression")) { editHistoryExpression(item) }
-            .accessibilityAction(named: Text("Copy Result")) { copyHistoryResult(item.result) }
+            .accessibilityAction(named: Text("Copy Expression")) { copyHistory(item, .expression) }
 
-            Button { copyHistoryResult(item.result) } label: {
-                Image(systemName: "doc.on.doc")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Calc84Palette.color(.text, theme: theme))
-                    .frame(width: 44, height: 44)
-                    .background(Calc84Palette.color(.accent, theme: theme).opacity(0.12), in: Circle())
-                    .contentShape(Rectangle())
+            let layout = textSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                copyButton("Copy equation", icon: "doc.on.doc", item: item, part: .equation, id: "history.equation")
+                copyButton("Copy answer", icon: "equal", item: item, part: .answer, id: "history.copy")
             }
-            .accessibilityLabel("Copy answer")
-            .accessibilityValue(Text(verbatim: item.result))
-            .accessibilityHint("Keeps your current calculation in place.")
-            .accessibilityIdentifier("history.copy")
         }
-        .buttonStyle(.borderless)
+    }
+
+    private func copyButton(_ title: LocalizedStringKey, icon: String, item: CalculationRecord,
+                            part: CalculationRecord.Part, id: String) -> some View {
+        Button { copyHistory(item, part) } label: {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .labelStyle(.titleAndIcon)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color.primary.opacity(contrast == .increased ? 0.17 : 0.09), in: Capsule())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(verbatim: item.text(for: part)))
+        .accessibilityHint("Keeps your current calculation in place.")
+        .accessibilityIdentifier(id)
     }
 
     private func editHistoryExpression(_ item: CalculationRecord) {
@@ -304,10 +380,15 @@ struct CalculatorView: View {
         showingHistory = false
     }
 
-    private func copyHistoryResult(_ value: String) {
-        UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]], options: [.localOnly: true])
+    private func copyHistory(_ item: CalculationRecord, _ part: CalculationRecord.Part) {
+        item.copy(part, to: .general)
+        switch part {
+        case .answer: copyMessage = String(localized: "Answer copied")
+        case .equation: copyMessage = String(localized: "Equation copied")
+        case .expression: copyMessage = String(localized: "Expression copied")
+        }
         copyNotice = UUID()
-        UIAccessibility.post(notification: .announcement, argument: String(localized: "Result copied"))
+        UIAccessibility.post(notification: .announcement, argument: copyMessage)
     }
 
     private func calculatorDisplay(width: CGFloat) -> some View {
@@ -413,42 +494,40 @@ struct CalculatorView: View {
             .foregroundStyle(ink)
             .fixedSize(horizontal: false, vertical: true)
     }
-    @ViewBuilder private func key(_ value: String, side: CGFloat, utility: Bool = false) -> some View {
+    @ViewBuilder private func key(_ value: String, side: CGFloat, height: CGFloat) -> some View {
         if value == "=" {
             if #available(iOS 26.0, *) {
-                modernEquals(side: side)
+                modernEquals(side: side, height: height)
             } else {
                 // SwiftUI on iOS 17 can consume the tap when a high-priority hold fails.
                 // Keep the same appearance and give the native button both actions.
-                let height = min(side, Calc84Layout.keyHeightLimit)
                 CalculatorEqualsButton(evaluate: { press("=") }, hold: unlockLibrary)
                     .frame(width: side, height: height)
                     .background(Calc84Palette.color(.accent, theme: theme), in: Calc84Layout.keyShape(height: height))
                     .overlay {
                         Text("=")
-                            .font(.system(size: min(30, side * 0.38), weight: .semibold, design: .rounded))
+                            .font(.system(size: min(36, side * 0.44, height * 0.50), weight: .semibold, design: .rounded))
                             .foregroundStyle(Calc84Palette.color(.onAccent, theme: theme))
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
             }
-        } else { keyFace(value, side: side, utility: utility) }
+        } else { keyFace(value, side: side, height: height) }
     }
 
-    private func modernEquals(side: CGFloat) -> some View {
-        keyFace("=", side: side, utility: false)
+    private func modernEquals(side: CGFloat, height: CGFloat) -> some View {
+        keyFace("=", side: side, height: height)
             // Recognize at the threshold while still held; a short tap remains Equals.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.5, maximumDistance: 10)
                 .onEnded { _ in unlockLibrary() })
             .accessibilityAction(named: "Hold Equals") { unlockLibrary() }
     }
-    private func keyFace(_ value: String, side: CGFloat, utility: Bool) -> some View {
+    private func keyFace(_ value: String, side: CGFloat, height: CGFloat) -> some View {
         let operation = ["÷", "×", "−", "+", "="].contains(value)
-        let height = min(side, Calc84Layout.keyHeightLimit)
         let shape = Calc84Layout.keyShape(height: height)
         let solid = value == "=" || (operation && (reduceTransparency || contrast == .increased))
         return Button { press(value) } label: {
             let face = Text(value)
-                .font(.system(size: min(30, side * 0.38), weight: operation ? .semibold : .regular, design: .rounded))
+                .font(.system(size: min(36, side * 0.44, height * 0.50), weight: operation ? .semibold : .regular, design: .rounded))
                 .frame(width: side, height: height)
                 .foregroundStyle(Calc84Palette.color(solid ? .onAccent : operation ? .accent : .text, theme: theme))
             if solid {

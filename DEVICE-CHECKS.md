@@ -1,6 +1,6 @@
 # Calc84 acceptance checks
 
-**0.16.0 (35) · review candidate**
+**0.16.0 (36) · review candidate**
 
 This is a test plan. Record results per device, runtime, revision and build. Mark unrun checks explicitly. Do not install a review candidate over a personal library or use real media, credentials or keys in evidence. Keep the earlier [version-specific procedures](https://github.com/N3moStudio/Calc84/blob/5774c88f0d419d297ff7fed1351ef5e71911f598/DEVICE-CHECKS.md) as historical reference only.
 

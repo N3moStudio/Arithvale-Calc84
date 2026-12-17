@@ -11,12 +11,50 @@ extension Calc84UITests {
         XCTAssertGreaterThanOrEqual(copy.frame.height, 43.9)
         XCTAssertGreaterThanOrEqual(copy.frame.width, 43.9)
         XCTAssertEqual(copy.value as? String, "36")
+        let equation = app.buttons["history.equation"].firstMatch
+        XCTAssertTrue(equation.waitForExistence(timeout: 5))
+        XCTAssertTrue(equation.isHittable)
+        XCTAssertGreaterThanOrEqual(equation.frame.height, 43.9)
+        XCTAssertEqual(equation.value as? String, "9×4 = 36")
+        let bar = app.navigationBars["History"].firstMatch
+        XCTAssertGreaterThan(bar.frame.minY, app.frame.height * 0.32)
+        equation.tap()
+        XCTAssertTrue(copy.isHittable)
         copy.tap()
         XCTAssertTrue(app.navigationBars["History"].isHittable)
         XCTAssertTrue(copy.exists)
         tap("Done")
         let display = app.descendants(matching: .any).matching(identifier: "Calculator display").firstMatch
         XCTAssertEqual(display.value as? String, "81")
+    }
+
+    func testCalculatorBasicAndScientificKeySizes() {
+        app.launch()
+        let one = app.buttons["1"].firstMatch
+        let two = app.buttons["2"].firstMatch
+        let delete = app.buttons["Delete last character"].firstMatch
+        let clear = app.buttons["Clear all"].firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 12))
+        let basic = one.frame
+        XCTAssertEqual(basic.width, basic.height, accuracy: 1)
+        XCTAssertGreaterThan(two.frame.minX - basic.maxX, 4)
+        XCTAssertGreaterThan(clear.frame.minX - delete.frame.maxX, 4)
+        XCTAssertEqual(delete.frame.width, basic.width, accuracy: 1)
+        tap("Calculator mode"); tap("Scientific Calculator")
+        let sine = app.buttons["sin"].firstMatch
+        let degrees = app.buttons["DEG"].firstMatch
+        XCTAssertTrue(sine.waitForExistence(timeout: 6))
+        XCTAssertTrue(sine.isHittable && degrees.isHittable)
+        XCTAssertGreaterThanOrEqual(sine.frame.width, 43.9)
+        XCTAssertGreaterThanOrEqual(sine.frame.height, 43.9)
+        XCTAssertEqual(sine.frame.height, one.frame.height, accuracy: 1)
+        XCTAssertEqual(sine.frame.minX, one.frame.minX, accuracy: 1)
+        XCTAssertEqual(degrees.frame.maxX, app.buttons["Equals"].frame.maxX, accuracy: 1)
+        XCTAssertLessThan(one.frame.height, basic.height)
+        XCTAssertLessThan(sine.frame.width, one.frame.width)
+        XCTAssertTrue(app.buttons["Equals"].isHittable)
+        tap("Calculator mode"); tap("Basic Calculator")
+        XCTAssertEqual(one.frame.height, basic.height, accuracy: 1)
     }
 
     func testCalculatorHistoryClearRequiresConfirmationAndPreservesCurrentEntry() {

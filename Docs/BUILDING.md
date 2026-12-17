@@ -4,7 +4,7 @@ Use a clean checkout of the approved revision on a Mac with Swift 6, Xcode, the 
 
 ## GitHub simulator testing
 
-Use the [Calc84 iPhone review workflow](../.github/workflows/ipa.yml) on `N3moStudio/Calc84`, branch `review/native-35`. Inspect the exact revision, workflow permissions, uploads and trigger before pushing or running it manually. Treat branch content, logs and Actions artifacts as public. Only approved sanitized synthetic screenshots, structured QA results, a summary and the encrypted device package belong in the review artifacts. Keep the decryption key, original app data, raw logs, Xcode result bundles, recovery files and unencrypted IPA private. The app release and website deployment each require separate approval.
+Use the [Calc84 iPhone review workflow](../.github/workflows/ipa.yml) on `N3moStudio/Calc84`, branch `review/native-36`. Inspect the exact revision, workflow permissions, uploads and trigger before pushing or running it manually. Treat branch content, logs and Actions artifacts as public. Only approved sanitized synthetic screenshots, structured QA results, a summary and the encrypted device package belong in the review artifacts. Keep the decryption key, original app data, raw logs, Xcode result bundles, recovery files and unencrypted IPA private. The app release and website deployment each require separate approval.
 
 From the repository root, install the pinned recovery dependency and start with the core and offline recovery suites.
 

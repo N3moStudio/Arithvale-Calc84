@@ -1,7 +1,7 @@
 name: Calc84 iPhone review
 on:
   push:
-    branches: [review/native-35]
+    branches: [review/native-36]
   workflow_dispatch:
     inputs:
       build_ipa:
@@ -24,7 +24,7 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: '1'
 jobs:
   core:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-35'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-36'
     runs-on: macos-26-intel
     timeout-minutes: 40
     env:
@@ -56,7 +56,7 @@ jobs:
           print(json.dumps({k:result[k] for k in ('coreTests','independentRecoveryTests','headAtStart')}))
           PY
   older:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-35'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-36'
     name: Calculator · iOS ${{ matrix.runtime }}
     strategy:
       fail-fast: false
@@ -104,7 +104,8 @@ jobs:
               host = APP + '/BackupPresentationTests/testBuiltApplicationDeclaresBackgroundTaskWithoutIncomingShareRoutes'
               names = ['AcceptsOffCenterAndRapidKeypadTaps','RepeatedEqualsChainsFromTheResultAndDigitsStartFresh',
                        'ShortTapEvaluatesWhileHoldPreservesAnOrdinaryExpression',
-                       'EqualsDistinguishesEvaluationFromFreshSetup', 'ChainsAcrossRotation']
+                       'EqualsDistinguishesEvaluationFromFreshSetup', 'ChainsAcrossRotation',
+                       'BasicAndScientificKeySizes', 'HistoryCopyButtonLeavesTheEntryAndHistoryIntact']
               review.xcode('calculator', {host} | {UI + '/' + UI + '/testCalculator' + name for name in names})
               print('Calculator verified', runtime, review.report['sha'], review.report['source'])
           finally:
@@ -112,7 +113,7 @@ jobs:
               simctl('delete', device, check=False)
           PY
   simulator:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-35'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-36'
     name: iOS · ${{ matrix.phase }}
     strategy:
       fail-fast: false
@@ -151,7 +152,7 @@ jobs:
           overwrite: true
           retention-days: 2
   verify:
-    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-35'
+    if: github.repository == 'N3moStudio/Calc84' && github.repository_id == '1430640983' && github.ref == 'refs/heads/review/native-36'
     needs: [core, older, simulator]
     runs-on: macos-26-intel
     timeout-minutes: 95
