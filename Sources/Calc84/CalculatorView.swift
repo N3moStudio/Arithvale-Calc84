@@ -314,6 +314,10 @@ struct CalculatorView: View {
         }
     }
 
+    // A floating medium sheet scales its content down on iOS 26.
+    // Leave room for that transform so the on-screen target stays above 44 points.
+    private var historyTargetHeight: CGFloat { 48 }
+
     private func historyRow(_ item: CalculationRecord) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
@@ -326,7 +330,7 @@ struct CalculatorView: View {
                 }
                 .monospacedDigit().multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                .frame(maxWidth: .infinity, minHeight: historyTargetHeight, alignment: .trailing)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -358,7 +362,7 @@ struct CalculatorView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8).padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: historyTargetHeight)
                 .background(Color.primary.opacity(contrast == .increased ? 0.17 : 0.09), in: Capsule())
                 .contentShape(Rectangle())
         }
