@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import review_native as qa
@@ -23,6 +24,21 @@ def prepare():
             try handle.truncate(atOffset: 192 * 1024 * 1024)
             try handle.close()
             status = "Saved four samples to Downloads"''')
+    picker=ROOT/'Tests/Calc84UITests/FilesImportJourney.swift'
+    # Let the system finish loading the large text thumbnail before attempting Open.
+    change(picker,'let deadline = Date().addingTimeInterval(65)', '''let deadline = Date().addingTimeInterval(180)
+        let started = Date()''')
+    change(picker,'        cell.tap()\n        // Single-file pickers','''        cell.tap()
+        if name == "River-reading-52.txt" { Thread.sleep(forTimeInterval: 1.5) }
+        // Single-file pickers''')
+    change(picker,'            // Files can animate',r'''            if name == "River-reading-52.txt" {
+                print("QAFile open=\(open.exists && open.isEnabled && open.isHittable) selected=\(cell.exists && cell.isSelected) alert=\(app.alerts.firstMatch.exists) attempts=\(attempts) confirmations=\(confirmations)")
+            }
+            // Files can animate''')
+    change(picker,'        // The filename alone',r'''        if name == "River-reading-52.txt" {
+            print("QAFile dismissed=\(!picker.exists) elapsed=\(Int(Date().timeIntervalSince(started))) confirmations=\(confirmations)")
+        }
+        // The filename alone''')
     with (ROOT/'Tests/Calc84UITests/FilesImportJourney.swift').open('a') as stream:
         stream.write("""
 extension Calc84UITests {
@@ -103,6 +119,10 @@ def run():
                     for marker in ['Files still open for ','Expected Calc84 to handle fixture ']:
                         if marker+label in report:print('Controlled picker diagnostic',marker,label,flush=True)
                 raise
+            finally:
+                output=(qa.SIM/'controls.log').read_text(errors='replace')
+                for item in re.findall(r'QAFile (?:open=(?:true|false) selected=(?:true|false) alert=(?:true|false) attempts=\d+ confirmations=\d+|dismissed=(?:true|false) elapsed=\d+ confirmations=\d+)',output)[:16]:
+                    print(item,flush=True)
         (OUT/'checks.json').write_text(json.dumps(dict(after=NEW,sampleMiB=192,
             runs=review.report['runs'],sampleFormat="txt",cancelAndRetry=True,rejectedInvalidBackup=True,imported=1),indent=2))
     finally:
