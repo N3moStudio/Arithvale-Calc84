@@ -24,6 +24,15 @@ def prepare():
             try handle.truncate(atOffset: 192 * 1024 * 1024)
             try handle.close()
             status = "Saved four samples to Downloads"''')
+    sample_type=os.environ['FILE_SHAPE']
+    require(sample_type in ('lines','sparse'), 'Unrecognized fixture')
+    if sample_type=='lines':
+        change(samples,'            try handle.truncate(atOffset: 192 * 1024 * 1024)',r'''            let line = String(repeating: "Repeated measurement 52. ", count: 10).padding(toLength: 255, withPad: " ", startingAt: 0) + "\n"
+            let block = Data(String(repeating: line, count: 4096).utf8)
+            precondition(block.count == 1024 * 1024)
+            for _ in 0..<192 { try handle.write(contentsOf: block) }
+            let length = try handle.offset()
+            precondition(length == 192 * 1024 * 1024)''')
     picker=ROOT/'Tests/Calc84UITests/FilesImportJourney.swift'
     # Let the system finish loading the large text thumbnail before attempting Open.
     change(picker,'let deadline = Date().addingTimeInterval(65)', '''let deadline = Date().addingTimeInterval(180)
@@ -39,6 +48,17 @@ def prepare():
             print("QAFile dismissed=\(!picker.exists) elapsed=\(Int(Date().timeIntervalSince(started))) confirmations=\(confirmations)")
         }
         // The filename alone''')
+    change(picker,'                open.tap()',r'''                if name == "River-reading-52.txt" {
+                    let point = open.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    let measured = open.frame
+                    print("QAFrame x=\(Int(measured.minX)) y=\(Int(measured.minY)) w=\(Int(measured.width)) h=\(Int(measured.height))")
+                    if confirmations == 0 {
+                        point.tap()
+                    } else {
+                        point.press(forDuration: 0.16)
+                    }
+                } else { open.tap() }''')
+    change(picker,'if picker.waitForNonExistence(timeout: 8)','if picker.waitForNonExistence(timeout: 24)')
     with (ROOT/'Tests/Calc84UITests/FilesImportJourney.swift').open('a') as stream:
         stream.write("""
 extension Calc84UITests {
@@ -121,10 +141,12 @@ def run():
                 raise
             finally:
                 output=(qa.SIM/'controls.log').read_text(errors='replace')
+                for bounds in re.findall(r'QAFrame x=\d+ y=\d+ w=\d+ h=\d+',output)[:2]:
+                    print(bounds,flush=True)
                 for item in re.findall(r'QAFile (?:open=(?:true|false) selected=(?:true|false) alert=(?:true|false) attempts=\d+ confirmations=\d+|dismissed=(?:true|false) elapsed=\d+ confirmations=\d+)',output)[:16]:
                     print(item,flush=True)
         (OUT/'checks.json').write_text(json.dumps(dict(after=NEW,sampleMiB=192,
-            runs=review.report['runs'],sampleFormat="txt",cancelAndRetry=True,rejectedInvalidBackup=True,imported=1),indent=2))
+            runs=review.report['runs'],sampleFormat="txt",contents=os.environ["FILE_SHAPE"],cancelAndRetry=True,rejectedInvalidBackup=True,imported=1),indent=2))
     finally:
         qa.simctl('shutdown',review.device,check=False)
         qa.simctl('delete',review.device,check=False)

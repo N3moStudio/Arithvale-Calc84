@@ -1,4 +1,4 @@
-name: Calc84 build 36 large Files picker timing
+name: Calc84 build 36 verify large text and sparse documents in Files
 on:
   push:
     branches: [review/text-36]
@@ -14,12 +14,13 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { test: text, report: Text }
+          - { test: text, report: Text, shape: lines }
+          - { test: text, report: Sparse, shape: sparse }
     name: Verify · ${{ matrix.report }}
     runs-on: ${{ matrix.test == 'runtime' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 95
     env:
-      BASE_BUILD: ${{ matrix.build }}
+      FILE_SHAPE: ${{ matrix.shape }}
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
     steps:
