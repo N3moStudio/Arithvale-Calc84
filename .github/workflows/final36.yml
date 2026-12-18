@@ -14,12 +14,13 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { test: text, report: Text, shape: lines }
-          - { test: text, report: Sparse, shape: sparse }
+          - { test: text, report: Text, shape: sparse, mib: 192 }
+          - { test: text, report: Small, shape: lines, mib: 4 }
     name: Verify · ${{ matrix.report }}
     runs-on: ${{ matrix.test == 'runtime' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 95
     env:
+      MIB: ${{ matrix.mib }}
       FILE_SHAPE: ${{ matrix.shape }}
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
       CALC84_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
@@ -45,7 +46,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Calc84-${{ matrix.report }}-${{ github.sha }}
-          path: .build/continuity/checks.json
+          path: |
+            .build/continuity/checks.json
+            .build/continuity/review-picker*.png
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 2

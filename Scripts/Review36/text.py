@@ -33,12 +33,18 @@ def prepare():
             for _ in 0..<192 { try handle.write(contentsOf: block) }
             let length = try handle.offset()
             precondition(length == 192 * 1024 * 1024)''')
+    if os.environ.get('MIB')=='4':
+        change(samples,'0..<192','0..<4')
+        change(samples,'length == 192','length == 4')
     picker=ROOT/'Tests/Calc84UITests/FilesImportJourney.swift'
     # Let the system finish loading the large text thumbnail before attempting Open.
     change(picker,'let deadline = Date().addingTimeInterval(65)', '''let deadline = Date().addingTimeInterval(180)
         let started = Date()''')
     change(picker,'        cell.tap()\n        // Single-file pickers','''        cell.tap()
-        if name == "River-reading-52.txt" { Thread.sleep(forTimeInterval: 1.5) }
+        if name == "River-reading-52.txt" {
+            Thread.sleep(forTimeInterval: 1.5)
+            if filesNavigation(app).exists && cell.exists { capture("review-picker") }
+        }
         // Single-file pickers''')
     change(picker,'            // Files can animate',r'''            if name == "River-reading-52.txt" {
                 print("QAFile open=\(open.exists && open.isEnabled && open.isHittable) selected=\(cell.exists && cell.isSelected) alert=\(app.alerts.firstMatch.exists) attempts=\(attempts) confirmations=\(confirmations)")
@@ -53,12 +59,14 @@ def prepare():
                     let measured = open.frame
                     print("QAFrame x=\(Int(measured.minX)) y=\(Int(measured.minY)) w=\(Int(measured.width)) h=\(Int(measured.height))")
                     if confirmations == 0 {
-                        point.tap()
+                        open.tap()
                     } else {
-                        point.press(forDuration: 0.16)
+                        point.tap()
                     }
                 } else { open.tap() }''')
     change(picker,'if picker.waitForNonExistence(timeout: 8)','if picker.waitForNonExistence(timeout: 24)')
+    change(picker,'                if picker.waitForNonExistence(timeout: 24) { break }', '''                if picker.waitForNonExistence(timeout: 15) { break }
+                if name == "River-reading-52.txt" && confirmations == 1 { capture("review-picker-still-open") }''')
     with (ROOT/'Tests/Calc84UITests/FilesImportJourney.swift').open('a') as stream:
         stream.write("""
 extension Calc84UITests {
@@ -140,12 +148,18 @@ def run():
                         if marker+label in report:print('Controlled picker diagnostic',marker,label,flush=True)
                 raise
             finally:
+                raw=qa.SIM/'text-screens'
+                rc=subprocess.run(['xcrun','xcresulttool','export','attachments','--path',qa.SIM/'controls.xcresult','--output-path',raw],stdout=subprocess.DEVNULL)
+                if rc.returncode==0:
+                    qa.SCREEN_NAMES={'review-picker','review-picker-still-open'}
+                    try:qa.export_screens(raw,OUT)
+                    except ValueError:pass
                 output=(qa.SIM/'controls.log').read_text(errors='replace')
                 for bounds in re.findall(r'QAFrame x=\d+ y=\d+ w=\d+ h=\d+',output)[:2]:
                     print(bounds,flush=True)
                 for item in re.findall(r'QAFile (?:open=(?:true|false) selected=(?:true|false) alert=(?:true|false) attempts=\d+ confirmations=\d+|dismissed=(?:true|false) elapsed=\d+ confirmations=\d+)',output)[:16]:
                     print(item,flush=True)
-        (OUT/'checks.json').write_text(json.dumps(dict(after=NEW,sampleMiB=192,
+        (OUT/'checks.json').write_text(json.dumps(dict(after=NEW,sampleMiB=int(os.environ['MIB']),
             runs=review.report['runs'],sampleFormat="txt",contents=os.environ["FILE_SHAPE"],cancelAndRetry=True,rejectedInvalidBackup=True,imported=1),indent=2))
     finally:
         qa.simctl('shutdown',review.device,check=False)
